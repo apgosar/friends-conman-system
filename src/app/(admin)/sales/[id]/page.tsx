@@ -112,6 +112,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
           subtitle={`${sale.project.singleWing ? '' : `${sale.unit.floor.wing.name} Wing, `}Floor ${floorLabel(sale.unit.floor.floorNumber)} · ${sale.unit.configuration} · ${sale.unit.carpetAreaSqft.toString()} sqft`}
           actions={
             <>
+              <ButtonLink href={`/sales/${id}/ledger`}>View Ledger</ButtonLink>
               <ButtonLink href={`/sales/${id}/documents`}>Documents</ButtonLink>
               <ButtonLink href="#payment-schedule" variant="primary">Payments</ButtonLink>
               {canEditSale && sale.status !== 'CANCELLED' && !sale.deletedAt && <ButtonLink href={`/sales/${id}/edit`}>Edit sale</ButtonLink>}

@@ -189,6 +189,14 @@ export const DOCUMENT_STATUS: Record<string, StatusStyle> = {
   SENT:      { label: 'Sent',      badge: 'badge-success' },
 }
 
+export const LEDGER_ENTRY_KIND: Record<string, StatusStyle> = {
+  DEMAND:   { label: 'Demand',   badge: 'badge-warning' },
+  PAYMENT:  { label: 'Payment',  badge: 'badge-success' },
+  TDS:      { label: 'TDS',      badge: 'badge-info' },
+  INTEREST: { label: 'Interest', badge: 'badge-danger' },
+  WAIVER:   { label: 'Waiver',   badge: 'badge-muted' },
+}
+
 // ── Construction milestones & KYC ──────────────────────────────────────────────
 
 export const MILESTONE_STATUS: Record<string, StatusStyle> = {

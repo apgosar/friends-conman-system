@@ -1,0 +1,403 @@
+import { formatCurrency, formatDate } from '@/lib/format'
+import { accrualsThrough, dateOfDay, dayOf, interestPolicyOf, standingOfSchedule, type ProjectInterestFields } from '@/lib/interest'
+import { fromPaise, toPaise } from '@/lib/money'
+import { isBookingName, isOfflineCharge } from '@/lib/payment-plans'
+import { whatsappDigits } from '@/lib/phone'
+import { isTdsPayment, paymentModeLabel } from '@/lib/status'
+
+/**
+ * Statement of Account (ledger) for a sale, from booking to `asOf`.
+ * Pure and client-safe: the ledger screen, the PDF renderer and the WhatsApp share action all call `buildSaleLedger`,
+ * so the numbers shown on screen, downloaded as PDF and sent to the buyer can never disagree.
+ *
+ * Included:
+ *   - Demands raised (booking, completed milestones, parking, other charges)
+ *   - Payments received (grouped per receipt so one receipt covering multiple demands is one credit line)
+ *   - TDS credits deducted by the buyer against principal
+ *   - Late-payment interest accrued so far and interest waivers
+ * Excluded:
+ *   - Offline charges (Stamp Duty & Registration, paid outside the app)
+ *   - Upcoming unraised milestones (summed separately in `summary.upcomingAmount`)
+ *   - Reversed (soft-deleted) payments
+ */
+
+export type LedgerEntryKind = 'DEMAND' | 'PAYMENT' | 'TDS' | 'INTEREST' | 'WAIVER'
+
+export interface LedgerEntry {
+  id: string
+  date: Date
+  kind: LedgerEntryKind
+  particulars: string
+  detail?: string
+  reference?: string
+  debit: number
+  credit: number
+  balance: number
+  /** Present on PAYMENT entries so the screen can link directly to the receipt PDF. */
+  receiptPaymentId?: string
+}
+
+export interface LedgerSummary {
+  agreementValue: number
+  gstAmount: number
+  /** Demands raised so far (principal + GST), excluding offline charges. */
+  totalBilled: number
+  interestAccrued: number
+  interestWaived: number
+  /** Total debits = totalBilled + interestAccrued. */
+  totalDebits: number
+  /** Cash / bank payments received (principal + GST + interest). */
+  totalPayments: number
+  /** TDS credited against principal. */
+  tdsAdjusted: number
+  /** Total credits = totalPayments + tdsAdjusted + interestWaived. */
+  totalCredits: number
+  /** Closing balance = totalDebits - totalCredits (positive = outstanding, negative = advance credit). */
+  closingBalance: number
+  /** Non-offline schedules still in UPCOMING status (not yet demanded). */
+  upcomingAmount: number
+  asOf: Date
+}
+
+export interface SaleLedger {
+  entries: LedgerEntry[]
+  summary: LedgerSummary
+}
+
+export interface LedgerPaymentInput {
+  id: string
+  amount: number | string
+  gstPaid?: number | string | null
+  interestPaid?: number | string | null
+  mode: string
+  referenceNumber?: string | null
+  receiptNumber: string
+  paymentDate: Date | string
+  remark?: string | null
+  deletedAt?: unknown
+}
+
+export interface LedgerWaiverInput {
+  id: string
+  amount: number | string
+  reason: string
+  createdAt: Date | string
+}
+
+export interface LedgerScheduleInput {
+  id: string
+  description: string
+  principalAmount: number | string
+  gstAmount?: number | string | null
+  dueDate?: Date | string | null
+  demandGeneratedDate?: Date | string | null
+  createdAt?: Date | string
+  status: string
+  payments?: LedgerPaymentInput[]
+  interestWaivers?: LedgerWaiverInput[]
+}
+
+export interface LedgerSaleInput {
+  bookingDate: Date | string
+  agreementValue: number | string
+  gstAmount: number | string
+  project: ProjectInterestFields
+  paymentSchedules: LedgerScheduleInput[]
+}
+
+const KIND_ORDER: Record<LedgerEntryKind, number> = {
+  DEMAND: 0,
+  INTEREST: 1,
+  WAIVER: 2,
+  TDS: 3,
+  PAYMENT: 4,
+}
+
+interface RawEntry {
+  id: string
+  date: Date
+  kind: LedgerEntryKind
+  particulars: string
+  detail?: string
+  reference?: string
+  debitPaise: number
+  creditPaise: number
+  receiptPaymentId?: string
+  order: number
+}
+
+const toDate = (d: Date | string): Date => (d instanceof Date ? d : new Date(d))
+
+/** Build the complete chronological ledger and summary for a sale as of `asOf` (defaults to now). */
+export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()): SaleLedger {
+  const policy = interestPolicyOf(sale.project)
+  const raw: RawEntry[] = []
+  let seq = 0
+
+  let totalBilledPaise = 0
+  let interestAccruedPaise = 0
+  let interestWaivedPaise = 0
+  let totalPaymentsPaise = 0
+  let tdsAdjustedPaise = 0
+  let upcomingPaise = 0
+
+  // Group live non-TDS payments by receiptNumber so one receipt covering several demands is one credit line
+  const receiptGroups = new Map<string, {
+    receiptNumber: string
+    paymentId: string
+    date: Date
+    mode: string
+    referenceNumber: string | null
+    remark: string | null
+    principalPaise: number
+    gstPaise: number
+    interestPaise: number
+    descriptions: string[]
+    order: number
+  }>()
+
+  const bookingDate = toDate(sale.bookingDate)
+
+  for (const schedule of sale.paymentSchedules) {
+    if (isOfflineCharge(schedule.description)) continue
+
+    const principalPaise = toPaise(schedule.principalAmount)
+    const gstPaise = toPaise(schedule.gstAmount)
+    const scheduleTotalPaise = principalPaise + gstPaise
+
+    if (schedule.status === 'UPCOMING') {
+      upcomingPaise += scheduleTotalPaise
+    } else {
+      // 1. Raised demand
+      totalBilledPaise += scheduleTotalPaise
+      const demandDate = schedule.demandGeneratedDate
+        ? toDate(schedule.demandGeneratedDate)
+        : isBookingName(schedule.description)
+          ? bookingDate
+          : schedule.dueDate
+            ? toDate(schedule.dueDate)
+            : schedule.createdAt
+              ? toDate(schedule.createdAt)
+              : bookingDate
+
+      const detailParts: string[] = []
+      if (gstPaise > 0) {
+        detailParts.push(`Principal ${formatCurrency(fromPaise(principalPaise))} + GST ${formatCurrency(fromPaise(gstPaise))}`)
+      }
+      if (schedule.dueDate) {
+        detailParts.push(`Due ${formatDate(schedule.dueDate)}`)
+      }
+
+      raw.push({
+        id: `demand:${schedule.id}`,
+        date: demandDate,
+        kind: 'DEMAND',
+        particulars: schedule.description,
+        detail: detailParts.length > 0 ? detailParts.join(' · ') : undefined,
+        debitPaise: scheduleTotalPaise,
+        creditPaise: 0,
+        order: seq++,
+      })
+
+      // 2. Late-payment interest accrued on this demand
+      const standing = standingOfSchedule(schedule, policy, asOf)
+      const accruedPaise = toPaise(standing.accrued)
+      if (accruedPaise > 0) {
+        interestAccruedPaise += accruedPaise
+        const liveForInterest = (schedule.payments ?? []).filter((p) => !p.deletedAt)
+        const daily = accrualsThrough(
+          asOf,
+          {
+            principalAmount: Number(schedule.principalAmount),
+            dueDate: schedule.dueDate ? toDate(schedule.dueDate) : null,
+            demandGeneratedDate: schedule.demandGeneratedDate ? toDate(schedule.demandGeneratedDate) : null,
+          },
+          liveForInterest.map((p) => ({ date: toDate(p.paymentDate), principal: Number(p.amount) })),
+          policy,
+        )
+        const lastDay = daily.length > 0 ? dateOfDay(daily[daily.length - 1].day) : asOf
+        raw.push({
+          id: `interest:${schedule.id}`,
+          date: lastDay,
+          kind: 'INTEREST',
+          particulars: `Late payment interest — ${schedule.description}`,
+          detail: `@ ${policy.ratePercent}% p.a.`,
+          debitPaise: accruedPaise,
+          creditPaise: 0,
+          order: seq++,
+        })
+      }
+
+      // 3. Interest waivers on this demand
+      for (const waiver of schedule.interestWaivers ?? []) {
+        const waiverPaise = toPaise(waiver.amount)
+        if (waiverPaise <= 0) continue
+        interestWaivedPaise += waiverPaise
+        raw.push({
+          id: `waiver:${waiver.id}`,
+          date: toDate(waiver.createdAt),
+          kind: 'WAIVER',
+          particulars: `Interest waived — ${schedule.description}`,
+          detail: waiver.reason,
+          debitPaise: 0,
+          creditPaise: waiverPaise,
+          order: seq++,
+        })
+      }
+    }
+
+    // 4. Live payments & TDS credits (included even if paid in advance against an UPCOMING demand)
+    const livePayments = (schedule.payments ?? []).filter((p) => !p.deletedAt)
+    for (const p of livePayments) {
+      if (isTdsPayment(p)) {
+        const tdsPaise = toPaise(p.amount)
+        if (tdsPaise <= 0) continue
+        tdsAdjustedPaise += tdsPaise
+        const detailParts = ['TDS on principal']
+        if (p.referenceNumber) detailParts.push(`Ref: ${p.referenceNumber}`)
+        if (p.remark) detailParts.push(p.remark)
+        raw.push({
+          id: `tds:${p.id}`,
+          date: toDate(p.paymentDate),
+          kind: 'TDS',
+          particulars: `TDS credit — ${schedule.description}`,
+          detail: detailParts.join(' · '),
+          reference: p.referenceNumber ?? undefined,
+          debitPaise: 0,
+          creditPaise: tdsPaise,
+          order: seq++,
+        })
+      } else {
+        const pPrincipal = toPaise(p.amount)
+        const pGst = toPaise(p.gstPaid)
+        const pInterest = toPaise(p.interestPaid)
+        const lineTotal = pPrincipal + pGst + pInterest
+        if (lineTotal <= 0) continue
+        totalPaymentsPaise += lineTotal
+
+        const key = p.receiptNumber || p.id
+        const existing = receiptGroups.get(key)
+        if (existing) {
+          existing.principalPaise += pPrincipal
+          existing.gstPaise += pGst
+          existing.interestPaise += pInterest
+          if (!existing.descriptions.includes(schedule.description)) {
+            existing.descriptions.push(schedule.description)
+          }
+        } else {
+          receiptGroups.set(key, {
+            receiptNumber: p.receiptNumber,
+            paymentId: p.id,
+            date: toDate(p.paymentDate),
+            mode: p.mode,
+            referenceNumber: p.referenceNumber ?? null,
+            remark: p.remark ?? null,
+            principalPaise: pPrincipal,
+            gstPaise: pGst,
+            interestPaise: pInterest,
+            descriptions: [schedule.description],
+            order: seq++,
+          })
+        }
+      }
+    }
+  }
+
+  for (const g of receiptGroups.values()) {
+    const creditPaise = g.principalPaise + g.gstPaise + g.interestPaise
+    const parts: string[] = [paymentModeLabel(g.mode)]
+    if (g.referenceNumber) parts.push(`Ref: ${g.referenceNumber}`)
+    const breakdown: string[] = []
+    if (g.principalPaise > 0) breakdown.push(`Principal ${formatCurrency(fromPaise(g.principalPaise))}`)
+    if (g.gstPaise > 0) breakdown.push(`GST ${formatCurrency(fromPaise(g.gstPaise))}`)
+    if (g.interestPaise > 0) breakdown.push(`Interest ${formatCurrency(fromPaise(g.interestPaise))}`)
+    if (breakdown.length > 1) parts.push(breakdown.join(' + '))
+    if (g.remark) parts.push(g.remark)
+
+    raw.push({
+      id: `receipt:${g.receiptNumber || g.paymentId}`,
+      date: g.date,
+      kind: 'PAYMENT',
+      particulars: `Payment received — ${g.descriptions.join(', ')}`,
+      detail: parts.join(' · '),
+      reference: g.receiptNumber || undefined,
+      debitPaise: 0,
+      creditPaise,
+      receiptPaymentId: g.paymentId,
+      order: g.order,
+    })
+  }
+
+  // Sort chronologically by Indian calendar day, then by logical kind order, then original order
+  raw.sort((a, b) => {
+    const dayDiff = dayOf(a.date) - dayOf(b.date)
+    if (dayDiff !== 0) return dayDiff
+    const kindDiff = KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
+    if (kindDiff !== 0) return kindDiff
+    return a.order - b.order
+  })
+
+  let runningPaise = 0
+  const entries: LedgerEntry[] = raw.map((r) => {
+    runningPaise += r.debitPaise - r.creditPaise
+    return {
+      id: r.id,
+      date: r.date,
+      kind: r.kind,
+      particulars: r.particulars,
+      detail: r.detail,
+      reference: r.reference,
+      debit: fromPaise(r.debitPaise),
+      credit: fromPaise(r.creditPaise),
+      balance: fromPaise(runningPaise),
+      receiptPaymentId: r.receiptPaymentId,
+    }
+  })
+
+  const totalDebitsPaise = totalBilledPaise + interestAccruedPaise
+  const totalCreditsPaise = totalPaymentsPaise + tdsAdjustedPaise + interestWaivedPaise
+
+  return {
+    entries,
+    summary: {
+      agreementValue: fromPaise(toPaise(sale.agreementValue)),
+      gstAmount: fromPaise(toPaise(sale.gstAmount)),
+      totalBilled: fromPaise(totalBilledPaise),
+      interestAccrued: fromPaise(interestAccruedPaise),
+      interestWaived: fromPaise(interestWaivedPaise),
+      totalDebits: fromPaise(totalDebitsPaise),
+      totalPayments: fromPaise(totalPaymentsPaise),
+      tdsAdjusted: fromPaise(tdsAdjustedPaise),
+      totalCredits: fromPaise(totalCreditsPaise),
+      closingBalance: fromPaise(totalDebitsPaise - totalCreditsPaise),
+      upcomingAmount: fromPaise(upcomingPaise),
+      asOf,
+    },
+  }
+}
+
+export interface LedgerRecipient {
+  id: string
+  fullName: string
+  whatsappNumber: string
+  digits: string
+}
+
+/**
+ * Buyers on a sale who can receive the ledger on WhatsApp: `receiveComms` on, a non-empty WhatsApp number,
+ * and deduplicated by normalised digits so co-buyers sharing a phone number never receive duplicate messages.
+ */
+export function ledgerWhatsappRecipients<T extends { id: string; fullName: string; whatsappNumber: string | null; receiveComms: boolean }>(
+  buyers: T[],
+): LedgerRecipient[] {
+  const seen = new Set<string>()
+  const out: LedgerRecipient[] = []
+  for (const b of buyers) {
+    if (!b.receiveComms || !b.whatsappNumber?.trim()) continue
+    const digits = whatsappDigits(b.whatsappNumber)
+    if (!digits || seen.has(digits)) continue
+    seen.add(digits)
+    out.push({ id: b.id, fullName: b.fullName, whatsappNumber: b.whatsappNumber, digits })
+  }
+  return out
+}

@@ -12,7 +12,7 @@
 
 import { prisma } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
-import { DEMAND_TEMPLATE, STERN_TEMPLATE, sendWhatsApp } from '@/lib/whatsapp'
+import { DEMAND_TEMPLATE, LEDGER_TEMPLATE, STERN_TEMPLATE, sendWhatsApp } from '@/lib/whatsapp'
 import { formatPhoneList, whatsappDigits } from '@/lib/phone'
 import { internalAuthHeaders } from '@/lib/internal-auth'
 import { publishPublicCopy } from '@/lib/storage/files'
@@ -191,8 +191,8 @@ async function sendClaimed(logId: string): Promise<DispatchResult> {
     },
   })
 
-  // Communication is off for this sale: the message is kept, not sent. A message written by hand is always sent.
-  if (log.sale && !log.sale.commsEnabled && log.type !== 'MANUAL') {
+  // Communication is off for this sale: the message is kept, not sent. A message sent by hand (manual or ledger share) is always sent.
+  if (log.sale && !log.sale.commsEnabled && log.type !== 'MANUAL' && log.type !== 'LEDGER') {
     await finish(logId, { status: 'HELD' })
     return { id: logId, channel: log.channel, status: 'skipped', reason: 'Communication is off for this sale' }
   }
@@ -312,6 +312,7 @@ async function sendClaimed(logId: string): Promise<DispatchResult> {
         DEMAND_LETTER: 'Demand Letter',
         PAYMENT_REMINDER: 'Payment Reminder',
         RECEIPT: 'Payment Receipt',
+        LEDGER: 'Account Ledger',
         BOOKING_CONFIRMATION: 'Booking Confirmation',
         GENERAL: 'Important Notice',
       }
@@ -340,22 +341,29 @@ async function sendClaimed(logId: string): Promise<DispatchResult> {
 
       const cleanPhone = whatsappDigits(phone) // with the country code: a bare 10-digit number is never delivered
 
-      // A stern reminder has a template of its own, with its own variables
+      // Stern reminders and account ledgers each have a dedicated template with their own variables
       const daysLate = plainText.match(/overdue by (\d+) days?/i)?.[1]
       const useStern = log.type === 'STERN_REMINDER'
+      const useLedger = log.type === 'LEDGER'
       const dueOn = plainText.match(/Due\s*Date[:\s]+([^\n]+?)\.?(?:\n|$)/i)?.[1] ?? '-'
 
+      const ledgerAsOf = plainText.match(/as of\s+([0-9/]+)/i)?.[1] ?? '-'
+      const ledgerBilled = plainText.match(/Total Billed:\s*(?:₹|Rs\.?)\s*([\d,]+(?:\.\d{2})?)/i)?.[1] ?? '0.00'
+      const ledgerReceived = plainText.match(/Total Received:\s*(?:₹|Rs\.?)\s*([\d,]+(?:\.\d{2})?)/i)?.[1] ?? '0.00'
+      const ledgerBalance = plainText.match(/Balance Outstanding:\s*(?:₹|Rs\.?)\s*([\d,]+(?:\.\d{2})?)/i)?.[1] ?? '0.00'
+
       // Send the approved template with the PDF attached as a document header.
-      // NOTE: The template (DEMAND_TEMPLATE, see lib/whatsapp.ts) has a DOCUMENT header, which carries the PDF. When no public link is available the header is left out.
       const result = await sendWhatsApp({
         to: cleanPhone,
         message: plainText,
-        templateName: useStern ? STERN_TEMPLATE : DEMAND_TEMPLATE,
+        templateName: useStern ? STERN_TEMPLATE : useLedger ? LEDGER_TEMPLATE : DEMAND_TEMPLATE,
         // Pass document as header only when URL is available and publicly accessible
         documentHeaderUrl: finalDocUrl,
         documentHeaderFilename: finalDocFilename,
         templateBodyParams: useStern ? [
           buyerName, projectName, unitNumber, milestonePurpose, amount, dueOn, daysLate ?? '-', companyName(), contactNumbers,
+        ] : useLedger ? [
+          buyerName, projectName, unitNumber, ledgerAsOf, ledgerBilled, ledgerReceived, ledgerBalance, companyName(), contactNumbers,
         ] : [
           buyerName,                               // {{1}}
           projectName,                             // {{2}}

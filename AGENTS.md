@@ -55,5 +55,6 @@ If you changed anything visual, also run `scripts/visual-check.mjs` and look at 
 - If a rule here gets in your way, change the rule (and the docs and the check) deliberately, in its own commit; do not work around it in a screen.
 - Do not delete a file because it looks unused: some are loaded by convention (`route.ts`, `page.tsx`, `proxy.ts`, `src/app/uploads/[filename]`). Check how it is referenced first.
 - Keep changes focused. Do not reformat or rewrite code you were not asked to touch.
+- **WhatsApp (Gupshup / Meta) templates**: Never place a variable (`{{1}}`, `{{9}}`, etc.) at the very start or very end of a template body (even followed only by punctuation) — Meta rejects templates that start or end with a placeholder. Always begin with static text and end with a static closing sentence or phrase.
 <!-- END:neev-project-rules -->
 

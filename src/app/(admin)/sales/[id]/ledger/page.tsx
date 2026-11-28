@@ -1,0 +1,184 @@
+import { notFound } from 'next/navigation'
+import TopNav from '@/components/layout/TopNav'
+import LedgerActions from '@/components/sales/LedgerActions'
+import { Alert, Badge, ButtonLink, Card, CardHeader, EmptyState, PageHeader, StatCard, StatusBadge, Table, Td } from '@/components/ui'
+import { auth } from '@/lib/auth'
+import { can } from '@/lib/authz'
+import { floorLabel } from '@/lib/building-structure'
+import { pdfViewUrl } from '@/lib/comms-content'
+import { formatCurrency, formatDate, formatRupeesCompact } from '@/lib/format'
+import { buildSaleLedger, ledgerWhatsappRecipients } from '@/lib/ledger'
+import { loadSaleForLedger } from '@/lib/ledger-pdf'
+
+export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledger'>) {
+  const { id } = await props.params
+  const sale = await loadSaleForLedger(id)
+  if (!sale) notFound()
+
+  const session = await auth()
+  const canShare = can(session?.user?.role, 'staff')
+  const isCancelled = sale.status === 'CANCELLED' || Boolean(sale.deletedAt)
+
+  const ledger = buildSaleLedger(sale)
+  const { entries, summary } = ledger
+  const recipients = ledgerWhatsappRecipients(sale.buyers)
+  const buyerNames = sale.buyers.map((b) => b.fullName).filter(Boolean).join(', ')
+  const unitInfo = [
+    sale.project.singleWing ? '' : `${sale.unit.floor.wing.name} Wing`,
+    `Floor ${floorLabel(sale.unit.floor.floorNumber)}`,
+    sale.unit.configuration,
+    `${sale.unit.carpetAreaSqft} sqft`,
+  ].filter(Boolean).join(' · ')
+
+  const isCredit = summary.closingBalance < 0
+  const balanceExact = isCredit
+    ? `${formatCurrency(Math.abs(summary.closingBalance))} Cr`
+    : formatCurrency(summary.closingBalance)
+  const balanceCompact = isCredit
+    ? `${formatRupeesCompact(Math.abs(summary.closingBalance))} Cr`
+    : formatRupeesCompact(summary.closingBalance)
+
+  return (
+    <>
+      <TopNav
+        title={`Ledger: ${sale.saleNumber}`}
+        subtitle={`${sale.project.name} · ${sale.unit.unitNumber} · ${sale.unit.configuration}`}
+      />
+      <div className="admin-content">
+        <PageHeader
+          eyebrow={
+            <>
+              <Badge variant={sale.saleType === 'FRESH' ? 'primary' : 'orange'}>{sale.saleType}</Badge>
+              <StatusBadge kind="sale" status={sale.status} />
+            </>
+          }
+          subtitle={`${buyerNames ? `${buyerNames} · ` : ''}${unitInfo} · As of ${formatDate(summary.asOf)}`}
+          actions={
+            <>
+              <LedgerActions
+                saleId={id}
+                saleNumber={sale.saleNumber}
+                canShare={canShare}
+                isCancelled={isCancelled}
+                recipientCount={recipients.length}
+              />
+              <ButtonLink href={`/sales/${id}`}>Back to Sale</ButtonLink>
+            </>
+          }
+        />
+
+        <div className="grid grid-stats mb-6">
+          <StatCard
+            label="Total Billed"
+            value={formatRupeesCompact(summary.totalDebits)}
+            exact={formatCurrency(summary.totalDebits)}
+            note={summary.interestAccrued > 0 ? `Includes ${formatCurrency(summary.interestAccrued)} interest` : `Demands raised so far`}
+          />
+          <StatCard
+            label="Total Received"
+            value={formatRupeesCompact(summary.totalCredits)}
+            exact={formatCurrency(summary.totalCredits)}
+            note={[
+              summary.tdsAdjusted > 0 ? `TDS ${formatCurrency(summary.tdsAdjusted)}` : '',
+              summary.interestWaived > 0 ? `Waived ${formatCurrency(summary.interestWaived)}` : '',
+            ].filter(Boolean).join(' · ') || 'Payments received'}
+          />
+          <StatCard
+            label={isCredit ? 'Advance Credit' : 'Balance Outstanding'}
+            value={balanceCompact}
+            exact={balanceExact}
+            note={summary.closingBalance === 0 ? 'All raised demands settled' : isCredit ? 'Paid ahead of raised demands' : 'Due on raised demands'}
+          />
+          <StatCard
+            label="Upcoming Milestones"
+            value={formatRupeesCompact(summary.upcomingAmount)}
+            exact={formatCurrency(summary.upcomingAmount)}
+            note={`Agreement value ${formatCurrency(summary.agreementValue)}`}
+          />
+        </div>
+
+        <Card flush>
+          <CardHeader
+            title="Statement of Account"
+            actions={<span className="text-sm text-muted">From {formatDate(sale.bookingDate)} to {formatDate(summary.asOf)}</span>}
+          />
+          {entries.length === 0 ? (
+            <EmptyState>No demands or payments recorded yet</EmptyState>
+          ) : (
+            <Table flush stack>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Particulars</th>
+                  <th>Type</th>
+                  <th>Reference</th>
+                  <th className="text-right">Debit</th>
+                  <th className="text-right">Credit</th>
+                  <th className="text-right">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr key={entry.id}>
+                    <Td label="Date" className="nowrap text-muted">{formatDate(entry.date)}</Td>
+                    <Td label="Particulars">
+                      <div className="font-medium">{entry.particulars}</div>
+                      {entry.detail && <div className="text-sm text-muted">{entry.detail}</div>}
+                    </Td>
+                    <Td label="Type">
+                      <StatusBadge kind="ledger" status={entry.kind} />
+                    </Td>
+                    <Td label="Reference">
+                      {entry.receiptPaymentId ? (
+                        <a
+                          href={pdfViewUrl(`/api/documents/preview/receipt?paymentId=${entry.receiptPaymentId}`)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="link"
+                        >
+                          {entry.reference ?? 'View Receipt'}
+                        </a>
+                      ) : (
+                        <span className="text-muted">{entry.reference ?? '—'}</span>
+                      )}
+                    </Td>
+                    <Td label="Debit" className="text-right nowrap">
+                      {entry.debit > 0 ? formatCurrency(entry.debit) : '—'}
+                    </Td>
+                    <Td label="Credit" className="text-right nowrap text-success font-medium">
+                      {entry.credit > 0 ? formatCurrency(entry.credit) : '—'}
+                    </Td>
+                    <Td label="Balance" className={`text-right nowrap font-semibold ${entry.balance > 0 ? 'text-danger' : 'text-success'}`}>
+                      {entry.balance < 0
+                        ? `${formatCurrency(Math.abs(entry.balance))} Cr`
+                        : formatCurrency(entry.balance)}
+                    </Td>
+                  </tr>
+                ))}
+                <tr>
+                  <Td label="Summary" colSpan={4} className="font-bold">
+                    Total as of {formatDate(summary.asOf)}
+                  </Td>
+                  <Td label="Total Debit" className="text-right nowrap font-bold">
+                    {formatCurrency(summary.totalDebits)}
+                  </Td>
+                  <Td label="Total Credit" className="text-right nowrap font-bold text-success">
+                    {formatCurrency(summary.totalCredits)}
+                  </Td>
+                  <Td label="Closing Balance" className={`text-right nowrap font-bold ${summary.closingBalance > 0 ? 'text-danger' : 'text-success'}`}>
+                    {balanceExact}
+                  </Td>
+                </tr>
+              </tbody>
+            </Table>
+          )}
+        </Card>
+
+        <Alert variant="info" className="mt-4">
+          Stamp duty and registration are paid outside this application and are not included in this ledger.
+          {canShare && !isCancelled && recipients.length === 0 && ' Add a WhatsApp number with communication enabled for at least one buyer to share this ledger on WhatsApp.'}
+        </Alert>
+      </div>
+    </>
+  )
+}

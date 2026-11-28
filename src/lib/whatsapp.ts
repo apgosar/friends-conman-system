@@ -16,22 +16,33 @@ import { logger } from '@/lib/logger'
  * {{8}} extra info, {{9}} company, {{10}} contact numbers. QUOTATION_TEMPLATE: {{1}} name, {{2}} project, {{3}} unit,
  * {{4}} configuration, {{5}} total cost, {{6}} valid until, {{7}} sender. STERN_TEMPLATE: {{1}} buyer, {{2}} project,
  * {{3}} unit, {{4}} payment name, {{5}} amount outstanding, {{6}} due date, {{7}} days overdue, {{8}} company, {{9}} contact
- * numbers. All have a PDF as the header.
+ * numbers. LEDGER_TEMPLATE: {{1}} buyer, {{2}} project, {{3}} unit, {{4}} statement date, {{5}} total billed, {{6}} total received,
+ * {{7}} balance outstanding, {{8}} company, {{9}} contact numbers. All have a PDF as the header.
+ * Note for Gupshup/Meta template wording: never place a {{variable}} at the very start or very end of a template body (even followed only by punctuation).
  */
 export const DEMAND_TEMPLATE = 'demands_and_receipts_v2'
 export const QUOTATION_TEMPLATE = 'quotation_share'
 export const STERN_TEMPLATE = 'overdue_final_reminder'
+export const LEDGER_TEMPLATE = 'sale_ledger'
 
 /** The env var that holds the Gupshup template ID (a UUID) of each template. */
 export const TEMPLATE_ENV: Record<string, string> = {
   [DEMAND_TEMPLATE]: 'GUPSHUP_TEMPLATE_DEMANDS_AND_RECEIPTS',
   [QUOTATION_TEMPLATE]: 'GUPSHUP_TEMPLATE_QUOTATION',
   [STERN_TEMPLATE]: 'GUPSHUP_TEMPLATE_STERN_REMINDER',
+  [LEDGER_TEMPLATE]: 'GUPSHUP_TEMPLATE_LEDGER',
 }
 
 /** Template IDs built into the app, used when the env var is blank. An ID is no secret: sending needs the account's API key. */
 const BUILT_IN_TEMPLATE_IDS: Record<string, string> = {
   [STERN_TEMPLATE]: 'd0aadc3f-6934-4ef9-8f7c-3fd156538f56',
+  [LEDGER_TEMPLATE]: '6dd07092-0c30-4586-8bfc-9a63f1d52945',
+}
+
+/** Resolve the Gupshup template ID for a template (env var override, else built-in default). */
+export function resolveTemplateId(templateName: string): string | undefined {
+  const envName = TEMPLATE_ENV[templateName]
+  return (envName ? process.env[envName]?.trim() : undefined) || BUILT_IN_TEMPLATE_IDS[templateName]
 }
 
 const SEND_URL = 'https://api.gupshup.io/wa/api/v1/template/msg'
@@ -63,8 +74,7 @@ export async function sendWhatsApp(msg: WhatsAppMessage): Promise<WhatsAppResult
     return { messageId: `sim_${Date.now()}`, status: 'simulated' }
   }
 
-  const envName = TEMPLATE_ENV[msg.templateName]
-  const templateId = (envName ? process.env[envName]?.trim() : undefined) || BUILT_IN_TEMPLATE_IDS[msg.templateName]
+  const templateId = resolveTemplateId(msg.templateName)
   if (!templateId) throw new Error(`WhatsApp template ID is not set for ${msg.templateName}`)
 
   const form = new URLSearchParams({
