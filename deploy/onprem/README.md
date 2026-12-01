@@ -14,6 +14,7 @@ Companion files for [DEPLOYMENT_ONPREM.md](../../DEPLOYMENT_ONPREM.md). Run thes
 - [../../.github/workflows/release-onprem.yml](../../.github/workflows/release-onprem.yml) — builds, pushes, and signs the image customers pull, triggered by pushing a `v*.*.*` git tag.
 - `docker-compose.override.yml.example` — for testing on the host machine only, before touching Cloudflare Tunnel/DNS at all. Copy to `docker-compose.override.yml` (Compose merges it automatically) to expose the app at `http://localhost:8080` on the host only, then delete it again before going live.
 - `Run-NeevDailyJob.bat` — the daily job (overdue ageing and interest); see "Daily job" below.
+- `Run-NeevUpdateCheck.bat` + [AUTO-UPDATE-JOB.md](AUTO-UPDATE-JOB.md) — optional 15-minute job that installs approved updates without waiting for the nightly run.
 - `update.sh` + `Update-NeevCMS.bat` — the one-click updater for a customer's server; see "Updating a customer's server" below.
 
 ## Test locally before wiring up internet access
