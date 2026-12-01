@@ -137,23 +137,32 @@ describe('buildSaleLedger', () => {
     expect(ledger.entries.some((e) => e.particulars.includes('Stamp Duty'))).toBe(false)
     expect(ledger.entries.some((e) => e.reference === 'RCP-REV')).toBe(false)
 
-    // Multi-demand receipt RCP-0002 must be grouped into a single credit entry of 1,65,000
+    // Multi-demand receipt RCP-0002 must be grouped into a single credit entry of 1,65,000 with Principal + GST split
     const rcp2 = ledger.entries.filter((e) => e.reference === 'RCP-0002')
     expect(rcp2).toHaveLength(1)
     expect(rcp2[0].credit).toBe(165000)
     expect(rcp2[0].particulars).toContain('Plinth Complete')
     expect(rcp2[0].particulars).toContain('1st Slab')
+    expect(rcp2[0].detail).toContain('Principal')
+    expect(rcp2[0].detail).toContain('GST')
 
     // TDS and waiver entries present
     expect(ledger.entries.some((e) => e.kind === 'TDS' && e.credit === 3000)).toBe(true)
     expect(ledger.entries.some((e) => e.kind === 'WAIVER' && e.credit === 500)).toBe(true)
     expect(ledger.entries.some((e) => e.kind === 'INTEREST' && e.debit > 0)).toBe(true)
 
-    // Summary totals and running balance consistency
+    // Summary totals, Principal/GST/Interest split, and running balance consistency
     expect(ledger.summary.totalBilled).toBe(735000) // 210k + 315k + 210k
+    expect(ledger.summary.principalBilled).toBe(700000)
+    expect(ledger.summary.gstBilled).toBe(35000)
     expect(ledger.summary.totalPayments).toBe(375000) // 210k + 165k
+    expect(ledger.summary.principalPaid).toBe(350000)
+    expect(ledger.summary.gstPaid).toBe(25000)
     expect(ledger.summary.tdsAdjusted).toBe(3000)
     expect(ledger.summary.interestWaived).toBe(500)
+    expect(ledger.summary.principalBalance).toBe(347000) // 700k - 350k - 3k TDS
+    expect(ledger.summary.gstBalance).toBe(10000) // 35k - 25k
+    expect(Number((ledger.summary.principalBalance + ledger.summary.gstBalance + ledger.summary.interestBalance).toFixed(2))).toBe(ledger.summary.closingBalance)
     expect(ledger.summary.upcomingAmount).toBe(315000)
     expect(ledger.summary.totalDebits).toBe(Number((ledger.summary.totalBilled + ledger.summary.interestAccrued).toFixed(2)))
     expect(ledger.summary.totalCredits).toBe(378500)

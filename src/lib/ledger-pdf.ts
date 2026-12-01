@@ -102,6 +102,24 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
   const addressLine = sale.project.city && !sale.project.address.toLowerCase().includes(sale.project.city.toLowerCase())
     ? `${sale.project.address}, ${sale.project.city}`
     : sale.project.address
+  const formatSignedCurrency = (n: number) => (n < 0 ? `${formatCurrency(Math.abs(n))} Cr` : formatCurrency(n))
+  const billedSub = [
+    `Principal: ${formatCurrency(summary.principalBilled)}`,
+    `GST: ${formatCurrency(summary.gstBilled)}`,
+    summary.interestAccrued > 0 ? `Interest: ${formatCurrency(summary.interestAccrued)}` : '',
+  ].filter(Boolean).join('<br />')
+  const receivedSub = [
+    `Principal: ${formatCurrency(summary.principalPaid)}`,
+    `GST: ${formatCurrency(summary.gstPaid)}`,
+    summary.tdsAdjusted > 0 ? `TDS: ${formatCurrency(summary.tdsAdjusted)}` : '',
+    summary.interestPaid > 0 ? `Interest: ${formatCurrency(summary.interestPaid)}` : '',
+    summary.interestWaived > 0 ? `Waived: ${formatCurrency(summary.interestWaived)}` : '',
+  ].filter(Boolean).join('<br />')
+  const balanceSub = [
+    `Principal: ${formatSignedCurrency(summary.principalBalance)}`,
+    `GST: ${formatSignedCurrency(summary.gstBalance)}`,
+    summary.interestBalance > 0 ? `Interest: ${formatCurrency(summary.interestBalance)}` : '',
+  ].filter(Boolean).join('<br />')
   const balanceLabel = summary.closingBalance < 0 ? 'Advance Credit' : 'Balance Outstanding'
   const balanceValue = summary.closingBalance < 0
     ? `${formatCurrency(Math.abs(summary.closingBalance))} Cr`
@@ -232,20 +250,32 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
 
           <div class="summary-strip">
             <div class="summary-card">
-              <div class="meta-label">Total Billed</div>
-              <div class="summary-val">${e(formatCurrency(summary.totalDebits))}</div>
+              <div>
+                <div class="meta-label">Total Billed</div>
+                <div class="summary-val">${e(formatCurrency(summary.totalDebits))}</div>
+              </div>
+              <div class="sub">${billedSub}</div>
             </div>
             <div class="summary-card">
-              <div class="meta-label">Total Received</div>
-              <div class="summary-val credit">${e(formatCurrency(summary.totalCredits))}</div>
+              <div>
+                <div class="meta-label">Total Received</div>
+                <div class="summary-val credit">${e(formatCurrency(summary.totalCredits))}</div>
+              </div>
+              <div class="sub">${receivedSub}</div>
             </div>
             <div class="summary-card highlight">
-              <div class="meta-label">${e(balanceLabel)}</div>
-              <div class="summary-val ${summary.closingBalance > 0 ? 'due' : 'credit'}">${e(balanceValue)}</div>
+              <div>
+                <div class="meta-label">${e(balanceLabel)}</div>
+                <div class="summary-val ${summary.closingBalance > 0 ? 'due' : 'credit'}">${e(balanceValue)}</div>
+              </div>
+              <div class="sub">${balanceSub}</div>
             </div>
             <div class="summary-card">
-              <div class="meta-label">Upcoming Milestones</div>
-              <div class="summary-val">${e(formatCurrency(summary.upcomingAmount))}</div>
+              <div>
+                <div class="meta-label">Upcoming Milestones</div>
+                <div class="summary-val">${e(formatCurrency(summary.upcomingAmount))}</div>
+              </div>
+              <div class="sub">Agreement: ${e(formatCurrency(summary.agreementValue))}</div>
             </div>
           </div>
 

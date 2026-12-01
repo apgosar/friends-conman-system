@@ -38,6 +38,25 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
     ? `${formatRupeesCompact(Math.abs(summary.closingBalance))} Cr`
     : formatRupeesCompact(summary.closingBalance)
 
+  const formatSignedComponent = (n: number) => (n < 0 ? `${formatCurrency(Math.abs(n))} Cr` : formatCurrency(n))
+  const billedNote = [
+    `Principal ${formatCurrency(summary.principalBilled)}`,
+    `GST ${formatCurrency(summary.gstBilled)}`,
+    summary.interestAccrued > 0 ? `Interest ${formatCurrency(summary.interestAccrued)}` : '',
+  ].filter(Boolean).join(' · ')
+  const receivedNote = [
+    `Principal ${formatCurrency(summary.principalPaid)}`,
+    `GST ${formatCurrency(summary.gstPaid)}`,
+    summary.tdsAdjusted > 0 ? `TDS ${formatCurrency(summary.tdsAdjusted)}` : '',
+    summary.interestPaid > 0 ? `Interest ${formatCurrency(summary.interestPaid)}` : '',
+    summary.interestWaived > 0 ? `Waived ${formatCurrency(summary.interestWaived)}` : '',
+  ].filter(Boolean).join(' · ')
+  const balanceNote = [
+    `Principal ${formatSignedComponent(summary.principalBalance)}`,
+    `GST ${formatSignedComponent(summary.gstBalance)}`,
+    summary.interestBalance > 0 ? `Interest ${formatCurrency(summary.interestBalance)}` : '',
+  ].filter(Boolean).join(' · ')
+
   return (
     <>
       <TopNav
@@ -72,22 +91,19 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
             label="Total Billed"
             value={formatRupeesCompact(summary.totalDebits)}
             exact={formatCurrency(summary.totalDebits)}
-            note={summary.interestAccrued > 0 ? `Includes ${formatCurrency(summary.interestAccrued)} interest` : `Demands raised so far`}
+            note={billedNote}
           />
           <StatCard
             label="Total Received"
             value={formatRupeesCompact(summary.totalCredits)}
             exact={formatCurrency(summary.totalCredits)}
-            note={[
-              summary.tdsAdjusted > 0 ? `TDS ${formatCurrency(summary.tdsAdjusted)}` : '',
-              summary.interestWaived > 0 ? `Waived ${formatCurrency(summary.interestWaived)}` : '',
-            ].filter(Boolean).join(' · ') || 'Payments received'}
+            note={receivedNote}
           />
           <StatCard
             label={isCredit ? 'Advance Credit' : 'Balance Outstanding'}
             value={balanceCompact}
             exact={balanceExact}
-            note={summary.closingBalance === 0 ? 'All raised demands settled' : isCredit ? 'Paid ahead of raised demands' : 'Due on raised demands'}
+            note={balanceNote}
           />
           <StatCard
             label="Upcoming Milestones"

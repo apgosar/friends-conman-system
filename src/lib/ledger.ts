@@ -3,7 +3,7 @@ import { accrualsThrough, dateOfDay, dayOf, interestPolicyOf, standingOfSchedule
 import { fromPaise, toPaise } from '@/lib/money'
 import { isBookingName, isOfflineCharge } from '@/lib/payment-plans'
 import { whatsappDigits } from '@/lib/phone'
-import { isTdsPayment, paymentModeLabel } from '@/lib/status'
+import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
 
 /**
  * Statement of Account (ledger) for a sale, from booking to `asOf`.
@@ -42,18 +42,27 @@ export interface LedgerSummary {
   gstAmount: number
   /** Demands raised so far (principal + GST), excluding offline charges. */
   totalBilled: number
+  principalBilled: number
+  gstBilled: number
   interestAccrued: number
   interestWaived: number
   /** Total debits = totalBilled + interestAccrued. */
   totalDebits: number
   /** Cash / bank payments received (principal + GST + interest). */
   totalPayments: number
+  principalPaid: number
+  gstPaid: number
+  interestPaid: number
   /** TDS credited against principal. */
   tdsAdjusted: number
   /** Total credits = totalPayments + tdsAdjusted + interestWaived. */
   totalCredits: number
   /** Closing balance = totalDebits - totalCredits (positive = outstanding, negative = advance credit). */
   closingBalance: number
+  /** Component breakdown of closingBalance (principalBalance + gstBalance + interestBalance === closingBalance). */
+  principalBalance: number
+  gstBalance: number
+  interestBalance: number
   /** Non-offline schedules still in UPCOMING status (not yet demanded). */
   upcomingAmount: number
   asOf: Date
@@ -135,9 +144,14 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
   let seq = 0
 
   let totalBilledPaise = 0
+  let principalBilledPaise = 0
+  let gstBilledPaise = 0
   let interestAccruedPaise = 0
   let interestWaivedPaise = 0
   let totalPaymentsPaise = 0
+  let principalPaidPaise = 0
+  let gstPaidPaise = 0
+  let interestPaidPaise = 0
   let tdsAdjustedPaise = 0
   let upcomingPaise = 0
 
@@ -170,6 +184,8 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
     } else {
       // 1. Raised demand
       totalBilledPaise += scheduleTotalPaise
+      principalBilledPaise += principalPaise
+      gstBilledPaise += gstPaise
       const demandDate = schedule.demandGeneratedDate
         ? toDate(schedule.demandGeneratedDate)
         : isBookingName(schedule.description)
@@ -274,6 +290,9 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
         const lineTotal = pPrincipal + pGst + pInterest
         if (lineTotal <= 0) continue
         totalPaymentsPaise += lineTotal
+        principalPaidPaise += pPrincipal
+        gstPaidPaise += pGst
+        interestPaidPaise += pInterest
 
         const key = p.receiptNumber || p.id
         const existing = receiptGroups.get(key)
@@ -305,13 +324,21 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
 
   for (const g of receiptGroups.values()) {
     const creditPaise = g.principalPaise + g.gstPaise + g.interestPaise
-    const parts: string[] = [paymentModeLabel(g.mode)]
-    if (g.referenceNumber) parts.push(`Ref: ${g.referenceNumber}`)
     const breakdown: string[] = []
     if (g.principalPaise > 0) breakdown.push(`Principal ${formatCurrency(fromPaise(g.principalPaise))}`)
     if (g.gstPaise > 0) breakdown.push(`GST ${formatCurrency(fromPaise(g.gstPaise))}`)
     if (g.interestPaise > 0) breakdown.push(`Interest ${formatCurrency(fromPaise(g.interestPaise))}`)
-    if (breakdown.length > 1) parts.push(breakdown.join(' + '))
+    const componentText = breakdown.length > 1
+      ? breakdown.join(' + ')
+      : paymentKindLabel({
+          mode: g.mode,
+          amount: fromPaise(g.principalPaise),
+          gstPaid: fromPaise(g.gstPaise),
+          interestPaid: fromPaise(g.interestPaise),
+        })
+
+    const parts: string[] = [componentText, paymentModeLabel(g.mode)]
+    if (g.referenceNumber) parts.push(`Ref: ${g.referenceNumber}`)
     if (g.remark) parts.push(g.remark)
 
     raw.push({
@@ -356,6 +383,9 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
 
   const totalDebitsPaise = totalBilledPaise + interestAccruedPaise
   const totalCreditsPaise = totalPaymentsPaise + tdsAdjustedPaise + interestWaivedPaise
+  const principalBalancePaise = principalBilledPaise - principalPaidPaise - tdsAdjustedPaise
+  const gstBalancePaise = gstBilledPaise - gstPaidPaise
+  const interestBalancePaise = interestAccruedPaise - interestPaidPaise - interestWaivedPaise
 
   return {
     entries,
@@ -363,13 +393,21 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
       agreementValue: fromPaise(toPaise(sale.agreementValue)),
       gstAmount: fromPaise(toPaise(sale.gstAmount)),
       totalBilled: fromPaise(totalBilledPaise),
+      principalBilled: fromPaise(principalBilledPaise),
+      gstBilled: fromPaise(gstBilledPaise),
       interestAccrued: fromPaise(interestAccruedPaise),
       interestWaived: fromPaise(interestWaivedPaise),
       totalDebits: fromPaise(totalDebitsPaise),
       totalPayments: fromPaise(totalPaymentsPaise),
+      principalPaid: fromPaise(principalPaidPaise),
+      gstPaid: fromPaise(gstPaidPaise),
+      interestPaid: fromPaise(interestPaidPaise),
       tdsAdjusted: fromPaise(tdsAdjustedPaise),
       totalCredits: fromPaise(totalCreditsPaise),
       closingBalance: fromPaise(totalDebitsPaise - totalCreditsPaise),
+      principalBalance: fromPaise(principalBalancePaise),
+      gstBalance: fromPaise(gstBalancePaise),
+      interestBalance: fromPaise(interestBalancePaise),
       upcomingAmount: fromPaise(upcomingPaise),
       asOf,
     },
