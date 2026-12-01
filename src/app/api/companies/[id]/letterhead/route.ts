@@ -6,7 +6,7 @@ import { logger } from '@/lib/logger'
 import { createAuditLog } from '@/lib/audit'
 import { uploadFile, deleteFile } from '@/lib/storage'
 import { keyFromFileUrl } from '@/lib/storage/files'
-import { FloorPlanError, validateFloorPlan } from '@/lib/floor-plan'
+import { LetterheadError, prepareLetterheadUpload } from '@/lib/letterhead'
 
 /** Best effort: a file that cannot be removed is logged, not an error for the person. */
 async function removeStored(url: string | null) {
@@ -15,22 +15,22 @@ async function removeStored(url: string | null) {
   try { await deleteFile(key) } catch (err) { logger.warn({ err, key }, 'Could not delete a stored letterhead') }
 }
 
-// POST /api/companies/[id]/letterhead (multipart `file`): the A4 image quotations are printed on
+// POST /api/companies/[id]/letterhead (multipart `file`): the A4 letterhead (DOCX, PDF, PNG or JPG) quotations & ledgers are printed on
 export const POST = route<{ id: string }>('admin', async ({ req, params, user }) => {
   const company = await prisma.company.findUnique({ where: { id: params.id }, select: { id: true, letterheadUrl: true } })
   if (!company) throw fail('notFound', 'Company not found')
 
   const form = await req.formData()
   const file = form.get('file')
-  if (!(file instanceof File)) throw fail('invalid', 'Choose the letterhead image')
-  const buffer = Buffer.from(await file.arrayBuffer())
-  let image: { ext: string; mime: string }
-  try { image = validateFloorPlan(buffer, 'Letterhead') } catch (err) {
-    if (err instanceof FloorPlanError) throw fail('invalid', err.message)
+  if (!(file instanceof File)) throw fail('invalid', 'Choose the letterhead file')
+  const rawBuffer = Buffer.from(await file.arrayBuffer())
+  let prepared: { buffer: Buffer; ext: string; mime: string }
+  try { prepared = await prepareLetterheadUpload(rawBuffer) } catch (err) {
+    if (err instanceof LetterheadError) throw fail('invalid', err.message)
     throw err
   }
 
-  const url = await uploadFile({ buffer, mimeType: image.mime, folder: 'letterheads', fileName: `${crypto.randomUUID()}.${image.ext}` })
+  const url = await uploadFile({ buffer: prepared.buffer, mimeType: prepared.mime, folder: 'letterheads', fileName: `${crypto.randomUUID()}.${prepared.ext}` })
   await prisma.company.update({ where: { id: company.id }, data: { letterheadUrl: url } })
   await removeStored(company.letterheadUrl) // the one it replaces
   await createAuditLog({ userId: user.id, entityType: 'company', entityId: company.id, action: 'letterhead_uploaded' })

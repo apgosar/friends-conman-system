@@ -67,7 +67,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
           }
         />
 
-        <div className="grid grid-stats mb-6">
+        <div className="grid grid-stats gap-4 mb-6">
           <StatCard
             label="Total Billed"
             value={formatRupeesCompact(summary.totalDebits)}

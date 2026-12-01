@@ -76,9 +76,9 @@ export function isAllowedResource(rawUrl: string, resourceType: string): boolean
   return !PRIVATE_HOST.test(url.hostname)
 }
 
-export interface PdfOptions { margin?: string }
+export interface PdfOptions { margin?: string; omitBackground?: boolean }
 
-export async function renderHtmlToPdf(html: string, { margin = '20px' }: PdfOptions = {}): Promise<Buffer> {
+export async function renderHtmlToPdf(html: string, { margin = '20px', omitBackground = false }: PdfOptions = {}): Promise<Buffer> {
   await acquire()
   try {
     const browser = await launch()
@@ -91,7 +91,7 @@ export async function renderHtmlToPdf(html: string, { margin = '20px' }: PdfOpti
         else void req.abort('blockedbyclient')
       })
       await page.setContent(html, { waitUntil: 'load', timeout: RENDER_TIMEOUT_MS })
-      const pdf = await page.pdf({ format: 'A4', printBackground: true, margin: { top: margin, right: margin, bottom: margin, left: margin } })
+      const pdf = await page.pdf({ format: 'A4', printBackground: true, omitBackground, margin: { top: margin, right: margin, bottom: margin, left: margin } })
       return Buffer.from(pdf)
     } finally {
       await page.close().catch((err) => logger.warn({ err }, 'Could not close a PDF page'))

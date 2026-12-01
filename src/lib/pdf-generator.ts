@@ -4,24 +4,10 @@ import { floorPlanDataUri } from '@/lib/floor-plan-image'
 import { renderHtmlToPdf } from '@/lib/pdf/renderer'
 import { escapeHtml } from '@/lib/html-escape'
 import { formatCurrency, formatDate, formatNumber, formatRupees } from '@/lib/format'
+import { applyPdfLetterhead, loadLetterhead } from '@/lib/letterhead'
 import { uploadFile } from '@/lib/storage'
-import { QUOTE_FOLDER, readStoredFile } from '@/lib/storage/files'
+import { QUOTE_FOLDER } from '@/lib/storage/files'
 import { quotePageCss } from '@/lib/quote-layout'
-import path from 'path'
-
-const LETTERHEAD_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
-
-/** The company's letterhead as a data URI for the page, or '' when it has none or it cannot be read (the quotation is then printed plain). */
-async function letterheadDataUri(url: string | null): Promise<string> {
-  if (!url) return ''
-  try {
-    const buffer = await readStoredFile(url)
-    return `data:${LETTERHEAD_MIME[path.extname(url).toLowerCase()] ?? 'image/png'};base64,${buffer.toString('base64')}`
-  } catch (err) {
-    logger.warn({ err }, 'Could not load the letterhead for a quotation, printing it on a plain page')
-    return ''
-  }
-}
 
 export async function generateAndSaveQuotePdf(quoteId: string) {
   try {
@@ -57,7 +43,7 @@ export async function generateAndSaveQuotePdf(quoteId: string) {
 
     // Get floor plan image as base64
     const base64FloorPlan = await floorPlanDataUri(unit)
-    const letterhead = await letterheadDataUri(project.company.letterheadUrl)
+    const letterhead = await loadLetterhead(project.company.letterheadUrl)
 
     const html = `
     <!DOCTYPE html>
@@ -87,7 +73,7 @@ export async function generateAndSaveQuotePdf(quoteId: string) {
         .amount { text-align: right; font-weight: 500; }
         .total-row td { background: #0f172a; color: white; font-size: 16px; font-weight: bold; border: none; }
         
-        ${quotePageCss({ letterhead, topMm: project.company.quoteMarginTopMm, bottomMm: project.company.quoteMarginBottomMm })}
+        ${quotePageCss({ letterhead: letterhead.kind === 'image' ? letterhead.dataUri : '', reserveMargins: letterhead.kind === 'pdf', topMm: project.company.quoteMarginTopMm, bottomMm: project.company.quoteMarginBottomMm })}
       </style>
     </head>
     <body>
@@ -179,7 +165,10 @@ export async function generateAndSaveQuotePdf(quoteId: string) {
     </html>
     `
 
-    const pdfBuffer = await renderHtmlToPdf(html, { margin: '0' })
+    let pdfBuffer = await renderHtmlToPdf(html, { margin: '0', omitBackground: letterhead.kind === 'pdf' })
+    if (letterhead.kind === 'pdf') {
+      pdfBuffer = await applyPdfLetterhead(pdfBuffer, letterhead.pdf)
+    }
 
     // Keep the PDF in storage under a fixed key so it can be re-sent and regenerated in place
     await uploadFile({ buffer: pdfBuffer, mimeType: 'application/pdf', folder: QUOTE_FOLDER, fileName: `${quoteId}.pdf` })

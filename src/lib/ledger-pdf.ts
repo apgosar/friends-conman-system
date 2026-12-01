@@ -1,34 +1,14 @@
-import path from 'path'
 import { floorLabel } from '@/lib/building-structure'
 import { prisma } from '@/lib/db'
 import { formatCurrency, formatDate, formatMoney } from '@/lib/format'
 import { escapeHtml } from '@/lib/html-escape'
 import { buildSaleLedger, type LedgerSaleInput, type SaleLedger } from '@/lib/ledger'
-import { logger } from '@/lib/logger'
+import { applyPdfLetterhead, loadLetterhead } from '@/lib/letterhead'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
 import { renderHtmlToPdf } from '@/lib/pdf/renderer'
 import { formatPhoneList } from '@/lib/phone'
 import { QUOTE_EDGE_MM } from '@/lib/quote-layout'
 import { LEDGER_ENTRY_KIND } from '@/lib/status'
-import { readStoredFile } from '@/lib/storage/files'
-
-const LETTERHEAD_MIME: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-}
-
-async function letterheadDataUri(url: string | null): Promise<string> {
-  if (!url) return ''
-  try {
-    const buffer = await readStoredFile(url)
-    return `data:${LETTERHEAD_MIME[path.extname(url).toLowerCase()] ?? 'image/png'};base64,${buffer.toString('base64')}`
-  } catch (err) {
-    logger.warn({ err }, 'Could not load the letterhead for a sale ledger, printing it on a plain page')
-    return ''
-  }
-}
 
 /** Load a sale with all relations required to build its ledger, render its PDF, or share it on WhatsApp. */
 export async function loadSaleForLedger(saleId: string) {
@@ -104,12 +84,13 @@ const formatSignedBalance = (amount: number): string =>
   amount < 0 ? `${formatMoney(Math.abs(amount))} Cr` : formatMoney(amount)
 
 /** Build the A4 HTML document for a sale's Statement of Account. Pure and testable without Chromium. */
-export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, letterhead = ''): string {
+export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, letterhead = '', reserveMargins = false): string {
   const e = (v: unknown) => escapeHtml(String(v ?? ''))
   const { summary, entries } = ledger
 
-  const topMm = letterhead ? sale.project.company.quoteMarginTopMm : QUOTE_EDGE_MM
-  const bottomMm = letterhead ? sale.project.company.quoteMarginBottomMm : QUOTE_EDGE_MM
+  const hasLetterhead = Boolean(letterhead || reserveMargins)
+  const topMm = hasLetterhead ? sale.project.company.quoteMarginTopMm : QUOTE_EDGE_MM
+  const bottomMm = hasLetterhead ? sale.project.company.quoteMarginBottomMm : QUOTE_EDGE_MM
   const buyerNames = sale.buyers.map((b) => b.fullName).filter(Boolean).join(', ') || '—'
   const unitMeta = [
     sale.project.singleWing ? '' : `${sale.unit.floor.wing.name} Wing`,
@@ -306,9 +287,17 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
 /** Render the sale's Statement of Account as an A4 PDF buffer using the shared Chromium renderer. */
 export async function renderSaleLedgerPdf(sale: SaleForLedger, asOf: Date = new Date()) {
   const ledger = buildSaleLedger(sale, asOf)
-  const letterhead = await letterheadDataUri(sale.project.company.letterheadUrl)
-  const html = buildLedgerHtml(sale, ledger, letterhead)
-  const pdf = await renderHtmlToPdf(html, { margin: '0' })
+  const letterhead = await loadLetterhead(sale.project.company.letterheadUrl)
+  const html = buildLedgerHtml(
+    sale,
+    ledger,
+    letterhead.kind === 'image' ? letterhead.dataUri : '',
+    letterhead.kind === 'pdf',
+  )
+  let pdf = await renderHtmlToPdf(html, { margin: '0', omitBackground: letterhead.kind === 'pdf' })
+  if (letterhead.kind === 'pdf') {
+    pdf = await applyPdfLetterhead(pdf, letterhead.pdf)
+  }
   const safeSale = sale.saleNumber.replace(/[^A-Za-z0-9._-]/g, '_')
   const safeUnit = sale.unit.unitNumber.replace(/[^A-Za-z0-9._-]/g, '_')
   const filename = `Ledger_${safeSale}_${safeUnit}.pdf`

@@ -5,8 +5,10 @@
  * The letterhead is an A4 image drawn behind the page; `topMm` and `bottomMm` keep the text clear of its logo and address.
  */
 export interface QuotePage {
-  /** The letterhead as a data URI, or '' for a plain page */
+  /** The letterhead as a data URI, or '' for a plain page (or when composited over a PDF letterhead) */
   letterhead: string
+  /** True when a PDF letterhead will be composited underneath (reserves topMm/bottomMm without a CSS background image) */
+  reserveMargins?: boolean
   topMm: number
   bottomMm: number
 }
@@ -14,9 +16,10 @@ export interface QuotePage {
 /** Side margins and, on a plain page, top and bottom: a comfortable edge of the paper. */
 export const QUOTE_EDGE_MM = 15
 
-export function quotePageCss({ letterhead, topMm, bottomMm }: QuotePage): string {
-  const top = letterhead ? topMm : QUOTE_EDGE_MM
-  const bottom = letterhead ? bottomMm : QUOTE_EDGE_MM
+export function quotePageCss({ letterhead, reserveMargins = false, topMm, bottomMm }: QuotePage): string {
+  const hasLetterhead = Boolean(letterhead || reserveMargins)
+  const top = hasLetterhead ? topMm : QUOTE_EDGE_MM
+  const bottom = hasLetterhead ? bottomMm : QUOTE_EDGE_MM
   return `
         @page { size: A4; margin: 0; }
         html, body { margin: 0; padding: 0; }
