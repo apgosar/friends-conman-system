@@ -97,7 +97,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
           />
         </div>
 
-        <Card flush>
+        <Card>
           <CardHeader
             title="Statement of Account"
             actions={<span className="text-sm text-muted">From {formatDate(sale.bookingDate)} to {formatDate(summary.asOf)}</span>}

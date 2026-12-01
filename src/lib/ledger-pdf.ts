@@ -168,7 +168,8 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
       left: 0;
       width: 210mm;
       height: 297mm;
-      ${letterhead ? `background-image: url("${letterhead}"); background-size: 210mm 297mm; background-repeat: no-repeat;` : ''}
+      display: block;
+      object-fit: fill;
       z-index: -1;
     }
     .page-frame { width: 100%; border-collapse: collapse; border: 0; }
@@ -213,7 +214,7 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
   </style>
 </head>
 <body>
-  ${letterhead ? '<div class="letterhead-bg"></div>' : ''}
+  ${letterhead ? `<img class="letterhead-bg" src="${letterhead}" alt="" />` : ''}
   <table class="page-frame">
     <thead><tr><td></td></tr></thead>
     <tfoot><tr><td></td></tr></tfoot>
