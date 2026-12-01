@@ -258,10 +258,47 @@ describe('buildLedgerHtml', () => {
     }
 
     const ledger = buildSaleLedger(sale, new Date('2026-04-10T06:00:00Z'))
-    const html = buildLedgerHtml(sale, ledger)
+    const html = buildLedgerHtml(sale, ledger, 'data:image/png;base64,AAAA')
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
     expect(html).toContain('&lt;b&gt;Priya&lt;/b&gt;')
     expect(html).toContain('Dev &amp; Co')
+    expect(html).toContain('@page { size: A4; margin: 0; }')
+    expect(html).toContain('class="letterhead-bg"')
+    expect(html).toContain('height: 40mm')
+  })
+
+  it('does not duplicate the city when project address already includes it', () => {
+    const sale: LedgerHtmlInput = {
+      saleNumber: 'NC-002',
+      bookingDate: new Date('2026-04-01T06:00:00Z'),
+      agreementValue: 1000000,
+      gstAmount: 50000,
+      project: {
+        ...baseProject,
+        interestEnabled: false,
+        name: 'Star Crest',
+        address: 'Borivali (W), Mumbai - 400092',
+        city: 'Mumbai',
+        singleWing: false,
+        company: {
+          name: 'Dev LLP',
+          address: 'Mumbai',
+          quoteMarginTopMm: 40,
+          quoteMarginBottomMm: 30,
+        },
+      },
+      unit: {
+        unitNumber: 'A-101',
+        configuration: '2BHK',
+        carpetAreaSqft: 850,
+        floor: { floorNumber: 1, wing: { name: 'A' } },
+      },
+      buyers: [{ fullName: 'Ankur' }],
+      paymentSchedules: [],
+    }
+    const html = buildLedgerHtml(sale, buildSaleLedger(sale, new Date('2026-04-10T06:00:00Z')))
+    expect(html).toContain('Borivali (W), Mumbai - 400092')
+    expect(html).not.toContain('Mumbai - 400092, Mumbai')
   })
 })
