@@ -4,7 +4,7 @@ import { floorPlanDataUri } from '@/lib/floor-plan-image'
 import { renderHtmlToPdf } from '@/lib/pdf/renderer'
 import { escapeHtml } from '@/lib/html-escape'
 import { formatCurrency, formatDate, formatNumber, formatRupees } from '@/lib/format'
-import { applyPdfLetterhead, loadLetterhead } from '@/lib/letterhead'
+import { applyPdfLetterhead, detectLetterheadMargins, loadLetterhead } from '@/lib/letterhead'
 import { uploadFile } from '@/lib/storage'
 import { QUOTE_FOLDER } from '@/lib/storage/files'
 import { quotePageCss } from '@/lib/quote-layout'
@@ -44,6 +44,9 @@ export async function generateAndSaveQuotePdf(quoteId: string) {
     // Get floor plan image as base64
     const base64FloorPlan = await floorPlanDataUri(unit)
     const letterhead = await loadLetterhead(project.company.letterheadUrl)
+    const detected = await detectLetterheadMargins(letterhead, project.company.letterheadUrl)
+    const topMm = detected ? Math.max(project.company.quoteMarginTopMm, detected.topMm) : project.company.quoteMarginTopMm
+    const bottomMm = detected ? Math.max(project.company.quoteMarginBottomMm, detected.bottomMm) : project.company.quoteMarginBottomMm
 
     const html = `
     <!DOCTYPE html>
@@ -73,7 +76,7 @@ export async function generateAndSaveQuotePdf(quoteId: string) {
         .amount { text-align: right; font-weight: 500; }
         .total-row td { background: #0f172a; color: white; font-size: 16px; font-weight: bold; border: none; }
         
-        ${quotePageCss({ letterhead: letterhead.kind === 'image' ? letterhead.dataUri : '', reserveMargins: letterhead.kind === 'pdf', topMm: project.company.quoteMarginTopMm, bottomMm: project.company.quoteMarginBottomMm })}
+        ${quotePageCss({ letterhead: letterhead.kind === 'image' ? letterhead.dataUri : '', reserveMargins: letterhead.kind === 'pdf', topMm, bottomMm })}
       </style>
     </head>
     <body>

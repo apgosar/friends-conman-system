@@ -6,7 +6,7 @@ import { logger } from '@/lib/logger'
 import { createAuditLog } from '@/lib/audit'
 import { uploadFile, deleteFile } from '@/lib/storage'
 import { keyFromFileUrl } from '@/lib/storage/files'
-import { LetterheadError, prepareLetterheadUpload } from '@/lib/letterhead'
+import { detectLetterheadMargins, LetterheadError, prepareLetterheadUpload } from '@/lib/letterhead'
 
 /** Best effort: a file that cannot be removed is logged, not an error for the person. */
 async function removeStored(url: string | null) {
@@ -31,10 +31,29 @@ export const POST = route<{ id: string }>('admin', async ({ req, params, user })
   }
 
   const url = await uploadFile({ buffer: prepared.buffer, mimeType: prepared.mime, folder: 'letterheads', fileName: `${crypto.randomUUID()}.${prepared.ext}` })
-  await prisma.company.update({ where: { id: company.id }, data: { letterheadUrl: url } })
+
+  // Measure the pre-printed header/footer area so generated text never overlaps the letterhead
+  const loaded = prepared.ext === 'pdf'
+    ? { kind: 'pdf' as const, pdf: prepared.buffer }
+    : { kind: 'image' as const, dataUri: `data:${prepared.mime};base64,${prepared.buffer.toString('base64')}`, buffer: prepared.buffer }
+  const detected = await detectLetterheadMargins(loaded, url)
+
+  await prisma.company.update({
+    where: { id: company.id },
+    data: {
+      letterheadUrl: url,
+      ...(detected ? { quoteMarginTopMm: detected.topMm, quoteMarginBottomMm: detected.bottomMm } : {}),
+    },
+  })
   await removeStored(company.letterheadUrl) // the one it replaces
   await createAuditLog({ userId: user.id, entityType: 'company', entityId: company.id, action: 'letterhead_uploaded' })
-  return Response.json({ success: true, data: { letterheadUrl: url } })
+  return Response.json({
+    success: true,
+    data: {
+      letterheadUrl: url,
+      ...(detected ? { quoteMarginTopMm: detected.topMm, quoteMarginBottomMm: detected.bottomMm } : {}),
+    },
+  })
 })
 
 // DELETE /api/companies/[id]/letterhead: quotations go back to a plain page

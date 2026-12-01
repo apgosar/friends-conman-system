@@ -100,3 +100,28 @@ export async function renderHtmlToPdf(html: string, { margin = '20px', omitBackg
     release()
   }
 }
+
+/** Render a small HTML snippet (e.g. a data-URI letterhead image) to a PNG buffer using the shared Chromium. */
+export async function renderHtmlToPng(html: string, width = 210, height = 297): Promise<Buffer> {
+  await acquire()
+  try {
+    const browser = await launch()
+    const page = await browser.newPage()
+    try {
+      await page.setViewport({ width, height, deviceScaleFactor: 1 })
+      await page.setJavaScriptEnabled(false)
+      await page.setRequestInterception(true)
+      page.on('request', (req: HTTPRequest) => {
+        if (isAllowedResource(req.url(), req.resourceType())) void req.continue()
+        else void req.abort('blockedbyclient')
+      })
+      await page.setContent(html, { waitUntil: 'load', timeout: RENDER_TIMEOUT_MS })
+      const png = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width, height } })
+      return Buffer.from(png)
+    } finally {
+      await page.close().catch((err) => logger.warn({ err }, 'Could not close a PNG page'))
+    }
+  } finally {
+    release()
+  }
+}

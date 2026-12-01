@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db'
 import { formatCurrency, formatDate, formatMoney } from '@/lib/format'
 import { escapeHtml } from '@/lib/html-escape'
 import { buildSaleLedger, type LedgerSaleInput, type SaleLedger } from '@/lib/ledger'
-import { applyPdfLetterhead, loadLetterhead } from '@/lib/letterhead'
+import { applyPdfLetterhead, detectLetterheadMargins, loadLetterhead } from '@/lib/letterhead'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
 import { renderHtmlToPdf } from '@/lib/pdf/renderer'
 import { formatPhoneList } from '@/lib/phone'
@@ -288,8 +288,22 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
 export async function renderSaleLedgerPdf(sale: SaleForLedger, asOf: Date = new Date()) {
   const ledger = buildSaleLedger(sale, asOf)
   const letterhead = await loadLetterhead(sale.project.company.letterheadUrl)
+  const detected = await detectLetterheadMargins(letterhead, sale.project.company.letterheadUrl)
+  const effectiveSale: LedgerHtmlInput = detected
+    ? {
+        ...sale,
+        project: {
+          ...sale.project,
+          company: {
+            ...sale.project.company,
+            quoteMarginTopMm: Math.max(sale.project.company.quoteMarginTopMm, detected.topMm),
+            quoteMarginBottomMm: Math.max(sale.project.company.quoteMarginBottomMm, detected.bottomMm),
+          },
+        },
+      }
+    : sale
   const html = buildLedgerHtml(
-    sale,
+    effectiveSale,
     ledger,
     letterhead.kind === 'image' ? letterhead.dataUri : '',
     letterhead.kind === 'pdf',

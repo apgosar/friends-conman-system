@@ -16,9 +16,10 @@ RUN apt-get update && apt-get install -y \
     chromium \
     && rm -rf /var/lib/apt/lists/*
 
-# LibreOffice (Writer only) converts DOCX Demand Letters / Receipts to PDF before they are emailed or sent on WhatsApp
+# LibreOffice (Writer only) converts DOCX Demand Letters / Receipts / Letterheads to PDF; poppler-utils (pdftoppm) measures PDF letterhead margins
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-writer \
+    poppler-utils \
     fonts-liberation \
     fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
