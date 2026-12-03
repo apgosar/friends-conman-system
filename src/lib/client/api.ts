@@ -59,6 +59,49 @@ export async function downloadFromApi(url: string, init: RequestInit, fallbackNa
   return name
 }
 
+/**
+ * Share a PDF from our API using the browser's native share sheet (`navigator.share` with `files`, supported on phones
+ * and tablets so the person can forward the PDF to any WhatsApp contact). On desktop browsers where file sharing is not
+ * supported, saves the PDF and opens WhatsApp Web with `shareText`.
+ */
+export async function shareFileFromApi(
+  url: string,
+  fallbackName: string,
+  shareTitle: string,
+  shareText: string,
+): Promise<'shared' | 'cancelled' | 'fallback'> {
+  const res = await send(url, {})
+  if (!res.ok) throw failure(res, await res.json().catch(() => ({})))
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+  const blob = await res.blob()
+  const file = new File([blob], name, { type: blob.type || 'application/pdf' })
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    const canShareFiles = typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })
+    if (canShareFiles) {
+      try {
+        await navigator.share({ title: shareTitle, text: shareText, files: [file] })
+        return 'shared'
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return 'cancelled'
+        throw err
+      }
+    }
+  }
+
+  // Desktop fallback: download the PDF and open WhatsApp Web with the summary text
+  const objectUrl = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = name
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
+  window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer')
+  return 'fallback'
+}
+
 /** Request options for a JSON body: fetchJson(url, jsonRequest('PATCH', { name })). */
 export const jsonRequest = (method: string, body?: unknown): RequestInit => ({
   method,

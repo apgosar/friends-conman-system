@@ -98,7 +98,11 @@ model Project {
   carParkingIncluded   Boolean   @default(false) // parking is part of the agreement value: new sales carry no parking charge
   milestoneOrderManual Boolean   @default(false) // a super-admin set the milestone order by hand: plan changes no longer re-sort it
   paymentPlanOptOuts   String[]  @default([]) // sale type + unit type combinations this project will not sell ("REDEVELOPMENT:COMMERCIAL"), so no payment plan is asked for
-  createdAt            DateTime  @default(now())
+  /// Proposed 2D building elevation/render shown in the Customer Portal's construction progress view, with Plinth and Roofline vertical % markers
+  elevationImageUrl      String?
+  elevationPlinthPercent Float     @default(85)
+  elevationRoofPercent   Float     @default(10)
+  createdAt              DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
   wings         Wing[]
@@ -790,4 +794,18 @@ model RateLimitBucket {
 
   @@index([resetAt])
   @@map("rate_limits")
+}
+
+/// Short-lived WhatsApp OTP codes for the Customer Portal (/portal/login). Only the HMAC hash of the code is stored.
+model PortalOtp {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+  @@map("portal_otps")
 }

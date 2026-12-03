@@ -6,6 +6,7 @@ import EditProjectTabs from '@/components/projects/EditProjectTabs'
 import OtherChargesPanel from '@/components/projects/OtherChargesPanel'
 import InterestPanel from '@/components/projects/InterestPanel'
 import ParkingFieldsPanel from '@/components/projects/ParkingFieldsPanel'
+import ElevationPanel from '@/components/projects/ElevationPanel'
 import { plain } from '@/lib/plain'
 
 export default async function EditProjectPage(props: PageProps<'/projects/[id]/edit'>) {
@@ -34,6 +35,14 @@ export default async function EditProjectPage(props: PageProps<'/projects/[id]/e
             <OtherChargesPanel
               projectId={id}
               initial={charges.map((c) => ({ name: c.name, amountType: c.amountType as 'FIXED' | 'PER_SQFT' | 'AS_DETERMINED', amount: c.amountType === 'AS_DETERMINED' ? '' : String(c.amount), appliesTo: c.appliesTo as 'BOTH' | 'RESIDENTIAL' | 'COMMERCIAL' }))}
+            />
+          }
+          elevation={
+            <ElevationPanel
+              projectId={id}
+              initialUrl={project.elevationImageUrl}
+              initialPlinthPercent={project.elevationPlinthPercent}
+              initialRoofPercent={project.elevationRoofPercent}
             />
           }
         />

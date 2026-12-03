@@ -29,7 +29,7 @@ export interface TransferTable {
 const inSale = (projectId: string) => ({ sale: { projectId } })
 
 export const TABLES: TransferTable[] = [
-  { model: 'Project', delegate: 'project', scope: (id) => ({ id }) },
+  { model: 'Project', delegate: 'project', scope: (id) => ({ id }), files: ['elevationImageUrl'] },
   { model: 'ParkingField', delegate: 'parkingField', scope: (projectId) => ({ projectId }) },
   { model: 'UnitType', delegate: 'unitType', scope: (projectId) => ({ projectId }), files: ['floorPlanUrl'] },
   { model: 'Wing', delegate: 'wing', scope: (projectId) => ({ projectId }) },
@@ -67,6 +67,7 @@ export const LEFT_BEHIND: Record<string, string> = {
   NumberSequence: 'counters belong to a server; they are moved past the imported numbers',
   RateLimitBucket: 'working data of a server',
   UpdateState: 'which version a server is to install',
+  PortalOtp: 'short-lived customer sign-in codes belong to a server',
 }
 
 /** Where the quotation PDF of an inquiry is stored (there is no column for it: the name is the inquiry's id). */

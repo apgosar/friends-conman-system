@@ -12,8 +12,8 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 })
 const routes = walk(API).map((file) => ({ name: relative(API, file).replace(/\\/g, '/'), src: readFileSync(file, 'utf8') })) // forward slashes on Windows too
 
-// Routes that are public on purpose, or authenticate some other way (cron secret, NextAuth, webhooks of a provider)
-const PUBLIC = [/^auth\//, /^health\//, /^cron\//, /^webhooks\//]
+// Routes that are public on purpose, or authenticate some other way (cron secret, NextAuth, portal OTP auth, webhooks of a provider)
+const PUBLIC = [/^auth\//, /^portal\/auth\//, /^health\//, /^cron\//, /^webhooks\//]
 
 describe('API routes', () => {
   it('finds the routes', () => expect(routes.length).toBeGreaterThan(30))
@@ -27,7 +27,7 @@ describe('API routes', () => {
     expect(src).not.toMatch(/detail:\s*\w+\.stack/)
   })
 
-  it.each(routes.filter((r) => !PUBLIC.some((p) => p.test(r.name))))('$name checks the caller with requireRole / route()', ({ src }) => {
-    expect(src).toMatch(/requireRole\(|\broute(<[^>]*>)?\(|requireInternal|verifyCron/)
+  it.each(routes.filter((r) => !PUBLIC.some((p) => p.test(r.name))))('$name checks the caller with requireRole / route() / portalRoute()', ({ src }) => {
+    expect(src).toMatch(/requireRole\(|\broute(<[^>]*>)?\(|\bportalRoute(<[^>]*>)?\(|requireInternal|verifyCron/)
   })
 })

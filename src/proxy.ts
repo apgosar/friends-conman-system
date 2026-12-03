@@ -4,15 +4,16 @@ import { deploymentConfig } from '@/lib/deployment-config'
 import { getLicenseStatus, isBlocked } from '@/lib/license/verify'
 import { isInternalRequest } from '@/lib/internal-auth'
 import { canAccessPath, FALLBACK_PATH } from '@/lib/authz'
+import { readPortalPhoneFromRequest } from '@/lib/portal/session'
 
 export default auth(async (req) => {
   const { pathname } = req.nextUrl
   const isLoggedIn = !!req.auth
 
-  // Always allow: static assets, Next.js internals, public uploads, auth API, cron,
+  // Always allow: static assets, Next.js internals, public uploads, auth API, portal auth API, cron,
   // health checks, and the license-expired page itself (else a blocked deployment
   // could never show the reason it's blocked).
-  const alwaysPublic = /^\/(api\/auth|api\/cron|api\/webhooks|api\/health|_next\/static|_next\/image|favicon\.ico|icon\.svg|apple-icon\.png|uploads|license-expired)/.test(pathname)
+  const alwaysPublic = /^\/(api\/auth|api\/portal\/auth|api\/cron|api\/webhooks|api\/health|_next\/static|_next\/image|favicon\.ico|icon\.svg|apple-icon\.png|uploads|license-expired)/.test(pathname)
   if (alwaysPublic) return NextResponse.next()
 
   // Server-to-server fetches of documents to attach to a message (comms dispatcher): generated documents and
@@ -29,6 +30,23 @@ export default auth(async (req) => {
       }
       return NextResponse.redirect(new URL('/license-expired', req.url))
     }
+  }
+
+  // Customer Portal (/portal/* and /api/portal/*): guarded by its own isolated session cookie, never staff NextAuth
+  if (pathname === '/portal/login') {
+    const portalPhone = await readPortalPhoneFromRequest(req)
+    if (portalPhone) return NextResponse.redirect(new URL('/portal', req.url))
+    return NextResponse.next()
+  }
+  if (pathname === '/portal' || pathname.startsWith('/portal/') || pathname.startsWith('/api/portal/')) {
+    const portalPhone = await readPortalPhoneFromRequest(req)
+    if (!portalPhone) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json({ error: 'Please sign in to continue' }, { status: 401 })
+      }
+      return NextResponse.redirect(new URL('/portal/login', req.url))
+    }
+    return NextResponse.next()
   }
 
   // Login page: redirect logged-in users to dashboard

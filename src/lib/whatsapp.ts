@@ -24,6 +24,7 @@ export const DEMAND_TEMPLATE = 'demands_and_receipts_v2'
 export const QUOTATION_TEMPLATE = 'quotation_share'
 export const STERN_TEMPLATE = 'overdue_final_reminder'
 export const LEDGER_TEMPLATE = 'sale_ledger'
+export const PORTAL_OTP_TEMPLATE = 'portal_login_otp'
 
 /** The env var that holds the Gupshup template ID (a UUID) of each template. */
 export const TEMPLATE_ENV: Record<string, string> = {
@@ -31,12 +32,14 @@ export const TEMPLATE_ENV: Record<string, string> = {
   [QUOTATION_TEMPLATE]: 'GUPSHUP_TEMPLATE_QUOTATION',
   [STERN_TEMPLATE]: 'GUPSHUP_TEMPLATE_STERN_REMINDER',
   [LEDGER_TEMPLATE]: 'GUPSHUP_TEMPLATE_LEDGER',
+  [PORTAL_OTP_TEMPLATE]: 'GUPSHUP_TEMPLATE_PORTAL_OTP',
 }
 
 /** Template IDs built into the app, used when the env var is blank. An ID is no secret: sending needs the account's API key. */
 const BUILT_IN_TEMPLATE_IDS: Record<string, string> = {
   [STERN_TEMPLATE]: 'd0aadc3f-6934-4ef9-8f7c-3fd156538f56',
   [LEDGER_TEMPLATE]: '6dd07092-0c30-4586-8bfc-9a63f1d52945',
+  [PORTAL_OTP_TEMPLATE]: '72ad4eaa-54fc-41e7-8741-32e410f32c24',
 }
 
 /** Resolve the Gupshup template ID for a template (env var override, else built-in default). */
