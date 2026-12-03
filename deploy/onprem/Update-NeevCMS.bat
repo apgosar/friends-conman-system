@@ -11,8 +11,8 @@ rem           the docker-compose.yml path.
 rem WSLUSER : leave empty to use the distro's default user. Set it (for example
 rem           to root) only if the app was installed under a different Linux user.
 rem REPO    : where the updater script is downloaded from (vendor setting).
-set "DISTRO=Ubuntu"
-set "APPDIR=~/neev-cms"
+set "DISTRO=NeevCMS"
+set "APPDIR=/home/neev/neev-cms"
 set "WSLUSER="
 set "REPO=apgosar/friends-conman-system"
 rem --------------------------------------------------------------------------

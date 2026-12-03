@@ -110,3 +110,32 @@ jobs:
 
       - name: Show output
         run: echo "Released ${{ env.IMAGE }}"
+
+  # NeevCMS-Setup-<tag>.exe: the one-click server installer (deploy/onprem/installer), attached to the GitHub Release
+  # of the tag. It carries that release's stack files and scripts; the app itself is still pulled from the registry.
+  installer:
+    needs: [release]
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the GitHub Release and attach the file
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=${{ github.ref_name }}" deploy\onprem\installer\NeevCMS-Setup.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist
+      - name: Attach it to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $file = "dist\NeevCMS-Setup-$tag.exe"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title $tag --notes "On-prem release $tag. Server installer: NeevCMS-Setup-$tag.exe" }
+          gh release upload $tag $file --clobber

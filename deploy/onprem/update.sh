@@ -218,6 +218,24 @@ run_data_migrations() {
   done
 }
 
+# The backup and restore scripts of the release just installed, kept next to this one (Run-NeevBackup.bat runs
+# backup.sh from here). A copy that does not download, or is not a valid script, leaves the one already here.
+fetch_backup_scripts() {
+  local f got=()
+  for f in backup.sh restore.sh; do
+    if curl -fsSL --max-time 60 -o "$f.new" "$SOURCE_URL/$TAG/deploy/onprem/$f" 2>/dev/null \
+        && bash -n "$f.new" 2>/dev/null && head -c 2 "$f.new" | grep -q '#!'; then
+      mv -f "$f.new" "$f" && chmod 700 "$f" && got+=("$f")
+    else
+      rm -f "$f.new"
+    fi
+  done
+  if [ "${#got[@]}" -eq 2 ]; then ok "Backup scripts for $TAG are in place"
+  elif [ -f backup.sh ]; then warn "Could not download the backup scripts for $TAG; the copies already here are kept."
+  else warn "Could not download backup.sh, so the scheduled backups cannot run. Run this update again later."
+  fi
+}
+
 main() {
   trap cleanup EXIT
   say "Neev CMS updater   ($(date '+%Y-%m-%d %H:%M'))"
@@ -237,14 +255,25 @@ main() {
   if [ -z "$(docker compose ps -q web 2>/dev/null)" ]; then
     warn "The app is not running right now; this update will start it."
   fi
-  local free_kb
-  free_kb="$(df -Pk /mnt/c 2>/dev/null | awk 'NR==2 {print $4}')"
-  if [ -n "${free_kb:-}" ] && [ "$free_kb" -lt 5242880 ]; then
-    warn "Less than 5 GB is free on drive C:. Free some space if the download fails."
-  fi
+  # The Linux disk (ext4.vhdx) grows on the Windows drive that holds it: C: for an older install, D: for one made
+  # by the installer
+  local free_kb drive
+  for drive in c d; do
+    mountpoint -q "/mnt/$drive" 2>/dev/null || continue
+    free_kb="$(df -Pk "/mnt/$drive" 2>/dev/null | awk 'NR==2 {print $4}')"
+    if [ -n "${free_kb:-}" ] && [ "$free_kb" -lt 5242880 ]; then
+      warn "Less than 5 GB is free on drive ${drive^^}:. Free some space if the download fails."
+    fi
+  done
   if command -v flock >/dev/null 2>&1; then
     exec 9>"$APP_DIR/.update.lock"
-    flock -n 9 || fail "Another update is already running."
+    if ! flock -n 9; then
+      # backup.sh holds this lock too while it makes a backup (a few minutes)
+      if [ -e "$APP_DIR/.backup.lock" ] && ! flock -n "$APP_DIR/.backup.lock" true; then
+        fail "A backup is being made right now. Try again in a few minutes."
+      fi
+      fail "Another update is already running."
+    fi
   fi
 
   step 2 "Choosing the version"
@@ -365,6 +394,7 @@ main() {
   esac
 
   step 9 "Tidying up"
+  fetch_backup_scripts
   docker images "$IMAGE_REPO" --format '{{.Tag}}' 2>/dev/null \
     | grep -vxF -e "$TAG" -e "$OLD_TAG" -e '<none>' \
     | while read -r old; do docker rmi "$IMAGE_REPO:$old" </dev/null >/dev/null 2>&1; done
@@ -444,6 +474,12 @@ fetch_updater() {
 run_approved() {
   command -v docker >/dev/null 2>&1 || { warn "Docker is not installed."; return 1; }
   send_report
+  # While a backup (or an update started by hand) runs, the approval is left for the next check, instead of being
+  # taken now and then reported as a failed update.
+  if command -v flock >/dev/null 2>&1 && ! flock -n "$APP_DIR/.update.lock" true; then
+    say "A backup or another update is running; an approved update is looked for at the next check."
+    return 0
+  fi
   local answer
   if ! answer="$(docker compose exec -T web node -e "$APP_CALL" claim </dev/null)"; then
     warn "Could not ask the app for an approved update."

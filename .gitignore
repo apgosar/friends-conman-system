@@ -67,6 +67,12 @@ deploy/onprem/cloudflared/*.json
 license-private-key*.json
 license*.jwt
 
+# on-prem customer kits and backups (secrets inside), and the built installer
+*.neevkit
+*.neevbak
+*.neevbak.sha256
+/dist/
+
 # local dev file storage (STORAGE_PROVIDER=local)
 .storage/
 visual-out/

@@ -15,7 +15,10 @@ Companion files for [DEPLOYMENT_ONPREM.md](../../DEPLOYMENT_ONPREM.md). Run thes
 - `docker-compose.override.yml.example` — for testing on the host machine only, before touching Cloudflare Tunnel/DNS at all. Copy to `docker-compose.override.yml` (Compose merges it automatically) to expose the app at `http://localhost:8080` on the host only, then delete it again before going live.
 - `Run-NeevDailyJob.bat` — the daily job (overdue ageing and interest); see "Daily job" below.
 - `Run-NeevUpdateCheck.bat` + [AUTO-UPDATE-JOB.md](AUTO-UPDATE-JOB.md) — optional 15-minute job that installs approved updates without waiting for the nightly run.
-- `update.sh` + `Update-NeevCMS.bat` — the one-click updater for a customer's server; see "Updating a customer's server" below.
+- `update.sh` + `Update-NeevCMS.bat` — the one-click updater for a customer's server; see "Updating a customer's server" below. Each update also downloads that release's `backup.sh` and `restore.sh`.
+- `backup.sh` + `Run-NeevBackup.bat` — the scheduled backups. Each backup is one encrypted `.neevbak` file holding the database, the documents and the settings, kept in `D:\NeevCMS\backups` and copied to any drive named `NEEVBACKUP`. See DEPLOYMENT-GUIDE.md, E4. `bash backup.sh --help` lists the options.
+- `restore.sh` — puts a `.neevbak` back, on the same server or a new one (DEPLOYMENT-GUIDE.md, Part H).
+- `installer/` — `NeevCMS-Setup.exe` and the scripts it runs: new server, reconnect after a Windows reinstall, restore, move from C: to D:. See [installer/README.md](installer/README.md).
 
 ## Test locally before wiring up internet access
 

@@ -6,8 +6,8 @@ rem ---- Set these once, the same way as in Update-NeevCMS.bat -----------------
 rem DISTRO  : the WSL distro name shown by "wsl -l -v"
 rem APPDIR  : the folder inside that distro that holds docker-compose.yml and .env
 rem WSLUSER : leave empty to use the distro's default user
-set "DISTRO=Ubuntu"
-set "APPDIR=~/neev-cms"
+set "DISTRO=NeevCMS"
+set "APPDIR=/home/neev/neev-cms"
 set "WSLUSER="
 rem --------------------------------------------------------------------------
 

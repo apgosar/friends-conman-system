@@ -1,5 +1,7 @@
 # Installing Neev CMS on a Windows on-prem server
 
+> **The installer does all of this now:** `NeevCMS-Setup-<tag>.exe` (see [installer/README.md](installer/README.md) and DEPLOYMENT-GUIDE.md, "The quick way"). It also puts the WSL disk on D:, not on C: as the steps below do, so that a Windows reinstall loses nothing. The steps below are kept as the reference for what it does.
+>
 > **Setting up a new server? Start with [DEPLOYMENT-GUIDE.md](DEPLOYMENT-GUIDE.md)**, the single start-to-finish document (it also covers buying the domain and the Cloudflare side). This file stays as the reference for the Windows details, above all the **Troubleshooting** section at the end for "it stopped after a reboot or a sleep".
 
 For a blank Windows machine, going from nothing to a running, internet-reachable, reboot-proof deployment.

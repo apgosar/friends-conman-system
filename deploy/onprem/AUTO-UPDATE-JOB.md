@@ -7,6 +7,9 @@ This guide sets up a second lightweight scheduled job that runs **every 15 minut
 - If **an update is approved**, it downloads that release's `update.sh`, backs up the database, applies migrations, switches the `web` container, verifies health (or rolls back automatically), and e-mails the result.
 - Protected by both **Windows Task Scheduler ("Do not start a new instance")** and a **Linux `flock` lockfile (`.update-check.lock`)**, so two runs can never overlap even if a Docker image pull takes several minutes.
 - Safe to run alongside `Run-NeevDailyJob.bat` — the app claims an approval atomically, so it is only ever installed once.
+- Never runs during a backup (`Run-NeevBackup.bat`): while one is being made, the approval is left for the next check.
+
+> **Installed with `NeevCMS-Setup.exe`?** This task already exists ("Neev CMS update check", every 15 minutes), with distro `NeevCMS`, app folder `/home/neev/neev-cms` and the launchers in `D:\NeevCMS`. Only the remote-update settings in `.env` are needed (Prerequisites, point 1; the customer kit can carry them). Skip Part 1.
 
 ---
 

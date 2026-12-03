@@ -16,7 +16,10 @@ This replaces the step lists that used to be spread across `README.md`, `WINDOWS
 5. [Part E: make it permanent and safe](#part-e-make-it-permanent-and-safe) (reboot test, daily job, updater, backups, hardening)
 6. [Part F: day-2 operations](#part-f-day-2-operations)
 7. [Part G: troubleshooting](#part-g-troubleshooting)
-8. [Final checklist](#final-checklist)
+8. [Part H: disaster recovery](#part-h-disaster-recovery) (Windows reinstalled, disk lost, server lost)
+9. [Final checklist](#final-checklist)
+
+**The quick way for Parts C to E:** after Part B, run **NeevCMS-Setup.exe** on the server ([C-fast](#the-quick-way-neevcms-setupexe)). It does Parts C and D, and E1 to E4, by itself, and it keeps everything on D: so a Windows reinstall loses nothing. The manual steps stay below as the reference and for troubleshooting.
 
 ---
 
@@ -344,9 +347,46 @@ Before you travel to (or remote into) the server, `C:\NeevDeploy\pfr` should hol
 
 Copy the folder to a USB drive, or have it ready to copy over a remote-desktop session.
 
+## B7. Make the customer kit (for the installer)
+
+The installer takes all of B6 as one passphrase-protected file. Run this in the repository folder:
+
+**[Your PC · PowerShell]**
+```powershell
+.\scripts\make-customer-bundle.ps1 -Slug pfr -Hostname pfr.example.com -TunnelCredentials C:\NeevDeploy\pfr\8f3c2a1e-5b7d-4c9e-a2f1-0d6b3e9c7a54.json -License C:\NeevDeploy\pfr\license.jwt -GhcrUser your-github-username -CompanyName "Paradigm Friends Realtors LLP" -CompanyAddress "45 Builder Tower, Mumbai" -UpdateApproverEmail admin@example.com -UpdateNotificationEmail it@example.com
+```
+
+- **What it asks for:** the customer's GitHub token (from A5) and a kit passphrase.
+- **What it writes:** `C:\NeevDeploy\pfr\neev-kit-pfr.neevkit`. It makes the tunnel's `config.yml` itself (B3), and it reads the file back to check it.
+- **Remote updates:** `-UpdateApproverEmail` is the sign-in e-mail of the Super Admin who may approve an update in Settings → Server Update. Give the same e-mail to the installer as the first Super Admin. `-UpdateNotificationEmail` is where the result is e-mailed. Leave both out to keep remote updates off; they can be added to `.env` later (README.md, "Remote updates").
+- **No release in the kit:** the installer installs the release it was built from. `NeevCMS-Setup-v0.0.83.exe` installs v0.0.83, so one kit works with any later installer. Download the installer from the GitHub Release of the newest tag (the first one that has it is the release after v0.0.82).
+- **Getting it to the server:** carry the kit with the installer. Give the passphrase separately: the kit holds the registry token and the tunnel's secret.
+
 ---
 
 # Part C: prepare the Windows server
+
+## The quick way: NeevCMS-Setup.exe
+
+Sign in to the server with the Windows account that will run it: a local administrator **with a password**. Then:
+
+1. Copy `NeevCMS-Setup-<tag>.exe` and the customer kit to the server.
+2. Double-click the installer. SmartScreen says "Windows protected your PC" because the file is not signed yet: choose **More info**, then **Run anyway**.
+3. Choose **New server**, keep the folder on **D:** (`D:\NeevCMS\installer`), and pick the kit.
+4. A PowerShell window opens and asks everything first: the kit passphrase, the first Super Admin, a **backup passphrase** (write it down) and the Windows password. Then it works on its own:
+   - turns WSL on (one restart, after which it carries on by itself once you sign in)
+   - installs Ubuntu **into `D:\NeevCMS\wsl`** as distro `NeevCMS`, with Docker Engine
+   - sets up the app from the kit with fresh secrets, and creates the Super Admin
+   - creates the four scheduled tasks with the right settings: keep-alive, daily job at 11:00, update check, and backups at 13:30 and 17:15
+   - turns sleep off, writes `.wslconfig`, and puts the launchers and two desktop shortcuts in place
+   - restarts Linux the way the server will run it and checks the app
+   - makes the first backup, and writes `D:\NeevCMS\RECOVERY-SHEET.txt`
+5. Print the recovery sheet, write the backup passphrase on it by hand, and keep it away from the server.
+6. Do the reboot test (E1) and the security checklist (E5). Then name an external drive `NEEVBACKUP` (E4).
+
+If it stops with **[FAILED]**, fix what it says and run the installer again with the same choices: finished steps are skipped. The log is in `D:\NeevCMS\install-logs`. The installer's own reference (parameters, the kit format, what each task does) is `installer/README.md`.
+
+The rest of Part C, and Part D, are what the installer does, step by step.
 
 Why WSL2 and plain Docker Engine rather than Docker Desktop: the app is built from Linux containers, and WSL2 plus Docker Engine runs headless as a normal background service, with no logged-in desktop session and no Docker Desktop license question for the customer's company.
 
@@ -813,11 +853,12 @@ Run it once by hand; it should print `200` and `Daily job done.`:
 ```powershell
 C:\NeevCMS\Run-NeevDailyJob.bat
 ```
-Schedule it for 00:30 every day, whether or not anyone is logged in:
+Schedule it every day at a time the server is on (here 11:00; the PC is on from 10:00 to 18:00), whether or not anyone is logged in:
 ```powershell
-schtasks /create /tn "Neev CMS daily job" /tr "C:\NeevCMS\Run-NeevDailyJob.bat" /sc daily /st 00:30 /ru "$env:COMPUTERNAME\serveradmin" /rp 'TheWindowsPassword' /rl highest /f
+schtasks /create /tn "Neev CMS daily job" /tr "C:\NeevCMS\Run-NeevDailyJob.bat" /sc daily /st 11:00 /ru "$env:COMPUTERNAME\serveradmin" /rp 'TheWindowsPassword' /rl highest /f
 schtasks /query /tn "Neev CMS daily job"
 ```
+Then in `taskschd.msc`, open the task's **Settings** tab and tick **"Run task as soon as possible after a scheduled start is missed"**, so a day the PC was off at 11:00 still runs once it is on. (The installer sets this by itself.)
 (If `schtasks` prints nothing or the task is missing, see Part G, "schtasks is silent".)
 
 ## E3. The one-click updater
@@ -844,7 +885,63 @@ It should end with `Checked v0.0.40 - everything is up to date.`
 
 ## E4. Backups
 
-The updater takes a database backup before every update and keeps the last 10 in `~/neev-cms/backups`. That is not enough on its own: take regular copies **off the server** too. There is no automatic nightly backup yet.
+**`backup.sh` makes one file that can rebuild the whole server.** The file is `neev-backup-<computer>-<date>-<time>.neevbak`, with a `.sha256` next to it. It is encrypted with the **backup passphrase**, and it holds:
+- the database
+- every uploaded document (the `files` volume)
+- the settings: `.env` with `PII_ENCRYPTION_KEY`, the tunnel files, the compose files, and the registry login
+- a manifest with the version and record counts
+
+The app keeps running while it is made. Only the passphrase is not inside, so write it on the recovery sheet. Without it no backup can be opened.
+
+**Where the copies go:**
+- **`D:\NeevCMS\backups`, twice a day** (13:30 and 17:15, while the PC is on). The scheduled task "Neev CMS backup" runs `Run-NeevBackup.bat`.
+- **Catch-up:** a run missed because the PC was off happens soon after it is next switched on. A run is skipped if a backup from the last 3 hours already exists.
+- **Updates and backups take turns.** A backup waits for an update that is running (by hand, or approved in Settings and picked up by the 15-minute check) to finish. An approved update waits for the next check while a backup is being made.
+- **Thinning:** old backups are thinned out. The newest 3 are kept, then the newest of each of the last 14 days, 8 weeks and 12 months.
+- **Any drive named `NEEVBACKUP`** that is plugged in gets a copy after each backup. Each copy is checked against its `.sha256`. The same thinning applies on that drive.
+- **The desktop shortcut "Back up Neev CMS to external drive"** makes a backup now, waits for the drive, copies, and says when it can be unplugged. Use it for a drive that is usually kept elsewhere: this is the copy that survives a fire or a theft.
+
+**Set up the external drive once.** Plug it in. In File Explorer, right-click it, choose **Rename**, and name it `NEEVBACKUP`. It must be formatted NTFS or exFAT. Then double-click the shortcut. Keep this drive away from the server, and bring it back weekly. Two drives used in turn are better.
+
+**Already-installed servers (without the installer)** need the passphrase and the task set up once.
+
+**[Server · Ubuntu]** Set the passphrase. Updating to v0.0.83 or newer downloads `backup.sh` and `restore.sh` by itself; on an older release, fetch them by hand (use the newest tag):
+```bash
+cd ~/neev-cms
+TAG=v0.0.83
+for f in backup.sh restore.sh; do curl -fsSL "https://raw.githubusercontent.com/apgosar/friends-conman-system/$TAG/deploy/onprem/$f" -o $f; done
+bash backup.sh --set-passphrase
+bash backup.sh --to "$(wslpath -u 'D:\NeevCMS\backups')"
+```
+
+**[Server · PowerShell (Admin)]** Then download `Run-NeevBackup.bat` into `C:\NeevCMS`, set `DISTRO`, `APPDIR` and `BACKUPDIR` in it as in E2, and schedule it:
+```powershell
+schtasks /create /tn "Neev CMS backup" /tr "C:\NeevCMS\Run-NeevBackup.bat" /sc daily /st 13:30 /ru "$env:COMPUTERNAME\serveradmin" /rp 'TheWindowsPassword' /rl highest /f
+```
+Then, in `taskschd.msc`:
+- add a second **Daily** trigger at 17:15
+- tick **"Run task as soon as possible after a scheduled start is missed"**
+
+The installer's **Move** mode does all of this and moves the server to D: as well (Part F).
+
+**Check a backup** (it opens the file, checks every part, and prints what is inside):
+
+**[Server · Ubuntu]**
+```bash
+cd ~/neev-cms
+bash backup.sh --verify "$(wslpath -u 'D:\NeevCMS\backups')/neev-backup-SERVER-20261203-1715.neevbak"
+```
+
+**Restore** a whole server from a backup, onto this server or onto a new one: see Part H. In short:
+```bash
+bash restore.sh /mnt/d/NeevCMS/backups/neev-backup-SERVER-20261203-1715.neevbak
+```
+- **Safety copy:** it makes a backup of what is there first.
+- **Version:** it installs the backup's app version, or the newer one already on the server.
+- **Data:** it replaces the database and the documents, applies newer database changes, and checks the app.
+- **What it refuses:** a backup made by a newer version than the one it would install.
+
+**The older manual commands** below still work for a quick database-only or documents-only copy.
 
 **[Server · Ubuntu]** Database:
 ```bash
@@ -884,8 +981,10 @@ docker compose start web
    **[Server · PowerShell (Admin)]**
    ```powershell
    Enable-BitLocker -MountPoint "C:" -EncryptionMethod XtsAes256 -UsedSpaceOnly -RecoveryPasswordProtector
+   Enable-BitLocker -MountPoint "D:" -EncryptionMethod XtsAes256 -UsedSpaceOnly -RecoveryPasswordProtector
+   Enable-BitLockerAutoUnlock -MountPoint "D:"
    ```
-   Save the recovery password somewhere that is not this server.
+   Save **both** recovery passwords somewhere that is not this server. D: holds the Linux disk (installer), and after a Windows reinstall it can only be opened with its recovery password. BitLocker needs Windows Pro; on Windows Home skip this. The backups are encrypted with the backup passphrase either way.
 2. **No inbound firewall rule for the app.** The tunnel is outbound only. Review what is open and remove anything not deliberately needed:
    ```powershell
    Get-NetFirewallRule -Direction Inbound -Enabled True -Action Allow | Select-Object DisplayName, Profile
@@ -977,9 +1076,18 @@ The license is checked in the background every ~15 minutes, so editing the file 
 
 **[Server · PowerShell (Admin)]**
 ```powershell
-schtasks /change /tn "Start-WSL-Docker" /rp 'NewPassword'
-schtasks /change /tn "Neev CMS daily job" /rp 'NewPassword'
+foreach ($t in 'Start-WSL-Docker', 'Neev CMS daily job', 'Neev CMS update check', 'Neev CMS backup') { schtasks /change /tn $t /rp 'NewPassword' }
 ```
+
+**Move a server installed on C: to D: (once per server).** Servers set up by hand before the installer keep their Linux disk under `C:\Users\...\AppData` and the launchers in `C:\NeevCMS`, so reinstalling Windows would wipe them. Steps:
+
+1. Take a backup and copy it off the server (E4).
+2. Run **NeevCMS-Setup.exe** and choose **Move**.
+
+The app is offline for a few minutes while it does this:
+- **The Linux disk.** It stops the keep-alive and moves the distro to `D:\NeevCMS\wsl`. It uses `wsl --manage --move` if this WSL has it; otherwise it copies the disk, and the old copy stays registered until you remove it with `wsl --unregister <old name>`.
+- **The rest.** It writes the launchers to `D:\NeevCMS` and keeps the old `C:\NeevCMS` files in `D:\NeevCMS\from-C`. It recreates the tasks with the right settings, adds the backup task and shortcuts, and checks the app.
+- **Left as they are:** `docker-compose.yml` and `.env`.
 
 **Take a customer offline for good.** In this order. First stop the stack on the server (a tunnel with a live connection cannot be deleted):
 
@@ -1025,6 +1133,16 @@ Start with the general-purpose questions: is the server on, is the task running 
 | Task exists but **does not show** in Task Scheduler | The window was open before the task was created | Press F5 in `taskschd.msc`; confirm with `schtasks /query /tn "<name>"`. |
 | App **not back after a reboot** | Keep-alive task, wrong distro name, sleep | `WINDOWS-INSTALL.md`, "Troubleshooting: app doesn't come back after a reboot" (event IDs 329, 201, 118 explained there). |
 | Uploads or PDFs fail, everything slow | Disk full or low memory | `df -h`, `docker system df`, `docker stats --no-stream` (see `DEBUGGING.md`, section 6). |
+| Backup: **There is no backup passphrase yet** (exit code 3) | `backup.sh --set-passphrase` was never run on this server | Run it once in Ubuntu (E4), write the passphrase on the recovery sheet |
+| Backup: **The backup folder D:\NeevCMS\backups cannot be used** (exit code 4) | Drive D: is missing or not visible inside Linux | Check D: in File Explorer; then `wsl --shutdown` and `schtasks /run /tn "Start-WSL-Docker"` so Linux sees the drives again |
+| Backup: **Not enough free space** (exit code 5) | D: (or the Linux disk) is full | Free space on D:; old backups beyond the keep rule are already removed, so look for other large files |
+| Backup: **documents are still kept in MinIO** (exit code 8) | The server was never moved to the files volume | Part F, "Move a server that still runs MinIO" |
+| Backup log: **No drive named NEEVBACKUP was found** | The external drive is not plugged in, or has another name | Rename it to `NEEVBACKUP` (File Explorer, right-click, Rename) |
+| Restore / verify: **The backup passphrase is wrong** | A typo, or the backup was made before the passphrase was changed (the old one is kept in `.backup-passphrase.before-<date>`) | Type it again; try the earlier passphrase |
+| Restore / verify: **damaged or incomplete**, **does not match its .sha256** | The file was cut short or the drive is failing | Use the next-newest backup, or the copy on the other drive |
+| Installer: **Run this as Administrator** / **Virtualization is turned off** | Started without elevation / VT-x or AMD-V off in the BIOS | Right-click, Run as administrator / turn virtualization on in the BIOS, then run the installer again |
+| Installer, Reconnect: **WSL could not attach the Linux disk** | The disk is still in use, or the file permissions were not taken over | `wsl --shutdown`, then run Reconnect again (it takes ownership of `D:\NeevCMS\wsl` first) |
+| Installer: **The keep-alive task did not stay running** | The Windows password is wrong, or security software stops `wsl.exe` tasks | Task Scheduler, the task's History tab; the antivirus "Protection history"; then run the installer again |
 
 For anything else, send these three (taken right after repeating the problem), as `DEBUGGING.md` describes:
 ```bash
@@ -1032,6 +1150,72 @@ docker compose ps
 docker compose logs web --since 10m
 docker compose logs cloudflared --since 10m
 ```
+
+---
+
+# Part H: disaster recovery
+
+What survives depends on what was lost. All three cases need the installer (`NeevCMS-Setup-<tag>.exe`, from the GitHub Release; keep a copy with the external drive).
+
+| What happened | What to do | Data lost |
+|---|---|---|
+| **Windows broken, disk fine.** It does not boot, so C: is formatted and Windows reinstalled; D: is untouched | H1, Reconnect | Nothing |
+| **D: lost, or the Linux disk damaged.** A disk failure, a new disk, or `ext4.vhdx` corrupted by a power cut | H2, Restore from the newest backup on D: or the external drive | Since that backup: at most about half a working day |
+| **The computer is gone.** Theft, fire or water | H2 on a new computer, from the external drive | Since the last copy to that drive |
+
+## H1. Windows was reinstalled and D:\NeevCMS is still there
+
+1. Install Windows on C: only. Do **not** format or delete D:.
+2. Create the server's local admin account with a password, and sign in with it.
+3. Run **NeevCMS-Setup.exe** and choose **Reconnect**. It asks only for the Windows password.
+
+It then does the rest by itself:
+- turns WSL on again (one restart, then it carries on)
+- takes ownership of `D:\NeevCMS\wsl` for the new Windows account, and attaches the existing Linux disk with `wsl --import-in-place`
+- recreates the scheduled tasks, `.wslconfig`, the power settings and the shortcuts
+- checks the app
+
+The database, the documents, `.env`, the tunnel and the registry login are all inside that disk, so the app comes back exactly as it was, at the same address.
+
+## H2. Restore from a backup
+
+1. **Switch the old computer off** if it still runs: both would answer at the same address.
+2. On the new or repaired computer (Windows installed, local admin account with a password, D: available), run **NeevCMS-Setup.exe**, choose **Restore** and pick the newest `.neevbak`:
+   - from `D:\NeevCMS\backups` if that survived
+   - otherwise from the external drive (`NeevCMS-Backups` folder)
+3. It asks for the **backup passphrase** (recovery sheet) and the Windows password.
+
+It then does the rest by itself:
+- installs WSL, Ubuntu and Docker on D:
+- runs `restore.sh` with the backup: settings, database and documents, at that backup's app version or newer
+- creates the tasks and shortcuts, and checks the app
+- keeps the backup passphrase for the next backups
+
+Afterwards:
+1. Sign in and check a few records.
+2. Run the "Back up Neev CMS to external drive" shortcut once.
+
+**Already have Ubuntu and Docker** (for example a server set up by hand)? Run the restore directly:
+
+**[Server · Ubuntu]**
+```bash
+cd ~/neev-cms
+bash restore.sh /mnt/e/NeevCMS-Backups/neev-backup-SERVER-20261203-1715.neevbak
+```
+(`restore.sh` can be downloaded like `backup.sh` in E4. It needs only Docker; the backup brings everything else.)
+
+## H3. Practise it
+
+**Twice a year, on a spare PC:**
+1. Run **Restore** with the newest backup from the external drive.
+2. Sign in and check a few records.
+3. Then delete that PC's copy: `wsl --unregister NeevCMS`, and remove its `D:\NeevCMS`.
+
+It must not run at the same time as the real server, because both connect to the same tunnel. Do it with the real server switched off, out of hours, or remove `cloudflared` from the test copy first:
+```bash
+docker compose stop cloudflared
+```
+Run that in Ubuntu on the test PC as soon as the restore finishes.
 
 ---
 
@@ -1065,7 +1249,12 @@ Print this and tick it off per customer.
 - [ ] Reboot test passed with nobody logged in
 - [ ] Daily job scheduled and run once by hand
 - [ ] Updater launcher configured, shortcut made, dry run succeeded
-- [ ] BitLocker on; no inbound firewall rules for the app; backups copied off the server once, restore tested
+- [ ] BitLocker on; no inbound firewall rules for the app
+- [ ] Everything on D: (`D:\NeevCMS\wsl\ext4.vhdx` exists; `wsl -l -v` shows `NeevCMS`)
+- [ ] Backup passphrase set; recovery sheet printed, passphrase written on it by hand, kept away from the server
+- [ ] "Neev CMS backup" task runs at 13:30 and 17:15; a `.neevbak` is in `D:\NeevCMS\backups`
+- [ ] External drive named `NEEVBACKUP` set up, copied to once, kept away from the server
+- [ ] One restore tested (H3)
 
 ---
 
