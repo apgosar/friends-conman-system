@@ -168,7 +168,7 @@ EOF
   admin)
     appdir="${1:?appdir}"; cd "$appdir" || die "cannot open $appdir"
     IFS= read -r ADMIN_NAME; IFS= read -r ADMIN_EMAIL; IFS= read -r ADMIN_PASSWORD
-    ADMIN_NAME="${ADMIN_NAME%$'\r'}"; ADMIN_EMAIL="${ADMIN_EMAIL%$'\r'}"; ADMIN_PASSWORD="${ADMIN_PASSWORD%$'\r'}"
+    ADMIN_NAME="${ADMIN_NAME#$'\xef\xbb\xbf'}"; ADMIN_NAME="${ADMIN_NAME%$'\r'}"; ADMIN_EMAIL="${ADMIN_EMAIL%$'\r'}"; ADMIN_PASSWORD="${ADMIN_PASSWORD%$'\r'}"
     export ADMIN_NAME ADMIN_EMAIL ADMIN_PASSWORD
     # the same script as DEPLOYMENT-GUIDE.md, D7
     docker compose exec -T -e ADMIN_NAME -e ADMIN_EMAIL -e ADMIN_PASSWORD web node - <<'JS'
@@ -206,7 +206,7 @@ JS
   restore)
     appdir="${1:?appdir}"; file="${2:?file}"; cd "$appdir" || die "cannot open $appdir"
     pass="$(mktemp)"; trap 'rm -f "$pass"' EXIT
-    IFS= read -r p; printf '%s\n' "${p%$'\r'}" > "$pass"; unset p
+    IFS= read -r p; p="${p#$'\xef\xbb\xbf'}"; printf '%s\n' "${p%$'\r'}" > "$pass"; unset p
     bash restore.sh "$file" --passphrase-file "$pass" -y </dev/null
     ;;
 

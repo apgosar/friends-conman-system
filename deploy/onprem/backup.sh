@@ -182,6 +182,9 @@ set_passphrase() {
     read -r -s -p "Same passphrase again: " b; printf '\n'
   else
     read -r a || true; read -r b || true
+    # Windows PowerShell ends the text it pipes in with CR LF (the installer), so a line can end in \r, and it can
+    # start the text with a UTF-8 byte order mark
+    a="${a#$'\xef\xbb\xbf'}"; a="${a%$'\r'}"; b="${b%$'\r'}"
   fi
   [ "${#a}" -ge 12 ] || { say "That is shorter than 12 characters. Nothing was changed."; exit 2; }
   [ "$a" = "$b" ] || { say "The two entries are not the same. Nothing was changed."; exit 2; }
