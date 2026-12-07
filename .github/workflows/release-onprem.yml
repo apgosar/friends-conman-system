@@ -1,12 +1,9 @@
 name: Release on-prem image
 
-# Deliberately separate from deploy.yml (which auto-deploys every push to
-# main to Cloud Run). On-prem customers should never auto-follow main —
-# this only runs when you push a semver git tag, i.e. when you've decided
-# a specific commit is ready to hand to a customer's server. See
-# DEPLOYMENT_ONPREM.md and the "managing cloud + on-prem from one
-# codebase" discussion for why: cloud tracks latest, on-prem is pinned
-# per-customer to a tag you promote deliberately.
+# On-prem customers never auto-follow main: this only runs when you push a
+# semver git tag, i.e. when you've decided a specific commit is ready to
+# hand to a customer's server. When it passes, deploy.yml deploys the same
+# image to the Cloud Run demo (DEPLOYMENT_GCP.md).
 #
 # Usage: git tag v1.2.0 && git push origin v1.2.0
 

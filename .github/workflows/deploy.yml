@@ -1,99 +1,129 @@
-name: Deploy to Cloud Run
+name: Deploy demo to Cloud Run
 
-# Cloud Run is not in use for now, so a push to main no longer deploys (it was failing at "Google Auth" and repeating the whole
-# quality gate). To switch it on again: fix the WIF_PROVIDER / SA_EMAIL secrets and put the `push: branches: [main]` trigger back.
+# The demo on Cloud Run runs the very image the on-prem servers get: once "Release on-prem image" has passed for a tag (lint,
+# types, tests, build, signed push to GHCR), this copies that image to Artifact Registry, applies the database migrations and
+# deploys it. Nothing is built or tested again here. By hand: Actions > "Deploy demo to Cloud Run" > Run workflow, with a tag.
+#
+# One-time setup, and every value below: deploy-cloudrun.ps1 and DEPLOYMENT_GCP.md. The app's own secrets stay in Secret
+# Manager ("<service>-<NAME>"); GitHub holds only how to reach Google Cloud.
+
 on:
+  workflow_run:
+    workflows: ['Release on-prem image']
+    types: [completed]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to deploy, e.g. v0.0.86 (it must have been released already)'
+        required: true
 
-env:
-  PROJECT_ID: neev-cms # Update if your GCP Project ID differs
-  REGION: asia-south1
-  GAR_LOCATION: asia-south1
-  SERVICE_NAME: neev-cms
-  # The Workload Identity Provider created in GCP
-  # e.g., projects/123456789/locations/global/workloadIdentityPools/github-pool/providers/github-provider
-  WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.WIF_PROVIDER }}
-  # The Service Account created in GCP that has permissions to deploy
-  SERVICE_ACCOUNT: ${{ secrets.SA_EMAIL }}
+concurrency:
+  group: deploy-cloudrun
+  cancel-in-progress: false
 
 jobs:
-  # Nothing deploys unless lint, types, migrations, tests and the production build all pass.
-  verify:
-    uses: ./.github/workflows/ci.yml
-
   deploy:
-    needs: verify
+    # A release that failed has no image; tags are the only thing the release workflow runs on
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    
-    # Required for Workload Identity Federation
+    timeout-minutes: 30
     permissions:
-      contents: 'read'
-      id-token: 'write'
+      contents: read
+      packages: read # pull the release image from GHCR
+      id-token: write # Workload Identity Federation
+
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.workflow_run.head_branch }}
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      SQL: ${{ vars.CLOUD_SQL_CONNECTION }}
+      BUCKET: ${{ vars.GCS_BUCKET_NAME }}
+      RUN_SA: ${{ vars.RUN_SA_EMAIL }}
+      APP_URL: ${{ vars.APP_URL }}
+      GAR_REPOSITORY: cloud-run-source-deploy
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Check the settings
+        run: |
+          missing=0
+          for v in PROJECT_ID REGION SERVICE SQL BUCKET RUN_SA APP_URL; do
+            [ -n "${!v}" ] || { echo "::error::The GitHub variable for $v is not set (see DEPLOYMENT_GCP.md)"; missing=1; }
+          done
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a release tag like v1.2.3"; missing=1; }
+          exit $missing
 
-      - name: Google Auth
-        id: auth
+      - name: Google Cloud sign-in
         uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: '${{ env.WORKLOAD_IDENTITY_PROVIDER }}'
-          service_account: '${{ env.SERVICE_ACCOUNT }}'
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.SA_EMAIL }}
 
-      - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@v2
 
-      - name: Configure Docker to use Google Artifact Registry
-        run: |
-          gcloud auth configure-docker ${{ env.GAR_LOCATION }}-docker.pkg.dev
-
-      - name: Build and Push Docker Image
-        run: |
-          IMAGE="${{ env.GAR_LOCATION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE_NAME }}:${{ github.sha }}"
-
-          # We pass standard build args here if needed.
-          docker build -t "$IMAGE" .
-          docker push "$IMAGE"
-
-          # Resolve the immutable digest of what we just pushed — cosign signs
-          # the digest, not the mutable tag, so the signature can't be silently
-          # detached by something else later pushing a different image to the same tag.
-          DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE")"
-
-          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
-          echo "IMAGE_DIGEST=$DIGEST" >> $GITHUB_ENV
-
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@v3
-
-      - name: Sign the image (keyless)
-        run: cosign sign --yes "${{ env.IMAGE_DIGEST }}"
-        # Keyless signing: cosign gets a short-lived certificate from Sigstore's
-        # Fulcio CA using this job's GitHub OIDC token (the `id-token: write`
-        # permission above), tying the signature to "this exact workflow file,
-        # on this exact repo, on this exact commit" — no signing key to
-        # generate, store as a secret, or ever rotate. The signature and a
-        # transparency-log entry are published to Rekor (public, timestamped,
-        # tamper-evident) and attached to the image in the registry.
-        #
-        # Verify later with:
-        #   cosign verify "$IMAGE_DIGEST" \
-        #     --certificate-identity "https://github.com/apgosar/friends-conman-system/.github/workflows/deploy.yml@refs/heads/main" \
-        #     --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
-        # A tampered or independently-rebuilt image (e.g. one a customer relabeled
-        # after `docker exec`-ing into a running container) has a different
-        # digest and no matching signature, so this fails.
-
-      - name: Deploy to Cloud Run
-        id: deploy
-        uses: google-github-actions/deploy-cloudrun@v2
+      - uses: docker/login-action@v3
         with:
-          service: ${{ env.SERVICE_NAME }}
-          region: ${{ env.REGION }}
-          image: ${{ env.IMAGE }}
-          # Use --allow-unauthenticated if this is a public dashboard
-          # Ensure env vars (like DATABASE_URL from Supabase) are set in Cloud Run directly.
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Show Output
-        run: echo "Service deployed at ${{ steps.deploy.outputs.url }}"
+      - name: Copy the release image to Artifact Registry
+        run: |
+          SRC="ghcr.io/${GITHUB_REPOSITORY,,}:$TAG"
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$GAR_REPOSITORY/$SERVICE:$TAG"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker pull "$SRC"
+          docker tag "$SRC" "$IMAGE"
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Database migrations
+        run: |
+          gcloud run jobs deploy "$SERVICE-migrate" --image="$IMAGE" --region="$REGION" --project="$PROJECT_ID" \
+            --service-account="$RUN_SA" --set-cloudsql-instances="$SQL" \
+            --set-secrets="DATABASE_URL=$SERVICE-DATABASE_URL:latest" \
+            --set-env-vars="CHECKPOINT_DISABLE=1,PRISMA_HIDE_UPDATE_MESSAGE=1" \
+            --command=node --args="node_modules/prisma/build/index.js,migrate,deploy" \
+            --max-retries=0 --task-timeout=600 --quiet
+          gcloud run jobs execute "$SERVICE-migrate" --region="$REGION" --project="$PROJECT_ID" --wait
+
+      - name: Deploy
+        # Every setting is given here (--set-env-vars and --set-secrets replace them all), so the service never drifts from
+        # this file. Who may open the site is set once by deploy-cloudrun.ps1.
+        #
+        # E-mail and WhatsApp (the on-prem Gmail and Gupshup accounts) only while the variable DEMO_MESSAGING is "on". Messages
+        # are sent just after a request is answered, so the CPU must not be throttled then (it still scales to zero). The
+        # Gupshup callback stays with on-prem: no GUPSHUP_WEBHOOK_SECRET here.
+        env:
+          MESSAGING: ${{ vars.DEMO_MESSAGING }}
+        run: |
+          secrets=""
+          for k in DATABASE_URL NEXTAUTH_SECRET CRON_SECRET PII_ENCRYPTION_KEY AZAPI_TOKEN; do secrets="$secrets,$k=$SERVICE-$k:latest"; done
+          cpu=--cpu-throttling
+          if [ "$MESSAGING" = on ]; then
+            for k in GMAIL_USER GMAIL_APP_PASSWORD GUPSHUP_API_KEY GUPSHUP_SOURCE GUPSHUP_APP_NAME \
+                     GUPSHUP_TEMPLATE_DEMANDS_AND_RECEIPTS GUPSHUP_TEMPLATE_QUOTATION; do
+              secrets="$secrets,$k=$SERVICE-$k:latest"
+            done
+            cpu=--no-cpu-throttling
+          fi
+          gcloud run deploy "$SERVICE" --image="$IMAGE" --region="$REGION" --project="$PROJECT_ID" \
+            --service-account="$RUN_SA" --add-cloudsql-instances="$SQL" --execution-environment=gen2 \
+            --memory=2Gi --cpu=1 --cpu-boost "$cpu" --min-instances=0 --max-instances=3 --timeout=300 \
+            --set-env-vars="DEPLOYMENT_TARGET=cloud,STORAGE_PROVIDER=gcs,GCS_BUCKET_NAME=$BUCKET,APP_URL=$APP_URL,NEXTAUTH_URL=$APP_URL" \
+            --set-secrets="${secrets#,}" \
+            --quiet
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o health.json -w '%{http_code}' "$APP_URL/api/health" || true)
+            if [ "$code" = 200 ]; then
+              cat health.json; echo
+              grep -q "\"version\":\"${TAG#v}\"" health.json && { echo "Deployed $TAG to $APP_URL"; exit 0; }
+            elif [ "$code" = 403 ]; then
+              echo "::warning::Deployed $TAG, but the site is not public yet: run deploy-cloudrun.ps1 once more (DEPLOYMENT_GCP.md)"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$APP_URL/api/health did not report $TAG (last HTTP status: $code)"; exit 1

@@ -19,7 +19,7 @@
 | `.ts`/`.tsx` source, Prisma schema comments, internal docs (`quotation_paradigm.md`, `proforma_invoice_paradigm.md`, etc.) | Compiled `.next/standalone` output only (already the case via the multi-stage [Dockerfile](Dockerfile)) |
 | Signing keys, license private key, Sentry auth tokens | A signed per-deployment license file (see §4) |
 
-**Registry — implemented.** [.github/workflows/release-onprem.yml](.github/workflows/release-onprem.yml) builds, pushes, and cosign-signs the image to GitHub Container Registry (`ghcr.io/apgosar/friends-conman-system`) whenever a `v*.*.*` git tag is pushed — deliberately separate from `deploy.yml`'s auto-deploy-on-every-main-push, so on-prem customers are always pinned to a version you chose, not whatever landed on `main` most recently. `deploy/onprem/docker-compose.yml`'s `web` service pulls that image via `image: ghcr.io/apgosar/friends-conman-system:${IMAGE_TAG}`; the customer's server only ever runs `docker login` + `docker compose pull` — it never clones this repo or sees `build:` context. Full sequence in [deploy/onprem/README.md](deploy/onprem/README.md).
+**Registry — implemented.** [.github/workflows/release-onprem.yml](.github/workflows/release-onprem.yml) builds, pushes, and cosign-signs the image to GitHub Container Registry (`ghcr.io/apgosar/friends-conman-system`) whenever a `v*.*.*` git tag is pushed — and only a tag, so on-prem customers are always pinned to a version you chose, not whatever landed on `main` most recently. `deploy/onprem/docker-compose.yml`'s `web` service pulls that image via `image: ghcr.io/apgosar/friends-conman-system:${IMAGE_TAG}`; the customer's server only ever runs `docker login` + `docker compose pull` — it never clones this repo or sees `build:` context. Full sequence in [deploy/onprem/README.md](deploy/onprem/README.md).
 
 **Do this before shipping to any real customer**: the first GHCR package a workflow run creates can default to public visibility regardless of the repo's own visibility — GHCR's package visibility is a separate setting. Set the package to Private in its GitHub settings after the first tag push (README has the exact steps). This can't be automated in advance since the package doesn't exist until the first push creates it, and it isn't something I can verify or set from here — confirm it yourself.
 
@@ -37,13 +37,13 @@ The [Dockerfile](Dockerfile) already runs as a non-root `nextjs` user — good. 
 - **Read-only root filesystem + dropped capabilities**: done — `read_only: true`, `tmpfs: [/tmp]`, `cap_drop: [ALL]` are set on the `web` service in [deploy/onprem/docker-compose.yml](deploy/onprem/docker-compose.yml).
 - **Distroless runtime**: considered, skipped for now. Puppeteer/Chromium's shared-library footprint makes a shell-less base image a nontrivial migration on its own, and it wouldn't meaningfully raise the bar against an operator who already has `docker exec` on the host — see the note in [deploy/onprem/README.md](deploy/onprem/README.md).
 - **No debug/admin surfaces in prod**: confirm `prisma studio` is never started in the compose file, and there's no debug/test API route reachable in production (grep `src/app/api` for anything gated only by `NODE_ENV !== 'production'` checks vs. actually removed).
-- **Signed images — implemented**: [.github/workflows/deploy.yml](.github/workflows/deploy.yml) signs every image it pushes with `cosign`, keyless (Sigstore Fulcio/Rekor via the workflow's own GitHub OIDC token — no signing key to generate or store). Verify what's actually running with:
+- **Signed images — implemented**: [.github/workflows/release-onprem.yml](.github/workflows/release-onprem.yml) signs every image it pushes with `cosign`, keyless (Sigstore Fulcio/Rekor via the workflow's own GitHub OIDC token — no signing key to generate or store). Verify what's actually running with:
   ```
   cosign verify "<image>@sha256:<digest>" \
-    --certificate-identity "https://github.com/apgosar/friends-conman-system/.github/workflows/deploy.yml@refs/heads/main" \
+    --certificate-identity-regexp "^https://github.com/apgosar/friends-conman-system/\.github/workflows/release-onprem\.yml@refs/tags/.*$" \
     --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
   ```
-  This only covers images built by that workflow (the Cloud Run path today). Once on-prem switches from `build:` to a pulled `image:` tag (§1, still open), the same image — and the same verify command — applies there too; there's no separate signing step to add for on-prem.
+  The Cloud Run demo runs the same signed image (deploy.yml copies it from GHCR), so the same command covers both.
 
 None of this stops a root user from reading container memory or `docker export`-ing the filesystem — it stops casual poking and makes tampering detectable, which matters for support/audit purposes as much as for anti-RE.
 

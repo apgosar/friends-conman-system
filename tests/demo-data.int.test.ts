@@ -4,6 +4,23 @@ import { describeDb, resetDb, getPrisma, seedProject, seedUser } from './helpers
 // Messages are queued, not sent
 vi.mock('@/lib/comms-dispatcher', () => ({ dispatchAllPending: async () => [] }))
 
+// Storage is an in-memory map (the test must not depend on GCS, S3 or a folder), so the templates can be read back
+const files = vi.hoisted(() => new Map<string, Buffer>())
+vi.mock('@/lib/storage', async (orig) => ({
+  ...(await orig<typeof import('@/lib/storage')>()),
+  uploadFile: async ({ buffer, folder, fileName }: { buffer: Buffer; folder: string; fileName: string }) => {
+    const key = `${folder}/${fileName}`
+    files.set(key, Buffer.from(buffer))
+    return `/api/files/${encodeURIComponent(key)}`
+  },
+  downloadFile: async (key: string) => {
+    const found = files.get(key)
+    if (!found) throw Object.assign(new Error('not found'), { code: 'ENOENT' })
+    return found
+  },
+  deleteFile: async (key: string) => { files.delete(key) },
+}))
+
 const saleStatus = async (project: string, unit: string) => {
   const prisma = await getPrisma()
   const sale = await prisma.sale.findFirstOrThrow({ where: { project: { name: project }, unit: { unitNumber: unit } }, select: { status: true, unit: { select: { status: true } } } })

@@ -260,7 +260,7 @@ export async function loadDemoData(actorId: string): Promise<DemoSummary> {
     if (!company) {
       // A new installation has no company yet: the one the installer was given (COMPANY_NAME), filled in fully later in Companies
       company = await prisma.company.create({
-        data: { name: process.env.COMPANY_NAME?.trim() || 'Demo Developers', address: process.env.COMPANY_ADDRESS?.trim() || 'Pune, Maharashtra' },
+        data: { name: process.env.COMPANY_NAME?.trim() || 'Neev Developers LLP', address: process.env.COMPANY_ADDRESS?.trim() || 'Pune, Maharashtra' },
         select: { id: true },
       })
       companyMade = company.id

@@ -22,6 +22,11 @@ const transporter = nodemailer.createTransport({
   },
 })
 
+/** True when a sender and its password are set (Gmail or SMTP); read at request time, so it follows the server's settings. */
+export function emailConfigured(): boolean {
+  return !!((process.env.GMAIL_USER || process.env.SMTP_USER) && (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS))
+}
+
 export async function sendEmail(payload: EmailPayload): Promise<{ messageId: string }> {
   const defaultFrom = process.env.GMAIL_USER || 'noreply@neevcms.in'
   const fromAddress = process.env.SMTP_FROM_ADDRESS || `${process.env.COMPANY_NAME || 'Neev CMS'} <${defaultFrom}>`
