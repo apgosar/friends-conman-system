@@ -99,7 +99,8 @@ export const isStandaloneCharge = (description: string): boolean => /stamp duty|
 /**
  * Stamp duty and registration are collected and receipted outside this application, by a third party. Nothing is recorded against
  * them here: they are never part of what is outstanding and are not in the Record Payment list. They count as paid once the
- * agreement date is recorded (see lib/sale-lifecycle.ts).
+ * agreement date is recorded (see lib/sale-lifecycle.ts), and then show as charged and paid on that day in the Payment Summary,
+ * the Payment Schedule and the statement of account (lib/sale-summary.ts, lib/ledger.ts), so every total includes them.
  */
 export const isOfflineCharge = (description: string): boolean => /stamp duty|registration/i.test(description)
 

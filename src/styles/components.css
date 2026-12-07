@@ -261,6 +261,14 @@ tbody td {
   vertical-align: middle;
 }
 
+/* A totals row under the body */
+tfoot tr { border-top: 2px solid var(--border-color); }
+tfoot td {
+  padding: 14px 16px;
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
 /* ───────────────────────────────────────────
    Stats / Metric Cards
 ─────────────────────────────────────────── */
@@ -710,6 +718,15 @@ tbody td {
 /* The total of a list of lines: tinted so it stands out from the lines above it */
 .kv-row-total { background: var(--color-primary-light); border-radius: var(--radius-sm); border-bottom: none; padding: var(--space-3); margin: var(--space-2) 0; font-weight: 700; }
 .kv-row-total .kv-label { color: var(--text-primary); font-weight: 700; }
+/* A key / value row that opens to the lines it is made of (Other Charges on the sale page) */
+.kv-expand { border-bottom: 1px solid var(--border-color); padding: var(--space-3) 0; font-size: var(--text-base); }
+.kv-expand > summary { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); cursor: pointer; list-style: none; }
+.kv-expand > summary::-webkit-details-marker { display: none; }
+.kv-expand > summary .kv-label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.kv-expand-icon { transition: transform var(--transition-fast); }
+.kv-expand[open] .kv-expand-icon { transform: rotate(90deg); }
+.kv-expand > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+.kv-expand-list { margin-top: var(--space-3); padding-left: var(--space-5); font-size: var(--text-sm); color: var(--text-muted); }
 
 /* Toolbar above a list: search / filters on the left, actions on the right */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }

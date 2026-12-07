@@ -7,6 +7,7 @@ import { can } from '@/lib/authz'
 import { floorLabel } from '@/lib/building-structure'
 import { pdfViewUrl } from '@/lib/comms-content'
 import { formatCurrency, formatDate, formatRupeesCompact } from '@/lib/format'
+import { OFFLINE_CHARGE_STATEMENT_NOTE } from '@/lib/sale-summary'
 import { buildSaleLedger, ledgerWhatsappRecipients } from '@/lib/ledger'
 import { loadSaleForLedger } from '@/lib/ledger-pdf'
 
@@ -191,7 +192,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
         </Card>
 
         <Alert variant="info" className="mt-4">
-          Stamp duty and registration are paid outside this application and are not included in this ledger.
+          {OFFLINE_CHARGE_STATEMENT_NOTE}.
           {canShare && !isCancelled && recipients.length === 0 && ' Add a WhatsApp number with communication enabled for at least one buyer to share this ledger on WhatsApp.'}
         </Alert>
       </div>

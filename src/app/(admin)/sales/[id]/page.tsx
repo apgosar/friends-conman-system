@@ -1,4 +1,4 @@
-import { Eye } from 'lucide-react'
+import { ChevronRight, Eye } from 'lucide-react'
 import { prisma } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
@@ -22,11 +22,13 @@ import { duplicateContacts } from '@/lib/buyers'
 import DuplicateContactsAlert from '@/components/sales/DuplicateContactsAlert'
 import AnonymizeBuyerButton from '@/components/sales/AnonymizeBuyerButton'
 import BuyerCard from '@/components/sales/BuyerCard'
-import { SCHEDULE_ORDER, isOfflineCharge } from '@/lib/payment-plans'
+import { SCHEDULE_ORDER } from '@/lib/payment-plans'
+import { NIL_TEXT, type ChargeItem } from '@/lib/other-charges'
+import { OFFLINE_CHARGE_NOTE, partOfSchedule, salePaymentSummary, type SalePart } from '@/lib/sale-summary'
 import { floorLabel } from '@/lib/building-structure'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { interestPolicyOf, standingOfSchedule, withInterestPolicy } from '@/lib/interest'
-import { Alert, Badge, ButtonLink, Card, CardHeader, PageHeader, StatusBadge } from '@/components/ui'
+import { Alert, Badge, ButtonLink, Card, CardHeader, PageHeader, StatusBadge, Table, Td } from '@/components/ui'
 
 async function getSale(id: string) {
   return prisma.sale.findUnique({
@@ -61,39 +63,36 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const isSuperAdmin = can(session?.user?.role, 'superadmin')
   const canEditSale = can(session?.user?.role, 'admin')
 
-  const livePayments = sale.paymentSchedules.flatMap((s) => s.payments.filter((p) => !p.deletedAt))
-  const receivedPayments = livePayments.filter((p) => !isTdsPayment(p))
-  // Tax the buyer deducted (TDS) is credited against the principal but is not money received here
-  const tdsAdjusted = livePayments.filter(isTdsPayment).reduce((a, p) => a + Number(p.amount), 0)
-  const principalPaid = receivedPayments.reduce((a, p) => a + Number(p.amount), 0)
-  const gstReceived = receivedPayments.reduce((a, p) => a + Number(p.gstPaid ?? 0), 0)
   const tdsLimit = tdsLimitOf(Number(sale.agreementValue), sale.project.tdsRatePercent)
-  // What the sale comes to in all, and what has actually fallen due so far (demands still upcoming are not due yet).
-  // Stamp duty and registration are paid outside the application, so they are never part of what is due or outstanding.
   // Where the car parks are: the spaces taken from the project's list, else what was typed when the sale was made
   const parkingLines: string[] = sale.parkingSlots.length > 0
     ? sale.parkingSlots.map((s) => slotDetailLabel(sale.project.parkingFields, (s.values ?? {}) as ParkingValues, s.type))
     : [[sale.parkingPodiumLevel, sale.parkingFloor, sale.parkingNumber].filter(Boolean).join(' · ') || `${sale.carParkingCount} car ${sale.carParkingCount === 1 ? 'park' : 'parks'}`]
-  const saleTotal = sale.paymentSchedules.reduce((sum, s) => sum + Number(s.principalAmount) + Number(s.gstAmount ?? 0), 0)
-  const raised = sale.paymentSchedules.filter((s) => s.status !== 'UPCOMING' && !isOfflineCharge(s.description))
-  const principalDue = raised.reduce((sum, s) => sum + Number(s.principalAmount), 0)
-  const gstDue = raised.reduce((sum, s) => sum + Number(s.gstAmount ?? 0), 0)
-  const interestPaid = receivedPayments.reduce((a, p) => a + Number(p.interestPaid ?? 0), 0)
-  const totalPaid = principalPaid + gstReceived + interestPaid
-  const totalDue = principalDue + gstDue
-  // Interest on late demands, worked out today under the project's settings
+  // Every part of the sale, due / paid / outstanding, from the same rows as the Payment Schedule, so the totals agree
+  const summary = salePaymentSummary(sale.paymentSchedules)
+  const hasOffline = summary.lines.some((l) => l.part === 'OFFLINE')
+  const scheduledOf = (part: SalePart) => sale.paymentSchedules
+    .filter((s) => partOfSchedule(s.description) === part)
+    .reduce((sum, s) => sum + Number(s.principalAmount) + Number(s.gstAmount ?? 0), 0)
+  const otherCharges = scheduledOf('OTHER')
+  const otherChargeItems = ((Array.isArray(sale.otherCharges) ? sale.otherCharges : []) as unknown as ChargeItem[]).filter((c) => c.text !== NIL_TEXT)
+  const parkingCharges = scheduledOf('PARKING')
+  const detailsTotal = Number(sale.agreementValue) + Number(sale.gstAmount) + otherCharges + parkingCharges + Number(sale.stampDuty ?? 0) + Number(sale.registrationCharges ?? 0)
+  // Interest on late demands, worked out today under the project's settings (not part of the sale's total)
   const interestPolicy = interestPolicyOf(sale.project)
   const interestStandings = sale.paymentSchedules.map((s) => standingOfSchedule(s, interestPolicy))
   const interestAccrued = interestStandings.reduce((a, s) => a + s.accrued, 0)
   const interestOutstanding = interestStandings.reduce((a, s) => a + s.outstanding, 0)
+  const interestWaived = interestStandings.reduce((a, s) => a + s.waived, 0)
+  const interestPaid = sale.paymentSchedules
+    .flatMap((s) => s.payments.filter((p) => !p.deletedAt && !isTdsPayment(p)))
+    .reduce((a, p) => a + Number(p.interestPaid ?? 0), 0)
   const schedulesForScreen = withInterestPolicy(plain(sale.paymentSchedules), sale.project)
   // The rate this sale was actually charged at (the project's rate may have changed since)
   const gstRateLabel = Number(sale.agreementValue) > 0 ? `${formatNumber((Number(sale.gstAmount) / Number(sale.agreementValue)) * 100)}%` : '—'
-  // Still to pay of what has fallen due, principal and GST apart
-  const outstandingPrincipal = Math.max(0, principalDue - principalPaid - tdsAdjusted)
-  const outstandingGst = Math.max(0, gstDue - gstReceived)
-  const outstanding = outstandingPrincipal + outstandingGst + interestOutstanding
-  const paidPct = totalDue > 0 ? Math.min(100, Math.round(((principalPaid + tdsAdjusted + gstReceived) / totalDue) * 100)) : 0
+  const detailRow = (label: string, value: React.ReactNode, rowClass?: string) => (
+    <div className={rowClass ? `kv-row ${rowClass}` : 'kv-row'}><span className="kv-label">{label}</span><span className="kv-value">{value}</span></div>
+  )
 
   return (
     <>
@@ -144,45 +143,80 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
           <Card>
             <CardHeader title="Sale Details" />
             <div className="kv-list">
-              {[
-                ['Agreement Value', formatCurrency(Number(sale.agreementValue))],
-                [`GST (${gstRateLabel})`, formatCurrency(Number(sale.gstAmount))],
-                ['Stamp Duty', sale.stampDuty ? formatCurrency(Number(sale.stampDuty)) : '—'],
-                ['Reg. Charges', sale.registrationCharges ? formatCurrency(Number(sale.registrationCharges)) : '—'],
-                ['Total', formatCurrency(saleTotal), 'kv-row-total'],
-                ...(sale.carParkingCount > 0 ? [['Parking', <>{parkingLines.map((l) => <div key={l}>{l}</div>)}</>]] : []),
-                ['Booking Date', formatDate(sale.bookingDate)],
-                ['Agreement Date', sale.agreementDate ? formatDate(sale.agreementDate) : 'Pending'],
-                ['Handover Date', sale.possessionDate ? formatDate(sale.possessionDate) : 'Pending'],
-              ].map(([label, value, rowClass]) => (
-                <div key={String(label)} className={rowClass ? `kv-row ${rowClass}` : 'kv-row'}><span className="kv-label">{label}</span><span className="kv-value">{value}</span></div>
-              ))}
+              {detailRow('Agreement Value', formatCurrency(Number(sale.agreementValue)))}
+              {detailRow(`GST (${gstRateLabel})`, formatCurrency(Number(sale.gstAmount)))}
+              {otherCharges > 0 && (
+                <details className="kv-expand">
+                  <summary>
+                    <span className="kv-label"><ChevronRight className="kv-expand-icon" aria-hidden /> Other Charges</span>
+                    <span className="kv-value">{formatCurrency(otherCharges)}</span>
+                  </summary>
+                  {otherChargeItems.length > 0 ? (
+                    <ul className="charge-list kv-expand-list">
+                      {otherChargeItems.map((c, i) => <li key={i}><span>{c.name}</span><span className="nowrap">{c.amount != null ? formatCurrency(c.amount) : c.text}</span></li>)}
+                    </ul>
+                  ) : <p className="kv-expand-list mb-0">The list of charges was not kept for this sale</p>}
+                </details>
+              )}
+              {parkingCharges > 0 && detailRow('Car Parking', formatCurrency(parkingCharges))}
+              {detailRow('Stamp Duty', sale.stampDuty ? formatCurrency(Number(sale.stampDuty)) : '—')}
+              {detailRow('Reg. Charges', sale.registrationCharges ? formatCurrency(Number(sale.registrationCharges)) : '—')}
+              {detailRow('Total', formatCurrency(detailsTotal), 'kv-row-total')}
+              {sale.carParkingCount > 0 && detailRow('Parking', <>{parkingLines.map((l) => <div key={l}>{l}</div>)}</>)}
+              {detailRow('Booking Date', formatDate(sale.bookingDate))}
+              {detailRow('Agreement Date', sale.agreementDate ? formatDate(sale.agreementDate) : 'Pending')}
+              {detailRow('Handover Date', sale.possessionDate ? formatDate(sale.possessionDate) : 'Pending')}
             </div>
           </Card>
 
           <Card>
             <CardHeader title="Payment Summary" />
+            <Table stack="narrow" flush className="mb-3">
+              <thead>
+                <tr><th>Part</th><th className="text-right">Due</th><th className="text-right">Paid</th><th className="text-right">Outstanding</th></tr>
+              </thead>
+              <tbody>
+                {summary.lines.map((l) => (
+                  <tr key={l.part}>
+                    <Td className="font-medium">{l.label}{l.part === 'OFFLINE' && ' *'}</Td>
+                    <Td label="Due" className="text-right nowrap">{formatCurrency(l.due)}</Td>
+                    <Td label="Paid" className="text-right nowrap text-success">{formatCurrency(l.paid)}</Td>
+                    <Td label="Outstanding" className={`text-right nowrap ${l.outstanding > 0 ? 'text-danger' : ''}`}>{formatCurrency(l.outstanding)}</Td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold">
+                  <Td>Total</Td>
+                  <Td label="Due" className="text-right nowrap">{formatCurrency(summary.total.due)}</Td>
+                  <Td label="Paid" className="text-right nowrap text-success">{formatCurrency(summary.total.paid)}</Td>
+                  <Td label="Outstanding" className={`text-right nowrap ${summary.total.outstanding > 0 ? 'text-danger' : 'text-success'}`}>{formatCurrency(summary.total.outstanding)}</Td>
+                </tr>
+                {interestAccrued > 0 && (
+                  <tr>
+                    <Td className="font-medium">Late payment interest</Td>
+                    <Td label="Due" className="text-right nowrap">{formatCurrency(interestAccrued)}</Td>
+                    <Td label="Paid" className="text-right nowrap text-success">{formatCurrency(interestPaid)}</Td>
+                    <Td label="Outstanding" className={`text-right nowrap ${interestOutstanding > 0 ? 'text-danger' : ''}`}>{formatCurrency(interestOutstanding)}</Td>
+                  </tr>
+                )}
+              </tfoot>
+            </Table>
             <div className="kv-list mb-3">
-              <div className="kv-row"><span>Total Due</span><span className="kv-value">{formatCurrency(totalDue)}</span></div>
-              <div className="kv-row kv-row-sub"><span>Principal</span><span className="kv-value">{formatCurrency(principalDue)}</span></div>
-              <div className="kv-row kv-row-sub"><span>GST</span><span className="kv-value">{formatCurrency(gstDue)}</span></div>
-              <div className="kv-row"><span>Payments Done</span><span className="kv-value text-success">{formatCurrency(totalPaid)}</span></div>
-              <div className="kv-row kv-row-sub"><span>Principal</span><span className="kv-value">{formatCurrency(principalPaid)}</span></div>
-              <div className="kv-row kv-row-sub"><span>GST</span><span className="kv-value">{formatCurrency(gstReceived)}</span></div>
-              {interestPaid > 0 && <div className="kv-row kv-row-sub"><span>Interest</span><span className="kv-value">{formatCurrency(interestPaid)}</span></div>}
-              {tdsAdjusted > 0 && <div className="kv-row"><span>TDS Adjusted</span><span className="kv-value text-success">{formatCurrency(tdsAdjusted)}</span></div>}
-              <div className="kv-row">
-                <span>Outstanding</span>
-                <span className={`kv-value ${outstanding > 0 ? 'text-danger' : 'text-success'}`}>{formatCurrency(outstanding)}</span>
+              {summary.notYetDue > 0 && detailRow('Not yet due', formatCurrency(summary.notYetDue))}
+              {detailRow('Sale total', formatCurrency(summary.saleTotal))}
+            </div>
+            <div className="progress-bar" role="progressbar" aria-valuenow={summary.paidPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the amount due that is paid">
+              <div className="progress-fill" style={{ width: `${summary.paidPercent}%` }} />
+            </div>
+            <div className="text-right text-sm text-muted mt-1">{summary.paidPercent}% of the amount due is paid</div>
+            {(hasOffline || summary.tdsAdjusted > 0 || interestWaived > 0) && (
+              <div className="flex dir-col gap-1 text-sm text-muted mt-3">
+                {hasOffline && <div>* {OFFLINE_CHARGE_NOTE}</div>}
+                {summary.tdsAdjusted > 0 && <div>Paid includes {formatCurrency(summary.tdsAdjusted)} of TDS deducted by the buyer</div>}
+                {interestWaived > 0 && <div>{formatCurrency(interestWaived)} of interest was waived</div>}
               </div>
-              <div className="kv-row kv-row-sub"><span>Principal</span><span className="kv-value">{formatCurrency(outstandingPrincipal)}</span></div>
-              <div className="kv-row kv-row-sub"><span>GST</span><span className="kv-value">{formatCurrency(outstandingGst)}</span></div>
-              {interestAccrued > 0 && <div className="kv-row kv-row-sub"><span>Interest</span><span className="kv-value">{formatCurrency(interestOutstanding)}</span></div>}
-            </div>
-            <div className="progress-bar" role="progressbar" aria-valuenow={paidPct} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the amount due that is paid">
-              <div className="progress-fill" style={{ width: `${Math.min(100, paidPct)}%` }} />
-            </div>
-            <div className="text-right text-sm text-muted mt-1">{paidPct}% of the amount due is paid</div>
+            )}
           </Card>
         </div>
 

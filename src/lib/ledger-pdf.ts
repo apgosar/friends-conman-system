@@ -6,6 +6,7 @@ import { buildSaleLedger, type LedgerSaleInput, type SaleLedger } from '@/lib/le
 import { applyPdfLetterhead, detectLetterheadMargins, loadLetterhead } from '@/lib/letterhead'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
 import { renderHtmlToPdf } from '@/lib/pdf/renderer'
+import { OFFLINE_CHARGE_STATEMENT_NOTE } from '@/lib/sale-summary'
 import { formatPhoneList } from '@/lib/phone'
 import { QUOTE_EDGE_MM } from '@/lib/quote-layout'
 import { LEDGER_ENTRY_KIND } from '@/lib/status'
@@ -302,7 +303,7 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
           </table>
 
           <div class="note">
-            Stamp duty and registration charges are paid separately outside this statement and are not included above.
+            ${e(OFFLINE_CHARGE_STATEMENT_NOTE)}.
             ${summary.upcomingAmount > 0 ? `Future milestone demands totalling ${e(formatCurrency(summary.upcomingAmount))} will be billed as construction progresses.` : ''}
             This is a computer-generated statement from ${e(sale.project.company.name)}${contactNumbers ? ` (Contact: ${e(contactNumbers)})` : ''}.
           </div>

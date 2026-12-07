@@ -11,10 +11,11 @@ const baseProject = {
 }
 
 describe('buildSaleLedger', () => {
-  it('builds a chronological ledger with grouped receipts, TDS, interest, and waivers while excluding offline charges and reversed payments', () => {
+  it('builds a chronological ledger with grouped receipts, TDS, interest, waivers and offline charges while excluding reversed payments', () => {
     const asOf = new Date('2026-06-20T06:00:00Z')
     const sale: LedgerSaleInput = {
       bookingDate: new Date('2026-04-01T06:00:00Z'),
+      agreementDate: new Date('2026-04-03T06:00:00Z'),
       agreementValue: 1000000,
       gstAmount: 50000,
       project: baseProject,
@@ -133,8 +134,14 @@ describe('buildSaleLedger', () => {
 
     const ledger = buildSaleLedger(sale, asOf)
 
-    // Offline charge and reversed payment must not appear
-    expect(ledger.entries.some((e) => e.particulars.includes('Stamp Duty'))).toBe(false)
+    // Offline charge: charged and paid outside the app on the agreement date, so it is in the totals but leaves the balance alone
+    const stamp = ledger.entries.filter((e) => e.particulars.includes('Stamp Duty'))
+    expect(stamp.map((e) => [e.kind, e.debit, e.credit])).toEqual([['DEMAND', 90000, 0], ['PAYMENT', 0, 90000]])
+    expect(stamp.every((e) => e.date.toISOString() === '2026-04-03T06:00:00.000Z')).toBe(true)
+    expect(stamp[1].particulars).toContain('Paid outside Neev CMS')
+    expect(stamp[0].balance).toBe(stamp[1].balance + 90000)
+    expect(ledger.summary.offlinePaid).toBe(90000)
+    // Reversed payment must not appear
     expect(ledger.entries.some((e) => e.reference === 'RCP-REV')).toBe(false)
 
     // Multi-demand receipt RCP-0002 must be grouped into a single credit entry of 1,65,000 with Principal + GST split
@@ -152,11 +159,11 @@ describe('buildSaleLedger', () => {
     expect(ledger.entries.some((e) => e.kind === 'INTEREST' && e.debit > 0)).toBe(true)
 
     // Summary totals, Principal/GST/Interest split, and running balance consistency
-    expect(ledger.summary.totalBilled).toBe(735000) // 210k + 315k + 210k
-    expect(ledger.summary.principalBilled).toBe(700000)
+    expect(ledger.summary.totalBilled).toBe(825000) // 210k + 90k stamp duty + 315k + 210k
+    expect(ledger.summary.principalBilled).toBe(790000)
     expect(ledger.summary.gstBilled).toBe(35000)
-    expect(ledger.summary.totalPayments).toBe(375000) // 210k + 165k
-    expect(ledger.summary.principalPaid).toBe(350000)
+    expect(ledger.summary.totalPayments).toBe(465000) // 210k + 90k paid outside + 165k
+    expect(ledger.summary.principalPaid).toBe(440000)
     expect(ledger.summary.gstPaid).toBe(25000)
     expect(ledger.summary.tdsAdjusted).toBe(3000)
     expect(ledger.summary.interestWaived).toBe(500)
@@ -165,7 +172,7 @@ describe('buildSaleLedger', () => {
     expect(Number((ledger.summary.principalBalance + ledger.summary.gstBalance + ledger.summary.interestBalance).toFixed(2))).toBe(ledger.summary.closingBalance)
     expect(ledger.summary.upcomingAmount).toBe(315000)
     expect(ledger.summary.totalDebits).toBe(Number((ledger.summary.totalBilled + ledger.summary.interestAccrued).toFixed(2)))
-    expect(ledger.summary.totalCredits).toBe(378500)
+    expect(ledger.summary.totalCredits).toBe(468500)
     expect(ledger.entries[ledger.entries.length - 1].balance).toBe(ledger.summary.closingBalance)
   })
 
@@ -217,6 +224,24 @@ describe('buildSaleLedger', () => {
     const ledger = buildSaleLedger(sale, new Date('2026-04-10T06:00:00Z'))
     expect(ledger.summary.closingBalance).toBe(-50000)
     expect(ledger.summary.upcomingAmount).toBe(420000)
+  })
+
+  it('leaves stamp duty out of the statement until the agreement is registered, and counts it as not yet due', () => {
+    const sale: LedgerSaleInput = {
+      bookingDate: new Date('2026-04-01T06:00:00Z'),
+      agreementValue: 500000,
+      gstAmount: 25000,
+      project: { ...baseProject, interestEnabled: false },
+      paymentSchedules: [
+        { id: 'b', description: 'Booking', principalAmount: 100000, gstAmount: 5000, demandGeneratedDate: new Date('2026-04-01T06:00:00Z'), status: 'PAID', payments: [{ id: 'p1', amount: 100000, gstPaid: 5000, mode: 'UPI', receiptNumber: 'RCP-1', paymentDate: new Date('2026-04-02T06:00:00Z') }] },
+        { id: 's', description: 'Stamp Duty and Registration', principalAmount: 40000, gstAmount: 0, status: 'UPCOMING', payments: [] },
+      ],
+    }
+    const ledger = buildSaleLedger(sale, new Date('2026-04-10T06:00:00Z'))
+    expect(ledger.entries.some((e) => e.particulars.includes('Stamp Duty'))).toBe(false)
+    expect(ledger.summary.upcomingAmount).toBe(40000)
+    expect(ledger.summary.offlinePaid).toBe(0)
+    expect(ledger.summary.closingBalance).toBe(0)
   })
 })
 

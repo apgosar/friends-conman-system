@@ -86,6 +86,7 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | A project's progress badge (its last completed milestone, in place of the project status) and whether its type is shown (not for Mixed) | `lastCompletedMilestone`, `progressLabel`; `showsProjectType` | `src/lib/milestones.ts`, `src/lib/status.ts` |
 | A co-buyer contacted on the same mobile / email as an earlier buyer (messages would go twice): the warning on the sale page and the switch | `duplicateContacts`; `PATCH /api/buyers/[id]` `{ receiveComms }` | `src/lib/buyers.ts`, `src/components/sales/DuplicateContactsAlert.tsx` |
 | Recording money received: one amount settles the chosen demand first and the excess goes to the next demands in plan order, on ONE receipt (its payments share the receipt number; an advance on an unraised demand stays Upcoming) | `recordReceipt` (`recordPayment` is the single-demand form), the Record Payment dialog, `POST /api/payments` | `src/lib/payments/record-payment.ts`, `src/components/sales/RecordPaymentModal.tsx` |
+| A sale's Payment Summary, part by part (agreement value, GST, other charges, car parking, stamp duty and registration: due, paid, outstanding, not yet due), adding up to the same total as the Sale Details and the Payment Schedule; stamp duty and registration counted as paid outside the app once the agreement is registered | `salePaymentSummary`, `partOfSchedule`, `offlinePaid`, `OFFLINE_CHARGE_NOTE`, `OFFLINE_CHARGE_SHORT_NOTE`, `OFFLINE_CHARGE_STATEMENT_NOTE` | `src/lib/sale-summary.ts` |
 | Sale ledger (Statement of Account from booking: demands, grouped receipts, TDS, interest, waivers, A4 PDF and 1-click WhatsApp share via `LEDGER_TEMPLATE`) | `buildSaleLedger`, `ledgerWhatsappRecipients`; `loadSaleForLedger`, `renderSaleLedgerPdf`; `GET /api/documents/preview/ledger`, `POST /api/sales/[id]/ledger/share` | `src/lib/ledger.ts`, `src/lib/ledger-pdf.ts`, `src/app/(admin)/sales/[id]/ledger/page.tsx` |
 | Company letterhead for quotations and ledgers (accepts DOCX, PDF, PNG or JPG; DOCX converted once to vector PDF and composited underneath every page with `pdf-lib`) | `prepareLetterheadUpload`, `loadLetterhead`, `applyPdfLetterhead` | `src/lib/letterhead.ts`, `src/app/api/companies/[id]/letterhead/route.ts` |
 | Customer Portal (`/portal`: isolated `neev_portal_session` cookie + WhatsApp OTP via `PORTAL_OTP_TEMPLATE`, ownership-checked PDFs/files, 1-click WhatsApp + native PDF share, and dual 2D Proposed Render / 3D Isometric Tower construction progress) | `signPortalToken`, `verifyPortalToken`; `getPortalContext`, `portalRoute`; `requestPortalOtp`, `verifyPortalOtp`; `computeConstructionProgress`; `shareFileFromApi` | `src/lib/portal/`, `src/lib/construction-progress.ts`, `src/app/portal/`, `src/app/api/portal/` |
@@ -134,7 +135,7 @@ If the thing you need is not in this table, search `src/lib` and `src/components
 | `PageHeader` | Page title, subtitle, actions, optional badges (`eyebrow`) | Stacks on a phone |
 | `StatCard` | Headline number | `grid grid-stats`: two across on a tablet, one per row on a phone (≤ 480 px) |
 | `Figure` | A big amount or count outside a `StatCard` | Sized to fit its box; wraps at the commas rather than leaving the card. Never put a large figure in a fixed font size |
-| `Table`, `Td`, `EmptyRow`, `EmptyState` | Tables | `Table stack` + `Td label="Column"` turns rows into cards on a phone; `label=""` for action cells |
+| `Table`, `Td`, `EmptyRow`, `EmptyState` | Tables | `Table stack` + `Td label="Column"` turns rows into cards on a phone; `stack="narrow"` also when the table's own box is under 500 px (a half-width card); `label=""` for action cells |
 | `Tabs`, `FilterChips`, `Pagination`, `StepBar` | Navigation inside a page | |
 | `Stepper` | A − / + counter. Not the progress bar (`StepBar`) | |
 | `ErrorState`, `Spinner` | "Failed / not found" panel, loading indicator | |
@@ -372,7 +373,7 @@ src/
     client/api.ts            fetchJson for screens
     authz.ts roles.ts auth.ts session-token.ts password*.ts    who may do what, sessions
     format.ts status.ts chart-theme.ts                          wording and presentation
-    money.ts money-extension.ts pricing.ts pricing-settings.ts numbering.ts interest.ts
+    money.ts money-extension.ts pricing.ts pricing-settings.ts numbering.ts interest.ts sale-summary.ts
     db.ts prisma-extension.ts soft-delete.ts audit.ts redact.ts sale-lifecycle.ts
     pii.ts pii-mask.ts pii-migration.ts dpdp-compliance.ts      personal data
     documents/ pdf/ pdf.ts pdf-generator.ts docx*.ts template-*.ts html-escape.ts

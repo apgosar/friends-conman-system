@@ -126,6 +126,16 @@
   .table-stack td[data-label=''] { justify-content: flex-end; flex-wrap: wrap; padding-top: var(--space-2); }
 }
 
+/* Table stack="narrow": stacks the same way whenever its own box is narrower than 500px, whatever the screen */
+.table-wrapper-fit { container-type: inline-size; }
+@container (max-width: 500px) {
+  .table-stack-narrow thead { display: none; }
+  .table-stack-narrow, .table-stack-narrow tbody, .table-stack-narrow tfoot, .table-stack-narrow tr, .table-stack-narrow td { display: block; width: 100%; }
+  .table-stack-narrow tbody tr, .table-stack-narrow tfoot tr { border-bottom: 1px solid var(--border-color); padding: var(--space-3) var(--space-4); }
+  .table-stack-narrow tbody td, .table-stack-narrow tfoot td { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0; text-align: right; border: none; }
+  .table-stack-narrow td[data-label]::before { content: attr(data-label); font-weight: 400; color: var(--text-muted); text-align: left; flex-shrink: 0; }
+}
+
 /* ── Touch: controls big enough to hit, and 16px so iOS does not zoom the page on focus ── */
 @media (max-width: 768px), (pointer: coarse) {
   .form-input, .form-select, .form-textarea,

@@ -7,9 +7,7 @@ import TopNav from '@/components/layout/TopNav'
 import AgingChart from '@/components/dashboard/AgingChart'
 import RecentPayments from '@/components/dashboard/RecentPayments'
 import UpcomingDues from '@/components/dashboard/UpcomingDues'
-import EscalationAlerts from '@/components/dashboard/EscalationAlerts'
 import { activeSale } from '@/lib/soft-delete'
-import { listEscalations } from '@/lib/escalations'
 import { agingBucket, daysOverdue, outstandingOf, OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { fromPaise } from '@/lib/money'
 import { Badge, Card, Figure, StatCard, cn } from '@/components/ui'
@@ -18,7 +16,7 @@ async function getDashboardData() {
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
-  const [schedules, recentPayments, escalations] = await Promise.all([
+  const [schedules, recentPayments] = await Promise.all([
     // All unpaid, non-upcoming schedules (DUE + OVERDUE)
     prisma.paymentSchedule.findMany({
       where: { status: { in: OUTSTANDING_SCHEDULE_STATUSES }, sale: activeSale },
@@ -45,7 +43,6 @@ async function getDashboardData() {
         },
       },
     }),
-    listEscalations(now),
   ])
 
   // ── What is still owed (payments taken off), grouped by how late it is. Added up in paise ──
@@ -110,13 +107,12 @@ async function getDashboardData() {
       collectionEfficiency: efficiency,
     },
     recentPayments,
-    escalations: escalations.filter((e) => !e.sternSent),
     upcomingDues: upcomingDues.filter((d) => outstandingOf(d).total > 0),
   }
 }
 
 export default async function DashboardPage() {
-  const { stats, recentPayments, escalations, upcomingDues } = await getDashboardData()
+  const { stats, recentPayments, upcomingDues } = await getDashboardData()
 
   const agingData = [
     { label: 'Current', amount: stats.current, tone: 'ok' as const },
@@ -143,12 +139,6 @@ export default async function DashboardPage() {
           <AgingBucketCard label="Overdue 16–30 Days" amount={stats.overdue30} color="var(--color-orange)" bucket="16-30" />
           <AgingBucketCard label="Overdue 30+ Days" amount={stats.overdue30Plus} color="var(--color-danger)" critical bucket="30plus" />
         </div>
-
-        {escalations.length > 0 && (
-          <div className="mb-6">
-            <EscalationAlerts escalations={escalations} />
-          </div>
-        )}
 
         <div className="grid grid-2 gap-6">
           <AgingChart data={agingData} />

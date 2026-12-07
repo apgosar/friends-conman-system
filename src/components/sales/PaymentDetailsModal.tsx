@@ -6,7 +6,8 @@ import { Alert, Button, Modal, StatusBadge, TextField, useToast } from '@/compon
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { standingOfSchedule } from '@/lib/interest'
 import { amountInWords, formatCurrency, formatDate } from '@/lib/format'
-import { dueDateText } from '@/lib/payment-plans'
+import { dueDateText, isOfflineCharge } from '@/lib/payment-plans'
+import { OFFLINE_CHARGE_NOTE, offlinePaid } from '@/lib/sale-summary'
 import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
 import { pdfViewUrl } from '@/lib/comms-content'
 
@@ -115,8 +116,10 @@ export default function PaymentDetailsModal({ schedule, onClose, allSchedules, c
   }
   const [waiving, setWaiving] = useState(false)
   const live = (schedule.payments ?? []).filter((p: any) => !p.deletedAt)
-  const principalReceived = live.reduce((a: number, p: Money) => a + Number(p.amount), 0)
-  const gstReceived = live.reduce((a: number, p: Money) => a + Number(p.gstPaid ?? 0), 0)
+  // Stamp duty and registration are paid at the registration office: once the agreement is registered, the whole row counts as received
+  const paidOutside = offlinePaid(schedule)
+  const principalReceived = paidOutside ? Number(schedule.principalAmount) : live.reduce((a: number, p: Money) => a + Number(p.amount), 0)
+  const gstReceived = paidOutside ? Number(schedule.gstAmount ?? 0) : live.reduce((a: number, p: Money) => a + Number(p.gstPaid ?? 0), 0)
   const interestReceived = live.reduce((a: number, p: Money) => a + Number(p.interestPaid ?? 0), 0)
   const received = principalReceived + gstReceived + interestReceived
   const interest = schedule.interestPolicy ? standingOfSchedule(schedule, schedule.interestPolicy) : null
@@ -126,6 +129,7 @@ export default function PaymentDetailsModal({ schedule, onClose, allSchedules, c
 
   return (
     <Modal title="Payment Details" onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
+      {isOfflineCharge(schedule.description) && <Alert variant="info" className="mb-4">{OFFLINE_CHARGE_NOTE}</Alert>}
       <div className="kv-list mb-6">
         <div className="kv-row"><span className="kv-label">Description</span><span className="kv-value">{schedule.description}</span></div>
         <div className="kv-row"><span className="kv-label">Status</span><StatusBadge kind="schedule" status={schedule.status} /></div>

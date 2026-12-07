@@ -2,6 +2,7 @@ import { formatCurrency, formatDate } from '@/lib/format'
 import { accrualsThrough, dateOfDay, dayOf, interestPolicyOf, standingOfSchedule, type ProjectInterestFields } from '@/lib/interest'
 import { fromPaise, toPaise } from '@/lib/money'
 import { isBookingName, isOfflineCharge } from '@/lib/payment-plans'
+import { OFFLINE_CHARGE_NOTE, offlinePaid } from '@/lib/sale-summary'
 import { whatsappDigits } from '@/lib/phone'
 import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
 
@@ -15,9 +16,10 @@ import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
  *   - Payments received (grouped per receipt so one receipt covering multiple demands is one credit line)
  *   - TDS credits deducted by the buyer against principal
  *   - Late-payment interest accrued so far and interest waivers
+ *   - Offline charges (Stamp Duty & Registration, collected outside the app): once the agreement is registered, a charge and
+ *     a matching "paid outside" credit on the agreement date, so the totals match the sale page and the balance is unchanged
  * Excluded:
- *   - Offline charges (Stamp Duty & Registration, paid outside the app)
- *   - Upcoming unraised milestones (summed separately in `summary.upcomingAmount`)
+ *   - Upcoming unraised milestones, and offline charges before registration (summed separately in `summary.upcomingAmount`)
  *   - Reversed (soft-deleted) payments
  */
 
@@ -40,7 +42,7 @@ export interface LedgerEntry {
 export interface LedgerSummary {
   agreementValue: number
   gstAmount: number
-  /** Demands raised so far (principal + GST), excluding offline charges. */
+  /** Demands raised so far (principal + GST), with the offline charges once the agreement is registered. */
   totalBilled: number
   principalBilled: number
   gstBilled: number
@@ -63,8 +65,10 @@ export interface LedgerSummary {
   principalBalance: number
   gstBalance: number
   interestBalance: number
-  /** Non-offline schedules still in UPCOMING status (not yet demanded). */
+  /** Schedules still in UPCOMING status (not yet demanded; offline charges before registration). */
   upcomingAmount: number
+  /** Stamp duty and registration counted as paid outside the app (included in totalPayments and principalPaid). */
+  offlinePaid: number
   asOf: Date
 }
 
@@ -108,6 +112,8 @@ export interface LedgerScheduleInput {
 
 export interface LedgerSaleInput {
   bookingDate: Date | string
+  /** The day the agreement was registered: when the offline charges count as paid. */
+  agreementDate?: Date | string | null
   agreementValue: number | string
   gstAmount: number | string
   project: ProjectInterestFields
@@ -154,6 +160,7 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
   let interestPaidPaise = 0
   let tdsAdjustedPaise = 0
   let upcomingPaise = 0
+  let offlinePaise = 0
 
   // Group live non-TDS payments by receiptNumber so one receipt covering several demands is one credit line
   const receiptGroups = new Map<string, {
@@ -173,7 +180,25 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
   const bookingDate = toDate(sale.bookingDate)
 
   for (const schedule of sale.paymentSchedules) {
-    if (isOfflineCharge(schedule.description)) continue
+    if (isOfflineCharge(schedule.description)) {
+      const principalPaise = toPaise(schedule.principalAmount)
+      const gstPaise = toPaise(schedule.gstAmount)
+      const rowPaise = principalPaise + gstPaise
+      if (rowPaise <= 0) continue
+      if (!offlinePaid(schedule)) { upcomingPaise += rowPaise; continue }
+      // Collected outside the application: charged and paid on the same day, so the balance does not move
+      const date = sale.agreementDate ? toDate(sale.agreementDate) : schedule.demandGeneratedDate ? toDate(schedule.demandGeneratedDate) : bookingDate
+      totalBilledPaise += rowPaise
+      principalBilledPaise += principalPaise
+      gstBilledPaise += gstPaise
+      totalPaymentsPaise += rowPaise
+      principalPaidPaise += principalPaise
+      gstPaidPaise += gstPaise
+      offlinePaise += rowPaise
+      raw.push({ id: `demand:${schedule.id}`, date, kind: 'DEMAND', particulars: schedule.description, detail: 'On registration of the agreement', debitPaise: rowPaise, creditPaise: 0, order: seq++ })
+      raw.push({ id: `offline:${schedule.id}`, date, kind: 'PAYMENT', particulars: `Paid outside Neev CMS — ${schedule.description}`, detail: OFFLINE_CHARGE_NOTE, debitPaise: 0, creditPaise: rowPaise, order: seq++ })
+      continue
+    }
 
     const principalPaise = toPaise(schedule.principalAmount)
     const gstPaise = toPaise(schedule.gstAmount)
@@ -409,6 +434,7 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
       gstBalance: fromPaise(gstBalancePaise),
       interestBalance: fromPaise(interestBalancePaise),
       upcomingAmount: fromPaise(upcomingPaise),
+      offlinePaid: fromPaise(offlinePaise),
       asOf,
     },
   }

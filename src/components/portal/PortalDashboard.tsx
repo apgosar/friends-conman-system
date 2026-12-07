@@ -21,6 +21,7 @@ import type { ConstructionProgressSummary } from '@/lib/construction-progress'
 import { formatCurrency, formatDate, formatRupeesCompact } from '@/lib/format'
 import type { SaleLedger } from '@/lib/ledger'
 import { dueDateText, isOfflineCharge } from '@/lib/payment-plans'
+import { OFFLINE_CHARGE_NOTE, OFFLINE_CHARGE_STATEMENT_NOTE, offlinePaid } from '@/lib/sale-summary'
 import {
   isTdsPayment,
   OUTSTANDING_SCHEDULE_STATUSES,
@@ -387,13 +388,13 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
                   {sale.schedules.map((s) => {
                     const offline = isOfflineCharge(s.description)
                     const canDownloadDemand = s.status !== 'UPCOMING' && !offline
-                    const totalPaid = s.paidPrincipal + s.paidGst + s.paidInterest
+                    const totalPaid = offlinePaid(s) ? s.principalAmount + s.gstAmount : s.paidPrincipal + s.paidGst + s.paidInterest
                     const demandPdfUrl = `/api/portal/sales/${sale.id}/demands/${s.id}/pdf`
                     return (
                       <tr key={s.id}>
                         <Td label="Milestone">
                           <div className="font-medium">{s.description}</div>
-                          {offline && <div className="text-xs text-muted">Paid directly during registration</div>}
+                          {offline && <div className="text-xs text-muted">{OFFLINE_CHARGE_NOTE}</div>}
                           {s.interestAmount > 0 && (
                             <div className="text-xs text-danger">Includes {formatCurrency(s.interestAmount)} late interest</div>
                           )}
@@ -622,7 +623,7 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
           </Card>
 
           <Alert variant="info">
-            Stamp duty and registration charges are paid separately outside this statement and are not included above.
+            {OFFLINE_CHARGE_STATEMENT_NOTE}.
           </Alert>
         </div>
       )}
