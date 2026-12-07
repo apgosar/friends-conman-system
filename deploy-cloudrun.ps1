@@ -127,7 +127,13 @@ function Set-SecretValue {
     }
 }
 
-function Get-SecretValue { param([string]$Name) return (Get-Gcloud secrets versions access latest --secret=(Get-SecretName $Name) --project=$ProjectId) }
+function Get-SecretValue {
+    param([string]$Name)
+    $secret = Get-SecretName $Name # a variable: "--secret=(...)" would reach gcloud as two arguments
+    $value = Get-Gcloud secrets versions access latest --secret=$secret --project=$ProjectId
+    if (-not $value) { throw "The secret $secret could not be read" }
+    return $value
+}
 
 # A setting shared with on-prem (AZAPI, Gmail, Gupshup): from the environment, else from this checkout's .env.local / .env, else
 # asked for (Enter = none). The value is never printed.
@@ -321,6 +327,11 @@ try {
     if (Test-Gcloud run services describe $ServiceName --region=$Region --project=$ProjectId) {
         Write-Step "Opening the site to the public"
         Invoke-Gcloud run services add-iam-policy-binding $ServiceName --region=$Region --member=allUsers --role=roles/run.invoker --project=$ProjectId --quiet | Out-Null
+        # The new permission takes a minute or two to reach Cloud Run's front end
+        for ($i = 0; $i -lt 24; $i++) {
+            try { Invoke-WebRequest -Uri "$appUrl/api/health" -UseBasicParsing -TimeoutSec 60 | Out-Null; break }
+            catch { if ($i -eq 0) { Write-Info "Waiting for the site to become reachable" }; Start-Sleep -Seconds 10 }
+        }
         Write-Ok $appUrl
 
         Write-Step "First Super Admin ($AdminEmail)"
