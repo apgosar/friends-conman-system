@@ -21,6 +21,11 @@ rem The script has no > < | & or %: cmd sees it outside quotes (after the \") an
 rem so it uses function(){} and not arrow functions.
 rem Afterwards it installs an update, but only one approved in the app (Settings, "Server Update"; README.md, "Remote
 rem updates"). With nothing approved, nothing changes.
+rem The WSL app's own wsl.exe: the one built into Windows 10 (System32) cannot start it from a scheduled task
+rem that runs while nobody is signed in ("The file cannot be accessed by the system")
+set "WSL_UTF8=1"
+set "WSL=wsl.exe"
+if exist "%ProgramFiles%\WSL\wsl.exe" set "WSL=%ProgramFiles%\WSL\wsl.exe"
 set "WSLARGS=-d %DISTRO% --cd ~"
 if defined WSLUSER set "WSLARGS=%WSLARGS% -u %WSLUSER%"
 set "LOG=%~dp0daily-job.log"
@@ -33,7 +38,7 @@ set /a TRY=0
 
 :attempt
 set /a TRY+=1
-wsl %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; docker compose exec -T web node -e \"fetch('http://127.0.0.1:8080/api/cron/daily',{method:'POST',headers:{authorization:'Bearer '+process.env.CRON_SECRET}}).then(function(r){return r.text().then(function(t){console.log(r.status,t);process.exit(r.ok?0:1)})}).catch(function(e){console.error(e.message,e.cause);process.exit(1)})\"" > "%OUT%" 2>&1
+"%WSL%" %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; docker compose exec -T web node -e \"fetch('http://127.0.0.1:8080/api/cron/daily',{method:'POST',headers:{authorization:'Bearer '+process.env.CRON_SECRET}}).then(function(r){return r.text().then(function(t){console.log(r.status,t);process.exit(r.ok?0:1)})}).catch(function(e){console.error(e.message,e.cause);process.exit(1)})\"" > "%OUT%" 2>&1
 set "RC=%ERRORLEVEL%"
 type "%OUT%"
 >>"%LOG%" echo [%date% %time%] attempt %TRY% of %TRIES%, exit code %RC%
@@ -53,7 +58,7 @@ if "%RC%"=="91" exit /b %RC%
 
 rem Once, not retried: one approval is one attempt. The test for --approved skips an update.sh from before this feature,
 rem which would stop to ask for a version.
-wsl %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; grep -qe --approved update.sh || exit 0; bash <(tr -d '\r' < update.sh) --approved" > "%OUT%" 2>&1
+"%WSL%" %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; grep -qe --approved update.sh || exit 0; bash <(tr -d '\r' < update.sh) --approved" > "%OUT%" 2>&1
 set "UPDATE_RC=%ERRORLEVEL%"
 type "%OUT%"
 >>"%LOG%" echo [%date% %time%] approved update check, exit code %UPDATE_RC%

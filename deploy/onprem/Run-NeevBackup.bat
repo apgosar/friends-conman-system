@@ -29,6 +29,10 @@ rem The scripts below have no > < | & outside quotes (cmd would treat those as r
 set "MODE=%~1"
 rem WSL's own messages (e.g. "no distribution with the supplied name") in plain text in backup.log, not UTF-16
 set "WSL_UTF8=1"
+rem The WSL app's own wsl.exe: the one built into Windows 10 (System32) cannot start it from a scheduled task
+rem that runs while nobody is signed in ("The file cannot be accessed by the system")
+set "WSL=wsl.exe"
+if exist "%ProgramFiles%\WSL\wsl.exe" set "WSL=%ProgramFiles%\WSL\wsl.exe"
 set "WSLARGS=-d %DISTRO% --cd ~"
 if defined WSLUSER set "WSLARGS=%WSLARGS% -u %WSLUSER%"
 set "LOG=%~dp0backup.log"
@@ -50,7 +54,7 @@ set /a TRY=0
 
 :attempt
 set /a TRY+=1
-wsl %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; [ -f backup.sh ] || exit 92; IFS=; dest=$(wslpath -u $1); bash <(tr -d '\r' < backup.sh) --to $dest $2 $3" _ "%BACKUPDIR%" %SKIP% > "%OUT%" 2>&1
+"%WSL%" %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; [ -f backup.sh ] || exit 92; IFS=; dest=$(wslpath -u $1); bash <(tr -d '\r' < backup.sh) --to $dest $2 $3" _ "%BACKUPDIR%" %SKIP% > "%OUT%" 2>&1
 set "RC=%ERRORLEVEL%"
 type "%OUT%"
 >>"%LOG%" echo [%date% %time%] backup, attempt %TRY% of %TRIES%, exit code %RC%
@@ -93,15 +97,15 @@ set "FOUND=1"
 echo.
 echo   Copying the backups to drive %1: ...
 rem A drive plugged in after WSL started is not visible inside it yet, so it is mounted first (exit code 10: mounted now).
-wsl -d %DISTRO% -u root -e sh -c "l=$(echo $1 | tr A-Z a-z); mkdir -p /mnt/$l; mountpoint -q /mnt/$l && exit 0; mount -t drvfs $1: /mnt/$l -o uid=$(stat -c %%u $2),gid=$(stat -c %%g $2) && exit 10" _ %1 %APPDIR% > "%OUT%" 2>&1
+"%WSL%" -d %DISTRO% -u root -e sh -c "l=$(echo $1 | tr A-Z a-z); mkdir -p /mnt/$l; mountpoint -q /mnt/$l && exit 0; mount -t drvfs $1: /mnt/$l -o uid=$(stat -c %%u $2),gid=$(stat -c %%g $2) && exit 10" _ %1 %APPDIR% > "%OUT%" 2>&1
 set "MOUNTED=%ERRORLEVEL%"
-wsl %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; IFS=; dest=$(wslpath -u $1); l=$(echo $2 | tr A-Z a-z); bash <(tr -d '\r' < backup.sh) --to $dest --copy-to /mnt/$l/NeevCMS-Backups" _ "%BACKUPDIR%" %1 >> "%OUT%" 2>&1
+"%WSL%" %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; IFS=; dest=$(wslpath -u $1); l=$(echo $2 | tr A-Z a-z); bash <(tr -d '\r' < backup.sh) --to $dest --copy-to /mnt/$l/NeevCMS-Backups" _ "%BACKUPDIR%" %1 >> "%OUT%" 2>&1
 set "CRC=%ERRORLEVEL%"
 type "%OUT%"
 >>"%LOG%" echo [%date% %time%] copy to drive %1, exit code %CRC%
 >>"%LOG%" type "%OUT%"
 del "%OUT%" 2>nul
-if "%MOUNTED%"=="10" wsl -d %DISTRO% -u root -e sh -c "l=$(echo $1 | tr A-Z a-z); umount /mnt/$l" _ %1 >nul 2>&1
+if "%MOUNTED%"=="10" "%WSL%" -d %DISTRO% -u root -e sh -c "l=$(echo $1 | tr A-Z a-z); umount /mnt/$l" _ %1 >nul 2>&1
 if not "%CRC%"=="0" (
   echo   The copy to drive %1: did NOT complete. See backup.log.
   if "%RC%"=="0" set "RC=%CRC%"

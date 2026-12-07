@@ -19,6 +19,10 @@ rem --------------------------------------------------------------------------
 
 rem --cd ~ starts WSL in the Linux home folder. Without it WSL tries to open the folder this window was started from
 rem (often C:\Windows when run as administrator), which the Linux side may not be allowed to enter ("chdir(/mnt/c/Windows) failed 5").
+rem The WSL app's own wsl.exe: the one built into Windows 10 (System32) cannot start it from a scheduled task
+rem that runs while nobody is signed in ("The file cannot be accessed by the system")
+set "WSL=wsl.exe"
+if exist "%ProgramFiles%\WSL\wsl.exe" set "WSL=%ProgramFiles%\WSL\wsl.exe"
 set "WSLARGS=-d %DISTRO% --cd ~"
 if defined WSLUSER set "WSLARGS=%WSLARGS% -u %WSLUSER%"
 
@@ -50,7 +54,7 @@ set "S=%S% else rm -f update.sh.new; echo '  Could not download the updater for 
 set "S=%S% [ -f update.sh ] || exit 92;"
 set "S=%S% bash <(tr -d '\r' < update.sh) $tag"
 
-wsl %WSLARGS% -e bash -c "%S%" _ "%TAG%"
+"%WSL%" %WSLARGS% -e bash -c "%S%" _ "%TAG%"
 set "RC=%ERRORLEVEL%"
 
 echo.

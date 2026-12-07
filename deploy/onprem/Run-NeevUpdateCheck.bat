@@ -16,6 +16,11 @@ rem If an update is approved, installs it with update.sh --approved (backup, mig
 rem automatic roll-back, and e-mail report). If nothing is approved, exits immediately without touching anything.
 rem Uses flock (.update-check.lock) so a running update can never overlap with the next 15-minute run.
 
+rem The WSL app's own wsl.exe: the one built into Windows 10 (System32) cannot start it from a scheduled task
+rem that runs while nobody is signed in ("The file cannot be accessed by the system")
+set "WSL_UTF8=1"
+set "WSL=wsl.exe"
+if exist "%ProgramFiles%\WSL\wsl.exe" set "WSL=%ProgramFiles%\WSL\wsl.exe"
 set "WSLARGS=-d %DISTRO% --cd ~"
 if defined WSLUSER set "WSLARGS=%WSLARGS% -u %WSLUSER%"
 set "LOG=%~dp0update-check.log"
@@ -28,7 +33,7 @@ if exist "%LOG%" (
   )
 )
 
-wsl %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; grep -qe --approved update.sh || exit 0; exec 8>.update-check.lock; flock -n 8 || { echo 'Another update check is already running.'; exit 0; }; bash <(tr -d '\r' < update.sh) --approved" > "%OUT%" 2>&1
+"%WSL%" %WSLARGS% -e bash -c "cd %APPDIR% || exit 91; grep -qe --approved update.sh || exit 0; exec 8>.update-check.lock; flock -n 8 || { echo 'Another update check is already running.'; exit 0; }; bash <(tr -d '\r' < update.sh) --approved" > "%OUT%" 2>&1
 set "RC=%ERRORLEVEL%"
 
 type "%OUT%"
