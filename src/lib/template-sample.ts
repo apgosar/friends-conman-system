@@ -67,13 +67,16 @@ function body(type: string) {
   }
 }
 
-/** A starter .docx containing the right tags for the given document type. */
-export async function buildSampleDocx(type: string): Promise<Buffer> {
+/**
+ * A starter .docx containing the right tags for the given document type. With `instructions` (the default, for a download) it
+ * opens with a line saying where the letterhead goes; the demo data stores them without it, ready to use.
+ */
+export async function buildSampleDocx(type: string, { instructions = true }: { instructions?: boolean } = {}): Promise<Buffer> {
   const label = TEMPLATE_TYPES.find((t) => t.value === type)?.label ?? type
   const doc = new Document({
     sections: [{
       children: [
-        p('[Delete this line. Put your company letterhead (logo, address) in this document’s Header so it appears on every page.]', { italics: true, color: '888888' }),
+        ...(instructions ? [p('[Delete this line. Put your company letterhead (logo, address) in this document’s Header so it appears on every page.]', { italics: true, color: '888888' })] : []),
         new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(label)] }),
         ...body(type),
       ],

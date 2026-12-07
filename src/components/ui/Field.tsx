@@ -1,6 +1,7 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { joinPhone, sanitizeCountryCode, sanitizePhoneInput, splitPhone } from '@/lib/phone'
 import { cn } from './cn'
+import { PasswordInput } from './PasswordInput'
 
 /**
  * Form controls. `Input`, `Select` and `Textarea` are the bare controls (use them inside tables or toolbars).
@@ -59,9 +60,12 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
 ) {
   const auto = useId()
   const fieldId = id ?? auto
+  const { type, ...others } = rest
   return (
     <FieldShell id={fieldId} label={label} hint={hint} error={error} required={required} wrapperClassName={wrapperClassName}>
-      <Input ref={ref} id={fieldId} className={className} required={required} invalid={!!error} aria-describedby={describedBy(fieldId, hint, error)} {...rest} />
+      {type === 'password'
+        ? <PasswordInput ref={ref} id={fieldId} className={className} required={required} invalid={!!error} aria-describedby={describedBy(fieldId, hint, error)} {...others} />
+        : <Input ref={ref} id={fieldId} type={type} className={className} required={required} invalid={!!error} aria-describedby={describedBy(fieldId, hint, error)} {...others} />}
     </FieldShell>
   )
 })

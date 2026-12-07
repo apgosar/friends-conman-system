@@ -14,7 +14,8 @@
 
   Modes:
     New          a new server: WSL, Ubuntu, Docker, the app from the customer kit (.neevkit), the first Super Admin,
-                 the backup passphrase, scheduled tasks, shortcuts, a first backup and a recovery sheet
+                 the backup passphrase, demo data or an empty start (-StartWith), scheduled tasks, shortcuts, a first
+                 backup and a recovery sheet
     Reconnect    after Windows was reinstalled and <Drive>\NeevCMS survived: attaches the existing Linux disk again and
                  recreates the scheduled tasks and shortcuts. Nothing is lost
     Restore      a new or rebuilt machine: like New, but the app and its data come from a backup (.neevbak)
@@ -47,6 +48,7 @@ param(
   [string]$RootfsUrl = 'https://cloud-images.ubuntu.com/wsl/jammy/current/ubuntu-jammy-wsl-amd64-ubuntu22.04lts.rootfs.tar.gz',
   [switch]$AllowSystemDrive,
   [ValidatePattern('^$|^v\d+\.\d+\.\d+$')][string]$Release,
+  [ValidateSet('', 'Demo', 'Empty')][string]$StartWith,
   [switch]$Resume
 )
 
@@ -128,11 +130,26 @@ function Read-Secret([string]$Prompt, [int]$MinLength = 1, [switch]$Twice) {
   throw 'No usable answer was given'
 }
 
+function Read-StartWith {
+  if ($StartWith) { return $StartWith }
+  Write-Host '  Start with DEMO DATA (three sample projects with sales, payments and inquiries, to show or try the app),'
+  Write-Host '  or with an EMPTY instance? Nothing is sent to anyone from the demo sales. While there are no projects,'
+  Write-Host '  the demo can also be loaded later from Settings.'
+  for ($try = 1; $try -le 3; $try++) {
+    $a = (Read-Host '  Demo data or empty? [d/E]').Trim()
+    if ($a -eq '' -or $a -match '^(e|empty)$') { return 'Empty' }
+    if ($a -match '^(d|demo)$') { return 'Demo' }
+    Write-Warn 'Type d for demo data, or e (or just Enter) for an empty instance'
+  }
+  throw 'No usable answer was given'
+}
+
 function Save-State {
   [ordered]@{
     Mode = $Mode; Drive = $Drive; Kit = $Kit; BackupFile = $BackupFile; Distro = $Distro; LinuxUser = $LinuxUser
     BackupTimes = $BackupTimes; DailyJobTime = $DailyJobTime; FromDistro = $FromDistro
     RootfsFile = $RootfsFile; RootfsUrl = $RootfsUrl; AllowSystemDrive = [bool]$AllowSystemDrive; Release = $Release
+    StartWith = $StartWith
   } | ConvertTo-Json | Set-Content -Path $StateFile -Encoding UTF8
 }
 
@@ -256,7 +273,17 @@ function Install-Launcher {
                     -replace '^set "BACKUPDIR=.*"$', "set `"BACKUPDIR=$backupDir`""
     Set-Content -Path (Join-Path $Root $name) -Value $lines -Encoding ascii
   }
-  Set-Content -Path (Join-Path $Root 'keepalive.cmd') -Value '@echo off', "wsl.exe -d $Distro -u root -e sleep infinity" -Encoding ascii
+  # The WSL app's own wsl.exe: the one built into Windows 10 (System32) cannot start it from a scheduled task that
+  # runs while nobody is signed in ("The file cannot be accessed by the system"). keepalive.log says why it stopped.
+  Set-Content -Path (Join-Path $Root 'keepalive.cmd') -Encoding ascii -Value @(
+    '@echo off'
+    'set WSL_UTF8=1'
+    'set "WSL=wsl.exe"'
+    'if exist "%ProgramFiles%\WSL\wsl.exe" set "WSL=%ProgramFiles%\WSL\wsl.exe"'
+    'echo %date% %time% keep-alive started >> "%~dp0keepalive.log"'
+    "`"%WSL%`" -d $Distro -u root -e sleep infinity >> `"%~dp0keepalive.log`" 2>&1"
+    'echo %date% %time% keep-alive ended, exit code %ERRORLEVEL% >> "%~dp0keepalive.log"'
+  )
   $shell = New-Object -ComObject WScript.Shell
   foreach ($s in @(@{ Name = 'Update Neev CMS'; Target = 'Update-NeevCMS.bat'; Args = '' },
                    @{ Name = 'Back up Neev CMS to external drive'; Target = 'Run-NeevBackup.bat'; Args = '--external' })) {
@@ -315,11 +342,14 @@ function Install-Task {
 
 function Start-KeepAlive {
   & wsl.exe --shutdown
+  Start-Sleep -Seconds 5   # let WSL finish stopping before the task starts it again
   Start-ScheduledTask -TaskName $TaskNames.KeepAlive
   # check passively first: a command run inside Linux would start it by itself and hide a task that does not work
   Start-Sleep -Seconds 15
   if ((Get-ScheduledTask -TaskName $TaskNames.KeepAlive).State -ne 'Running') {
-    throw "The keep-alive task '$($TaskNames.KeepAlive)' did not stay running. Check it in Task Scheduler (History tab) and the antivirus log"
+    $log = Join-Path $Root 'keepalive.log'
+    if (Test-Path $log) { Write-Host '  keepalive.log:'; Get-Content $log -Tail 6 | ForEach-Object { Write-Host "    $_" } }
+    throw "The keep-alive task '$($TaskNames.KeepAlive)' did not stay running. See keepalive.log above, the task's History tab in Task Scheduler, and the antivirus log"
   }
   Write-Ok 'The keep-alive task is running'
   Invoke-Setup -User root -Arguments @('ready')
@@ -399,6 +429,7 @@ function Invoke-New {
   $adminPass = Read-Secret '  First Super Admin: password (10+ characters, a letter and a number)' -MinLength 10 -Twice
   Write-Host '  Choose the BACKUP PASSPHRASE. Write it on the recovery sheet: without it no backup can be opened.'
   $backupPass = Read-Secret '  Backup passphrase (12+ characters)' -MinLength 12 -Twice
+  $startWith = Read-StartWith
   $script:TaskPassword = Read-TaskPassword
 
   try {
@@ -415,6 +446,12 @@ function Invoke-New {
   Invoke-Setup -User $LinuxUser -Arguments @('start', $AppDir)
   Invoke-Setup -User $LinuxUser -Arguments @('admin', $AppDir) -InputText ($adminName, $adminEmail, $adminPass -join "`n")
   Invoke-Setup -User $LinuxUser -Arguments @('passphrase', $AppDir) -InputText ($backupPass, $backupPass -join "`n")
+  if ($startWith -eq 'Demo') {
+    Write-Step 'Loading the demo data'
+    # Not needed for the server to work, so a failure here only warns
+    try { Invoke-Setup -User $LinuxUser -Arguments @('demo', $AppDir) }
+    catch { Write-Warn 'The demo data was not loaded. Load it from Settings (as the Super Admin) while there are no projects' }
+  }
   Install-Launcher
   Install-Task
   Write-Step 'Restarting Linux the way the server will run it, and checking'

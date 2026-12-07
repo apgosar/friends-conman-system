@@ -22,7 +22,7 @@ Only the WSL feature, the scheduled tasks, `.wslconfig` and the desktop shortcut
 
 | Mode | When | Asks for |
 |---|---|---|
-| `New` | a new server | the customer kit and its passphrase, the first Super Admin, a new backup passphrase, the Windows password |
+| `New` | a new server | the customer kit and its passphrase, the first Super Admin, a new backup passphrase, demo data or an empty start, the Windows password |
 | `Reconnect` | Windows was reinstalled and `D:\NeevCMS` survived | the Windows password |
 | `Restore` | the disk or the computer was lost | the `.neevbak` file and its backup passphrase, the Windows password |
 | `MoveToDrive` | a server installed on C: the old way (Ubuntu from the Store, launchers in `C:\NeevCMS`) | the Windows password |
@@ -45,6 +45,7 @@ All questions are asked at the start, so the rest runs on its own. Every step ch
 | `-DailyJobTime` | `11:00` | the daily job (interest, overdue demands, reminders) |
 | `-FromDistro` | read from `C:\NeevCMS\Update-NeevCMS.bat` | the distro to move (`MoveToDrive`) |
 | `-Release` | passed by `NeevCMS-Setup-<tag>.exe` | the app version to install (`New`). Without it, the kit's release |
+| `-StartWith` | asked | `Demo`: three sample projects with sales, payments and inquiries (communication off, example.com buyers); `Empty`: no projects (`New`). Settings can load the demo later while there are no projects |
 | `-RootfsFile` / `-RootfsUrl` | Ubuntu 22.04 WSL image from cloud-images.ubuntu.com | an offline copy, or another source. The download is checked against that folder's `SHA256SUMS` |
 
 Ubuntu is installed with `wsl --import` of the official root filesystem image. That avoids the interactive "create a user" step and puts the disk exactly where we want it.
@@ -53,7 +54,7 @@ Ubuntu is installed with `wsl --import` of the official root filesystem image. T
 
 | Task | Runs | Settings |
 |---|---|---|
-| `Start-WSL-Docker` | `keepalive.cmd` (`wsl -d NeevCMS -u root -e sleep infinity`) at startup and every 5 minutes | no time limit, battery OK, a running copy is not started again |
+| `Start-WSL-Docker` | `keepalive.cmd` (`wsl -d NeevCMS -u root -e sleep infinity`, using `C:\Program Files\WSL\wsl.exe`; why it stopped is in `keepalive.log`) at startup and every 5 minutes | no time limit, battery OK, a running copy is not started again |
 | `Neev CMS daily job` | `Run-NeevDailyJob.bat` at 11:00 | a missed run happens after the next start |
 | `Neev CMS update check` | `Run-NeevUpdateCheck.bat` every 15 minutes | |
 | `Neev CMS backup` | `Run-NeevBackup.bat` at 13:30 and 17:15 | a missed run happens after the next start; skipped if a backup from the last 3 hours exists |

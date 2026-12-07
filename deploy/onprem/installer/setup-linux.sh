@@ -12,6 +12,7 @@
 #   setup-linux.sh login <appdir> <kitdir>             (user) registry login with the kit's token
 #   setup-linux.sh start <appdir>                      (user) pull, start, create tables, wait until healthy
 #   setup-linux.sh admin <appdir>                      (user) first Super Admin; stdin: name, e-mail, password
+#   setup-linux.sh demo <appdir>                       (user) load the demo projects (only while there are none)
 #   setup-linux.sh passphrase <appdir>                 (user) backup passphrase; stdin: it, twice
 #   setup-linux.sh backup <appdir> <dest>              (user) a first backup into <dest>
 #   setup-linux.sh restore <appdir> <file>             (user) restore.sh; stdin: the backup passphrase
@@ -193,6 +194,21 @@ const prisma = new PrismaClient()
 JS
     ;;
 
+  demo)
+    appdir="${1:?appdir}"; cd "$appdir" || die "cannot open $appdir"
+    # Like the daily job: from inside the app's container, with the CRON_SECRET it already has (src/lib/demo-data.ts)
+    docker compose exec -T web node - <<'JS'
+fetch('http://127.0.0.1:8080/api/cron/demo-data', { method: 'POST', headers: { authorization: 'Bearer ' + process.env.CRON_SECRET } })
+  .then(async (r) => {
+    const body = await r.json().catch(() => ({}))
+    if (!r.ok) { console.error('  [FAILED] ' + (body.error || 'HTTP ' + r.status)); process.exit(1) }
+    const d = body.data
+    console.log(`  [ok] Demo data loaded: ${d.projects} projects, ${d.units} units, ${d.sales} sales, ${d.payments} payments, ${d.inquiries} inquiries`)
+  })
+  .catch((e) => { console.error('  [FAILED] ' + e.message); process.exit(1) })
+JS
+    ;;
+
   passphrase)
     appdir="${1:?appdir}"; cd "$appdir" || die "cannot open $appdir"
     bash backup.sh --set-passphrase
@@ -216,5 +232,5 @@ JS
     wait_healthy 420 && ok "The app is running" || die "the app did not become healthy (docker compose ps, docker compose logs web)"
     ;;
 
-  *) sed -n '2,20p' "$0"; exit 2 ;;
+  *) sed -n '2,19p' "$0"; exit 2 ;;
 esac

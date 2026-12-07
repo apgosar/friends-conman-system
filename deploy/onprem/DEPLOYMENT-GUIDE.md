@@ -373,10 +373,11 @@ Sign in to the server with the Windows account that will run it: a local adminis
 1. Copy `NeevCMS-Setup-<tag>.exe` and the customer kit to the server.
 2. Double-click the installer. SmartScreen says "Windows protected your PC" because the file is not signed yet: choose **More info**, then **Run anyway**.
 3. Choose **New server**, keep the folder on **D:** (`D:\NeevCMS\installer`), and pick the kit.
-4. A PowerShell window opens and asks everything first: the kit passphrase, the first Super Admin, a **backup passphrase** (write it down) and the Windows password. Then it works on its own:
+4. A PowerShell window opens and asks everything first: the kit passphrase, the first Super Admin, a **backup passphrase** (write it down), **demo data or an empty start**, and the Windows password. Then it works on its own:
    - turns WSL on (one restart, after which it carries on by itself once you sign in)
    - installs Ubuntu **into `D:\NeevCMS\wsl`** as distro `NeevCMS`, with Docker Engine
    - sets up the app from the kit with fresh secrets, and creates the Super Admin
+   - with demo data: adds three sample projects (an early-stage single building, a two-wing tower with a commercial block, a completed project) with sales in every state, payments, inquiries and the app's starter document templates (demand letter, receipt, agreements; replace them with your own letterhead versions). Communication is off on those sales and their buyers have example.com addresses, so nothing is sent to anyone. Delete the projects before real work starts. While there are no projects, a Super Admin can also load them later from Settings
    - creates the four scheduled tasks with the right settings: keep-alive, daily job at 11:00, update check, and backups at 13:30 and 17:15
    - turns sleep off, writes `.wslconfig`, and puts the launchers and two desktop shortcuts in place
    - restarts Linux the way the server will run it and checks the app
@@ -1113,6 +1114,7 @@ Start with the general-purpose questions: is the server on, is the task running 
 | What you see | Likely cause | What to do |
 |---|---|---|
 | **Cloudflare error 1033** (HTTP 530), "Argo Tunnel error" | Nothing is connected to the tunnel: server off or asleep, WSL stopped, or `cloudflared` not running | Check the server is on; `schtasks /run /tn "Start-WSL-Docker"`; `docker compose logs cloudflared`. If it recurs after reboots or sleep, read `WINDOWS-INSTALL.md`, "Troubleshooting". |
+| Installer stops at "The keep-alive task 'Start-WSL-Docker' did not stay running", and `keepalive.log` says **"The file cannot be accessed by the system"** | Windows 10's built-in `C:\Windows\System32\wsl.exe` cannot start the WSL app from a task that runs while nobody is signed in | Use the installer from v0.0.85 on: its `keepalive.cmd` and launchers call `C:\Program Files\WSL\wsl.exe`. Run it again with the same choices |
 | **Cloudflare 502 / Bad gateway** | Tunnel is up but the app is not: `web` stopped or unhealthy, or the `service:` line in `config.yml` is wrong | `docker compose ps`, `docker compose logs --tail=50 web`; `service` must be `http://web:8080`. |
 | **Cloudflare 1016**, "Origin DNS error", or the name does not resolve | The DNS record is missing or on the wrong domain | B2 step 4: look at DNS Records; recreate with `cloudflared tunnel route dns`. |
 | Browser **certificate error** on `pfr.example.com` | Two-level hostname (`a.b.example.com`) or the domain is not Active yet | Use `<slug>.<your-domain>` only; wait for Active (A2). |
@@ -1244,7 +1246,7 @@ Print this and tick it off per customer.
 - [ ] App folder, `docker-compose.yml`, `.env` (no `CHANGE_ME` left), tunnel files (readable), `license.jwt` in place
 - [ ] `PII_ENCRYPTION_KEY` copied somewhere safe, away from the server
 - [ ] `docker login ghcr.io` succeeded; `docker compose pull` and `up -d` done; all services healthy
-- [ ] `migrate deploy` applied; first Super Admin created (**no demo seed**)
+- [ ] `migrate deploy` applied; first Super Admin created (no development seed; the installer's demo data only if asked for)
 - [ ] Cloudflare tunnel **Healthy**; `https://<hostname>/api/health` answers; login works from another computer
 - [ ] Reboot test passed with nobody logged in
 - [ ] Daily job scheduled and run once by hand

@@ -78,7 +78,9 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | An amount in words under a figure on a form or summary, so it can be checked ("Rupees Ten Lakh Only") | `<AmountInWords value>`; on a field, `hint={amountInWords(v)}` | `src/components/ui/AmountInWords.tsx`, `src/lib/format.ts` |
 | Editing a sale after it was made (administrators: unit, buyers, price, charges, parking, payment plan; paid demands stay settled) | `updateSale`, `SaleEditSchema`; `PUT /api/sales/[id]`; the `/sales/[id]/edit` screen is the new sale form with the sale's values | `src/lib/sales/edit-sale.ts` |
 | Whether a sale sends its buyers messages (off for a new sale; the dispatcher holds a message while off) | `setSaleCommunication`, `Sale.commsEnabled`, `SaleCommsSwitch` | `src/lib/sales/sale-comms.ts` |
-| Raising demands and queuing their letters (a milestone completed; a date-based plan instalment whose date has come, raised by the daily job) | `raiseDemands`, `raiseDatedDemands`, `PaymentSchedule.autoRaise` / `raiseOn` | `src/lib/demand-raising.ts` |
+| Raising demands and queuing their letters (a milestone completed; a date-based plan instalment whose date has come, raised by the daily job) | `raiseMilestoneDemands`, `raiseDemands`, `raiseDatedDemands`, `PaymentSchedule.autoRaise` / `raiseOn` | `src/lib/demand-raising.ts` |
+| Creating a project (with the standard other charges) | `createProject` | `src/lib/projects/create-project.ts` |
+| Sample projects for a new installation (only while there are none; the installer asks, Settings offers it) | `loadDemoData`, `demoDataAvailable`; `POST /api/cron/demo-data`, `/api/settings/demo-data` | `src/lib/demo-data.ts` |
 | Updating an on-prem server from the app (approve in Settings, the daily job installs, result e-mailed; who may approve is `mayApproveUpdates` in `lib/authz.ts`) | `approveUpdate`, `claimUpdate`, `reportUpdate`; `update.sh --approved` | `src/lib/app-update.ts`, `deploy/onprem/update.sh` |
 | Work after the answer is sent (dispatching queued messages), safe outside a request | `afterResponse` | `src/lib/after-response.ts` |
 | A project's progress badge (its last completed milestone, in place of the project status) and whether its type is shown (not for Mixed) | `lastCompletedMilestone`, `progressLabel`; `showsProjectType` | `src/lib/milestones.ts`, `src/lib/status.ts` |
@@ -122,7 +124,7 @@ If the thing you need is not in this table, search `src/lib` and `src/components
 | Component | What it is for | Notes |
 |---|---|---|
 | `Button`, `ButtonLink` | Every button and button-styled link | Variants `primary` `secondary` `ghost` `danger` `success`; sizes `xs`–`lg`; `loading` shows a spinner and blocks clicks; `type` defaults to `"button"` so it never submits a form by accident |
-| `TextField`, `SelectField`, `TextareaField`, `CheckboxField` | A labelled form control | Connects label, hint and error for screen readers; `error` marks the field invalid |
+| `TextField`, `SelectField`, `TextareaField`, `CheckboxField` | A labelled form control | Connects label, hint and error for screen readers; `error` marks the field invalid. `type="password"` gets the eye button that shows or hides it (`PasswordInput`) |
 | `Input`, `Select`, `Textarea` | A bare control | For use inside tables and toolbars |
 | `Modal` | Every dialog | Portal, focus trap, Escape to close, scroll lock, becomes a bottom sheet on a phone. Put actions in `footer`; submit a form from the footer with `form="id"` |
 | `FeedbackProvider`, `useToast`, `useConfirm` | Result messages and confirmations | Mounted once in `AppShell`. Replaces `alert()` and `confirm()` |

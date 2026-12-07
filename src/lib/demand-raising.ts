@@ -9,7 +9,7 @@ import { prisma } from '@/lib/db'
 import { syncSaleLifecycle } from '@/lib/sale-lifecycle'
 import { buildCommContent, sanitizeInline } from '@/lib/comms-content'
 import { formatDate, formatRupees } from '@/lib/format'
-import { DEMAND_DUE_DAYS, dueDateAfter } from '@/lib/payment-plans'
+import { DEMAND_DUE_DAYS, dueDateAfter, isStandaloneCharge } from '@/lib/payment-plans'
 import { fromPaise, sumRupees, toPaise } from '@/lib/money'
 import { activeSale } from '@/lib/soft-delete'
 
@@ -74,6 +74,32 @@ export async function raiseDemands(
   }
   if (logs.length > 0) await prisma.communicationLog.createMany({ data: logs })
   return { raised: claimed.length, messages: logs.length }
+}
+
+/**
+ * Raise the demands of a construction milestone that has been completed: they fall due the project's number of days after
+ * `raisedOn`. Demands already raised are left alone, so completing twice sends nothing twice. `scope` narrows the rows (the
+ * demo data raises them for the sales that were booked by then). The caller dispatches the queued messages.
+ */
+export async function raiseMilestoneDemands(
+  milestone: { id: string; name: string; architectCertificateUrl: string | null },
+  raisedOn: Date,
+  scope: Prisma.PaymentScheduleWhereInput = {},
+): Promise<{ raised: number; messages: number }> {
+  return raiseDemands(
+    { ...scope, milestoneId: milestone.id },
+    {
+      raisedOn,
+      dueDateFor: ({ demandDueDays }) => dueDateAfter(raisedOn, demandDueDays ?? DEMAND_DUE_DAYS),
+      compose: (s, { advance, dueText, amount }) => isStandaloneCharge(s.description)
+        ? { text: dueNotice({ description: s.description, amount, advance, dueText }), extra: [], letterFor: s.description }
+        : {
+            text: `The milestone '${sanitizeInline(milestone.name)}' is now complete. Please find the attached Demand Letter for ${formatRupees(amount)}${advance} and the Architect Completion Certificate.\nDue Date: ${dueText}.`,
+            extra: milestone.architectCertificateUrl ? [{ label: 'Architect Certificate', path: milestone.architectCertificateUrl }] : [],
+            letterFor: milestone.name,
+          },
+    },
+  )
 }
 
 /**
