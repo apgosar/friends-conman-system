@@ -2,8 +2,7 @@
 
 import { Download, Share2 } from 'lucide-react'
 import { useState } from 'react'
-import ChannelIcon from '@/components/comms/ChannelIcon'
-import { Button, type ButtonSize, useToast } from '@/components/ui'
+import { Button, type ButtonSize, useToast, WhatsAppLogo } from '@/components/ui'
 import { downloadFromApi, errorMessage, fetchJson, jsonRequest, shareFileFromApi } from '@/lib/client/api'
 
 interface PortalShareButtonsProps {
@@ -15,9 +14,12 @@ interface PortalShareButtonsProps {
   shareTitle: string
   shareText: string
   size?: ButtonSize
-  compact?: boolean
 }
 
+/**
+ * A PDF of the buyer's (statement of account, demand letter, receipt): download it, have it sent to their own WhatsApp
+ * number, or share it with someone else. The labels are the same wherever the buttons appear.
+ */
 export default function PortalShareButtons({
   saleId,
   kind,
@@ -27,7 +29,6 @@ export default function PortalShareButtons({
   shareTitle,
   shareText,
   size = 'sm',
-  compact = false,
 }: PortalShareButtonsProps) {
   const toast = useToast()
   const [downloading, setDownloading] = useState(false)
@@ -81,26 +82,28 @@ export default function PortalShareButtons({
   }
 
   return (
-    <div className="row wrap">
-      <Button size={size} onClick={handleDownload} loading={downloading} title="Download PDF">
-        <Download aria-hidden="true" /> {compact ? 'PDF' : 'Download PDF'}
+    <div className="row wrap share-buttons">
+      <Button size={size} onClick={handleDownload} loading={downloading} title="Download the PDF" aria-label="Download the PDF" className="share-button-minor">
+        <Download aria-hidden="true" /> <span className="share-button-text">Download</span>
       </Button>
       <Button
         size={size}
         variant="primary"
         onClick={handleSendToMyWhatsApp}
         loading={sendingWa}
-        title="Send PDF directly to your registered WhatsApp number"
+        title="Send the PDF to your registered WhatsApp number"
       >
-        <ChannelIcon channel="WHATSAPP" /> {compact ? 'WhatsApp me' : 'Send to my WhatsApp'}
+        <WhatsAppLogo /> WhatsApp me
       </Button>
       <Button
         size={size}
         onClick={handleForwardShare}
         loading={sharing}
-        title="Forward or share PDF with someone else (CA, bank, family)"
+        title="Share the PDF with someone else (CA, bank, family)"
+        aria-label="Share the PDF with someone else"
+        className="share-button-minor"
       >
-        <Share2 aria-hidden="true" /> {compact ? 'Forward' : 'Share PDF'}
+        <Share2 aria-hidden="true" /> <span className="share-button-text">Share</span>
       </Button>
     </div>
   )

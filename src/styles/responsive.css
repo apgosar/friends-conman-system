@@ -5,6 +5,8 @@
      769-1100   tablet         icon-only sidebar rail (expands on hover / keyboard focus)
      <= 768px   phone / tablet portrait: sidebar becomes a drawer, grids stack
      <= 640px   small phone    modals become bottom sheets, tables can stack as cards, headers stack
+     <= 900px   Tabs bar       the sections in a bar at the bottom of the screen (the Customer Portal)
+     641-1100   Table stack="tablet" becomes cards, two or three across (on a phone, one per row)
    CSS cannot read var() inside @media, so the numbers are repeated; change them here only.
 ─────────────────────────────────────────── */
 
@@ -28,6 +30,17 @@
   .grid-stats { grid-template-columns: minmax(0, 1fr); }
   .grid-5 { grid-template-columns: minmax(0, 1fr); }
   .grid-5 > :last-child { grid-column: auto; }
+  /* Step bar (ui/StepBar): smaller dots; more than three steps (stepper-long) become a list, dots joined down the left */
+  .stepper-dot { width: 28px; height: 28px; font-size: var(--text-sm); }
+  .stepper-line { top: 13px; left: calc(50% + 19px); }
+  .stepper-item + .stepper-item::before { top: 13px; right: calc(50% + 19px); }
+  .stepper-node { padding: 0 2px; }
+  .stepper-long { flex-direction: column; align-items: stretch; gap: var(--space-3); }
+  .stepper-long .stepper-item { flex: none; }
+  .stepper-long .stepper-node { flex-direction: row; gap: var(--space-3); text-align: left; padding: 0; }
+  .stepper-long .stepper-label { font-size: var(--text-sm); }
+  .stepper-long .stepper-line { top: 28px; left: 13px; right: auto; width: 2px; height: var(--space-3); }
+  .stepper-long .stepper-item::before { display: none; }
 }
 
 /* ── Tablet: sidebar rail ── */
@@ -109,10 +122,9 @@
   .modal-footer { padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom)); flex-direction: column-reverse; }
   .modal-footer .btn { width: 100%; }
 
-  .tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
 
   .toast-container { left: var(--space-3); right: var(--space-3); bottom: var(--space-3); }
+
   .toast { min-width: 0; max-width: none; }
 
   .card { padding: var(--space-4); }
@@ -121,9 +133,67 @@
   .table-stack thead { display: none; }
   .table-stack, .table-stack tbody, .table-stack tfoot, .table-stack tr, .table-stack td { display: block; width: 100%; }
   .table-stack tbody tr, .table-stack tfoot tr { border-bottom: 1px solid var(--border-color); padding: var(--space-3) var(--space-4); }
-  .table-stack tbody td, .table-stack tfoot td { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0; text-align: right; border: none; }
-  .table-stack td[data-label]::before { content: attr(data-label); font-weight: 400; color: var(--text-muted); text-align: left; flex-shrink: 0; }
-  .table-stack td[data-label=''] { justify-content: flex-end; flex-wrap: wrap; padding-top: var(--space-2); }
+  /* a cell: its name on the left, its lines one under the other on the right; a long reference wraps instead of
+     widening the card */
+  .table-stack tbody td, .table-stack tfoot td {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-4); justify-items: end; align-items: baseline;
+    padding: var(--space-1) 0; text-align: right; border: none; overflow-wrap: anywhere;
+  }
+  .table-stack td > * { grid-column: 2; max-width: 100%; }
+  .table-stack td[data-label]::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 9; justify-self: start; font-weight: 400; color: var(--text-muted); text-align: left; overflow-wrap: normal; }
+  .table-stack td.td-lead { display: block; justify-items: normal; text-align: left; padding-bottom: var(--space-2); }
+  .table-stack td[data-label=''] { display: flex; justify-content: flex-end; flex-wrap: wrap; padding-top: var(--space-2); }
+  /* a row's PDF buttons (components.css) fill the card's width: WhatsApp me grows, the two icon buttons stay square */
+  .table-stack td[data-label=''] .share-buttons { width: 100%; }
+  .table-stack td[data-label=''] .share-buttons > .btn { flex: 1 1 auto; }
+  .table-stack td[data-label=''] .share-buttons > .share-button-minor { flex: none; width: var(--tap-target); padding-inline: 0; }
+}
+
+/* ── Tabs bar up to 900px (phones, tablets upright, narrow windows): the sections in a bar along the bottom of the
+   screen; above 900px the top tabs fit ── */
+@media (max-width: 900px) {
+  /* Tabs bar: an app-style bar fixed to the bottom; the page (and its toasts) keep clear of it */
+  .tabs-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-topnav);
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0;
+    width: auto; max-width: none; overflow: visible; border-radius: 0;
+    min-height: calc(var(--tabs-bar-height) + env(safe-area-inset-bottom));
+    padding: var(--space-1) var(--space-1) calc(var(--space-1) + env(safe-area-inset-bottom));
+    background: var(--bg-surface); border-top: 1px solid var(--border-color);
+  }
+  .tabs-bar .tab {
+    position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    padding: var(--space-1) 2px; font-size: var(--text-xs);
+  }
+  .tabs-bar .tab.active { background: transparent; box-shadow: none; color: var(--color-primary); font-weight: 600; }
+  .tabs-bar .tab .lucide { width: 22px; height: 22px; margin: 0; }
+  .tabs-bar .tab-text { display: none; }
+  .tabs-bar .tab-text-short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tabs-bar .tab .badge { position: absolute; top: 0; left: calc(50% + 6px); margin: 0; padding: 0 5px; min-width: 18px; line-height: 18px; font-size: var(--text-2xs); }
+  body:has(.tabs-bar) { padding-bottom: calc(var(--tabs-bar-height) + env(safe-area-inset-bottom)); }
+  body:has(.tabs-bar) .toast-container { bottom: calc(var(--tabs-bar-height) + var(--space-3) + env(safe-area-inset-bottom)); }
+}
+/* ── Table stack="tablet" on a tablet or a narrow window (641-1100px): the phone's cards (above), two or three across ── */
+@media (min-width: 641px) and (max-width: 1100px) {
+  .table-stack-tablet thead { display: none; }
+  .table-stack-tablet, .table-stack-tablet tbody, .table-stack-tablet tfoot, .table-stack-tablet tr, .table-stack-tablet td { display: block; width: 100%; }
+  .table-stack-tablet tbody tr, .table-stack-tablet tfoot tr { border-bottom: 1px solid var(--border-color); padding: var(--space-3) var(--space-4); }
+  /* a cell: its name on the left, its lines one under the other on the right; a long reference wraps instead of
+     widening the card */
+  .table-stack-tablet tbody td, .table-stack-tablet tfoot td {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-4); justify-items: end; align-items: baseline;
+    padding: var(--space-1) 0; text-align: right; border: none; overflow-wrap: anywhere;
+  }
+  .table-stack-tablet td > * { grid-column: 2; max-width: 100%; }
+  .table-stack-tablet td[data-label]::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 9; justify-self: start; font-weight: 400; color: var(--text-muted); text-align: left; overflow-wrap: normal; }
+  .table-stack-tablet td.td-lead { display: block; justify-items: normal; text-align: left; padding-bottom: var(--space-2); }
+  .table-stack-tablet td[data-label=''] { display: flex; justify-content: flex-end; flex-wrap: wrap; padding-top: var(--space-2); }
+  /* a row's PDF buttons (components.css) fill the card's width: WhatsApp me grows, the two icon buttons stay square */
+  .table-stack-tablet td[data-label=''] .share-buttons { width: 100%; }
+  .table-stack-tablet td[data-label=''] .share-buttons > .btn { flex: 1 1 auto; }
+  .table-stack-tablet td[data-label=''] .share-buttons > .share-button-minor { flex: none; width: var(--tap-target); padding-inline: 0; }
+  .table-stack-tablet tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--space-3); }
+  .table-stack-tablet tbody tr { border: 1px solid var(--border-color); border-radius: var(--radius-md); }
 }
 
 /* Table stack="narrow": stacks the same way whenever its own box is narrower than 500px, whatever the screen */
@@ -132,8 +202,14 @@
   .table-stack-narrow thead { display: none; }
   .table-stack-narrow, .table-stack-narrow tbody, .table-stack-narrow tfoot, .table-stack-narrow tr, .table-stack-narrow td { display: block; width: 100%; }
   .table-stack-narrow tbody tr, .table-stack-narrow tfoot tr { border-bottom: 1px solid var(--border-color); padding: var(--space-3) var(--space-4); }
-  .table-stack-narrow tbody td, .table-stack-narrow tfoot td { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0; text-align: right; border: none; }
-  .table-stack-narrow td[data-label]::before { content: attr(data-label); font-weight: 400; color: var(--text-muted); text-align: left; flex-shrink: 0; }
+  .table-stack-narrow tbody td, .table-stack-narrow tfoot td {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-4); justify-items: end; align-items: baseline;
+    padding: var(--space-1) 0; text-align: right; border: none; overflow-wrap: anywhere;
+  }
+  .table-stack-narrow td > * { grid-column: 2; max-width: 100%; }
+  .table-stack-narrow td[data-label]::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 9; justify-self: start; font-weight: 400; color: var(--text-muted); text-align: left; overflow-wrap: normal; }
+  .table-stack-narrow td.td-lead { display: block; justify-items: normal; text-align: left; padding-bottom: var(--space-2); }
+  .table-stack-narrow td[data-label=''] { display: flex; justify-content: flex-end; flex-wrap: wrap; padding-top: var(--space-2); }
 }
 
 /* ── Touch: controls big enough to hit, and 16px so iOS does not zoom the page on focus ── */

@@ -1,6 +1,11 @@
-// Layout check. Opens every screen at 320 / 360 / 390 / 820 / 1440 px and fails (exit code 1) when a page scrolls
-// sideways, when text spills out of (or is cut off by) its own box, or when the page logs a console error.
+// Layout check. Opens every screen at 320 / 360 / 390 / 700 / 820 / 1440 px and fails (exit code 1) when a page scrolls
+// sideways, when text spills out of (or is cut off by) its own box, when a bar fixed to the bottom of the screen
+// (Tabs bar) hides the end of the page, or when the page logs a console error.
 // CI runs it twice: on an empty database and on the stress data from scripts/seed-ui-check.ts.
+//
+// The Customer Portal is checked as a signed-in buyer, every tab of it (src/lib/portal/tabs.ts), when PORTAL_TOKEN holds
+// a portal session: PORTAL_TOKEN=$(npx tsx scripts/portal-token.ts). Without one its pages only show the sign-in.
+// A buyer's page is held to a stricter rule: nothing on it may scroll sideways, not even a table or the tabs.
 //
 //   BASE=http://localhost:3100 EMAIL=admin@friends.com PASSWORD=... node scripts/visual-check.mjs
 //
@@ -10,7 +15,7 @@
 //
 //   PATHS='["/projects"]'     check only these pages (signed in) instead
 //   EXTRA_PATHS='["/receivables?bucket=30plus"]'   pages to check as well (variants a page.tsx cannot tell)
-//   VIEWPORTS=phone,tablet    only these sizes (small, android, phone, tablet, desktop)
+//   VIEWPORTS=phone,tablet    only these sizes (small, android, phone, window, tablet, desktop)
 //   IDS=3                     how many ids to open for a page with an [id]
 //   REQUIRE_DATA=1            fail when a page with an [id] has nothing to open (use on seeded data)
 //   OUT=visual-out FULL=1     where the screenshots go; FULL=1 takes full-page screenshots
@@ -18,12 +23,12 @@
 // `small` (320 px) is the WCAG reflow width, and what a 390 px phone becomes with Android's text size / page zoom at
 // about 120 %. Needs a Chromium: CHROMIUM_PATH, or `npx playwright-core install chromium`.
 import { chromium } from 'playwright-core'
-import { mkdirSync, readdirSync, statSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 const BASE = process.env.BASE ?? 'http://localhost:3000'
 const OUT = process.env.OUT ?? 'visual-out'
-const ONLY = (process.env.VIEWPORTS ?? 'small,android,phone,tablet,desktop').split(',')
+const ONLY = (process.env.VIEWPORTS ?? 'small,android,phone,window,tablet,desktop').split(',')
 const IDS = Number(process.env.IDS ?? 3)
 const REQUIRE_DATA = process.env.REQUIRE_DATA === '1'
 const VIEWPORTS = {
@@ -31,6 +36,7 @@ const VIEWPORTS = {
   android: { viewport: { width: 360, height: 800 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, // the most common Android width
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
   tablet: { viewport: { width: 820, height: 1180 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true },
+  window: { viewport: { width: 700, height: 900 }, deviceScaleFactor: 1 }, // a narrow desktop window, a small tablet: between the phone and tablet layouts
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
 }
 const findChromium = () => {
@@ -51,6 +57,7 @@ const walk = (dir) => readdirSync(dir).flatMap((f) => {
 })
 const routes = walk(APP).map((segs) => ({
   signedIn: segs.includes('(admin)'),
+  buyer: segs[0] === 'portal' && segs.includes('(authenticated)'), // the Customer Portal, signed in as a buyer
   path: '/' + segs.filter((s) => !/^\(.*\)$/.test(s)).join('/'),
 })).filter((r) => r.path !== '/') // the root only redirects
 const isDynamic = (seg) => /^\[.+\]$/.test(seg)
@@ -78,16 +85,34 @@ async function inspect(page, W) {
     })
     const inner = spilling.filter((el) => !spilling.some((o) => o !== el && el.contains(o))).slice(0, 3) // where the long content is
     const label = (el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0] || '-'}`
+    // A bar fixed to the bottom of the screen (Tabs bar, on a phone): scrolled to the very end, nothing may sit under it
+    const bar = [...document.querySelectorAll('[data-bottom-bar]')].find((el) => getComputedStyle(el).position === 'fixed')
+    let covered = []
+    if (bar) {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+      const barTop = bar.getBoundingClientRect().top
+      covered = [...document.querySelectorAll('body *')].filter((el) => {
+        if (el.children.length || bar.contains(el) || el.closest('.toast-container, .sr-only')) return false
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.height > 0 && r.bottom > barTop + 1 && r.top < window.innerHeight && getComputedStyle(el).visibility !== 'hidden'
+      }).slice(0, 3)
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }
     return {
       doc: document.documentElement.scrollWidth - W,
       wide: top.map((el) => `${label(el)}(+${Math.round(el.getBoundingClientRect().right - W)}px)`),
       spill: inner.map((el) => `${label(el)}(+${el.scrollWidth - el.clientWidth}px "${(el.textContent ?? '').trim().slice(0, 30)}")`),
+      covered: covered.map((el) => `${label(el)} "${(el.textContent ?? '').trim().slice(0, 30)}"`),
+      // boxes that scroll sideways on purpose (a wide table, a strip of tabs): fine for staff, not for a buyer
+      scrolls: [...document.querySelectorAll('.table-wrapper, .tabs, [data-scroll]')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 2 && el.getBoundingClientRect().width > 0 && !el.closest('[data-allow-overflow]'))
+        .slice(0, 3).map((el) => `${label(el)}(+${el.scrollWidth - el.clientWidth}px)`),
     }
   }, W)
 }
 
 const problems = []
-async function checkPages(context, name, paths) {
+async function checkPages(context, name, paths, { noSideScroll = false } = {}) {
   const page = await context.newPage()
   const errors = []
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('ClientFetchError')) errors.push(m.text().slice(0, 200)) }) // ClientFetchError = the session request cut short by our own navigation
@@ -103,6 +128,8 @@ async function checkPages(context, name, paths) {
     const flag = [
       found.doc > 2 || found.wide.length ? `OVERFLOW doc+${found.doc}px: ${found.wide.join(', ')}` : '',
       found.spill.length ? `SPILL ${found.spill.join(', ')}` : '',
+      found.covered.length ? `UNDER THE BAR ${found.covered.join(', ')}` : '',
+      noSideScroll && found.scrolls.length ? `SCROLLS SIDEWAYS ${found.scrolls.join(', ')}` : '',
       errors.length ? `console: ${errors[0]}` : '',
       status !== 200 ? `status ${status}` : '',
     ].filter(Boolean).join(' | ')
@@ -159,7 +186,17 @@ else {
   for (const r of routes.filter((r) => r.signedIn)) signedIn.push(...(await expand(scout, r.path, cache)))
 }
 signedIn.push(...JSON.parse(process.env.EXTRA_PATHS ?? '[]'))
-const signedOut = process.env.PATHS ? [] : routes.filter((r) => !r.signedIn && !r.path.split('/').some(isDynamic)).map((r) => r.path)
+const signedOut = process.env.PATHS ? [] : routes.filter((r) => !r.signedIn && !r.buyer && !r.path.split('/').some(isDynamic)).map((r) => r.path)
+// The portal's tabs are one page, so each is opened by its ?tab= (the list is read from src/lib/portal/tabs.ts).
+const PORTAL_TABS = JSON.parse((/PORTAL_TABS = (\[[^\]]*\])/.exec(readFileSync(join(process.cwd(), 'src', 'lib', 'portal', 'tabs.ts'), 'utf8'))?.[1] ?? '[]').replace(/'/g, '"'))
+if (!PORTAL_TABS.length) throw new Error('Could not read PORTAL_TABS from src/lib/portal/tabs.ts')
+const buyer = process.env.PATHS ? [] : routes.filter((r) => r.buyer).flatMap((r) => PORTAL_TABS.map((tab, i) => (i === 0 ? r.path : `${r.path}?tab=${tab}`)))
+const portalCookie = process.env.PORTAL_TOKEN ? [{ name: 'neev_portal_session', value: process.env.PORTAL_TOKEN, url: BASE }] : null
+if (buyer.length && !portalCookie) {
+  if (REQUIRE_DATA) problems.push({ name: '-', path: '/portal', flag: 'no PORTAL_TOKEN: the portal cannot be checked as a buyer (npx tsx scripts/portal-token.ts)' })
+  else console.log(`-       ${'/portal'.padEnd(48)} only the sign-in checked (no PORTAL_TOKEN)`)
+  signedOut.push(...buyer.slice(0, 1))
+}
 const storageState = await session.storageState()
 await session.close()
 
@@ -173,9 +210,15 @@ for (const name of ONLY) {
   const context = await browser.newContext({ baseURL: BASE, storageState, ...VIEWPORTS[name] })
   await checkPages(context, name, signedIn)
   await context.close()
+  if (buyer.length && portalCookie) {
+    const portal = await browser.newContext({ baseURL: BASE, ...VIEWPORTS[name] })
+    await portal.addCookies(portalCookie)
+    await checkPages(portal, name, buyer, { noSideScroll: true })
+    await portal.close()
+  }
 }
 await browser.close()
 
 for (const p of problems) console.error(`FLAGGED ${p.name} ${p.path}: ${p.flag}`)
-console.log(problems.length ? `\n${problems.length} problem(s) flagged` : `\nall pages clean (${signedIn.length + signedOut.length} pages x ${ONLY.length} sizes)`)
+console.log(problems.length ? `\n${problems.length} problem(s) flagged` : `\nall pages clean (${signedIn.length + signedOut.length + (portalCookie ? buyer.length : 0)} pages x ${ONLY.length} sizes)`)
 process.exitCode = problems.length ? 1 : 0

@@ -21,6 +21,7 @@ import type { ConstructionProgressSummary } from '@/lib/construction-progress'
 import { formatCurrency, formatDate, formatRupeesCompact } from '@/lib/format'
 import type { SaleLedger } from '@/lib/ledger'
 import { dueDateText, isOfflineCharge } from '@/lib/payment-plans'
+import type { PortalTab } from '@/lib/portal/tabs'
 import { OFFLINE_CHARGE_NOTE, OFFLINE_CHARGE_STATEMENT_NOTE, offlinePaid } from '@/lib/sale-summary'
 import {
   isTdsPayment,
@@ -37,7 +38,6 @@ import ConstructionProgress from './ConstructionProgress'
 import PortalShareButtons from './PortalShareButtons'
 import type { PortalTowerFloor } from './portal-tower-draw'
 
-type PortalTab = 'overview' | 'construction' | 'payments' | 'ledger' | 'documents'
 
 export interface PortalDashboardProps {
   sale: {
@@ -74,6 +74,8 @@ export interface PortalDashboardProps {
       floorLabel: string
       wingTitle: string
       hasFloorPlan: boolean
+      /** The plan shown is the bundled picture of a typical layout, not this unit's own */
+      floorPlanIsTypical: boolean
     }
     buyers: {
       id: string
@@ -123,10 +125,22 @@ export interface PortalDashboardProps {
   ledger: SaleLedger
   progress: ConstructionProgressSummary
   towerFloors: PortalTowerFloor[]
+  /** The tab to open first (?tab= in the address) */
+  initialTab?: PortalTab
 }
 
-export default function PortalDashboard({ sale, ledger, progress, towerFloors }: PortalDashboardProps) {
-  const [tab, setTab] = useState<PortalTab>('overview')
+export default function PortalDashboard({ sale, ledger, progress, towerFloors, initialTab = 'overview' }: PortalDashboardProps) {
+  const [tab, setTabState] = useState<PortalTab>(initialTab)
+  // A new section starts at its top (on a phone the bar is tapped at the bottom of a long page), and the address keeps
+  // it, so a refresh or a shared link opens the same section
+  const setTab = (next: PortalTab) => {
+    setTabState(next)
+    const url = new URL(window.location.href)
+    if (next === 'overview') url.searchParams.delete('tab')
+    else url.searchParams.set('tab', next)
+    window.history.replaceState(window.history.state, '', url)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
 
   const { summary } = ledger
   const isCredit = summary.closingBalance < 0
@@ -158,6 +172,8 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
   const currentStep = lifecycleIdx >= 0 ? lifecycleIdx + 1 : 1
   const lifecycleLabels = SALE_LIFECYCLE.map((s) => SALE_STATUS[s]?.label ?? s)
 
+  // Demands raised so far (each has a demand letter); stamp duty and registration are paid outside and have none
+  const demandsRaised = sale.schedules.filter((s) => s.status !== 'UPCOMING' && !isOfflineCharge(s.description)).length
   const dueSchedules = sale.schedules.filter(
     (s) => OUTSTANDING_SCHEDULE_STATUSES.includes(s.status) && !isOfflineCharge(s.description),
   )
@@ -181,29 +197,28 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
           </>
         }
         subtitle={`Unit ${sale.unit.unitNumber} · ${sale.unit.wingTitle} · Floor ${sale.unit.floorLabel} · ${sale.unit.configuration} (${sale.unit.carpetAreaSqft} sqft) · Booking ${sale.saleNumber}`}
-        actions={
-          <PortalShareButtons
-            saleId={sale.id}
-            kind="LEDGER"
-            pdfUrl={ledgerPdfUrl}
-            fallbackFilename={`Ledger_${sale.saleNumber}_${sale.unit.unitNumber}.pdf`}
-            shareTitle={`Statement of Account — ${sale.project.name} (${sale.unit.unitNumber})`}
-            shareText={`Statement of Account for Unit ${sale.unit.unitNumber} at ${sale.project.name} (Booking ${sale.saleNumber}).`}
-          />
-        }
       />
 
+      {/* On a phone the sections are a bar along the bottom of the screen (Tabs bar) */}
       <div className="mb-6">
         <Tabs<PortalTab>
           label="Customer portal sections"
           active={tab}
           onChange={setTab}
+          bar
           items={[
-            { id: 'overview', label: <><Home aria-hidden="true" /> Overview</> },
-            { id: 'construction', label: <><Building2 aria-hidden="true" /> Construction ({progress.overallPercent}%)</> },
-            { id: 'payments', label: <><Receipt aria-hidden="true" /> Demands &amp; Receipts ({sale.receipts.length})</> },
-            { id: 'ledger', label: <><Layers aria-hidden="true" /> Account Ledger</> },
-            { id: 'documents', label: <><FileText aria-hidden="true" /> Documents</> },
+            { id: 'overview', icon: <Home aria-hidden="true" />, label: 'Overview', shortLabel: 'Home' },
+            { id: 'construction', icon: <Building2 aria-hidden="true" />, label: `Construction (${progress.overallPercent}%)`, shortLabel: 'Progress' },
+            {
+              id: 'payments', icon: <Receipt aria-hidden="true" />, label: 'Demands & Receipts', shortLabel: 'Payments',
+              badge: dueSchedules.length > 0 && (
+                <Badge variant="danger" title={`${dueSchedules.length} ${dueSchedules.length === 1 ? 'demand' : 'demands'} to pay`}>
+                  {dueSchedules.length}<span className="sr-only"> {dueSchedules.length === 1 ? 'demand' : 'demands'} to pay</span>
+                </Badge>
+              ),
+            },
+            { id: 'ledger', icon: <Layers aria-hidden="true" />, label: 'Account Ledger', shortLabel: 'Ledger' },
+            { id: 'documents', icon: <FileText aria-hidden="true" />, label: 'Documents', shortLabel: 'Docs' },
           ]}
         />
       </div>
@@ -368,18 +383,17 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
       {tab === 'payments' && (
         <div className="stack">
           <Card>
-            <CardHeader title="Payment Schedule &amp; Demands" />
+            <CardHeader title={`Payment Schedule & Demands (${demandsRaised} raised)`} />
             {sale.schedules.length === 0 ? (
               <EmptyState>No payment schedule available yet</EmptyState>
             ) : (
-              <Table flush stack>
+              <Table flush stack="tablet">
                 <thead>
                   <tr>
                     <th>Milestone / Stage</th>
                     <th>Status</th>
                     <th>Due Date</th>
-                    <th className="text-right">Principal</th>
-                    <th className="text-right">GST</th>
+                    <th className="text-right">Principal + GST</th>
                     <th className="text-right">Paid</th>
                     <th>Demand Letter</th>
                   </tr>
@@ -392,7 +406,7 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
                     const demandPdfUrl = `/api/portal/sales/${sale.id}/demands/${s.id}/pdf`
                     return (
                       <tr key={s.id}>
-                        <Td label="Milestone">
+                        <Td lead>
                           <div className="font-medium">{s.description}</div>
                           {offline && <div className="text-xs text-muted">{OFFLINE_CHARGE_NOTE}</div>}
                           {s.interestAmount > 0 && (
@@ -405,11 +419,9 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
                         <Td label="Due Date" className="text-muted nowrap">
                           {dueDateText(s)}
                         </Td>
-                        <Td label="Principal" className="text-right nowrap">
-                          {formatCurrency(s.principalAmount)}
-                        </Td>
-                        <Td label="GST" className="text-right nowrap">
-                          {formatCurrency(s.gstAmount)}
+                        <Td label="Principal + GST" className="text-right nowrap">
+                          <div>{formatCurrency(s.principalAmount)}</div>
+                          <div className="text-xs text-muted">+ {formatCurrency(s.gstAmount)} GST</div>
                         </Td>
                         <Td label="Paid" className="text-right nowrap text-success font-medium">
                           {totalPaid > 0 ? formatCurrency(totalPaid) : '—'}
@@ -425,7 +437,6 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
                               shareTitle={`Demand Letter — ${s.description}`}
                               shareText={`Demand Letter for ${s.description} (Unit ${sale.unit.unitNumber}, ${sale.project.name}).`}
                               size="xs"
-                              compact
                             />
                           ) : (
                             <span className="text-xs text-muted">{offline ? 'Offline' : 'Not raised yet'}</span>
@@ -444,15 +455,15 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
             {sale.receipts.length === 0 ? (
               <EmptyState>No payments recorded yet</EmptyState>
             ) : (
-              <Table flush stack>
+              <Table flush stack="tablet">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Receipt / Ref</th>
-                    <th>Milestone(s)</th>
-                    <th>Component &amp; Mode</th>
-                    <th className="text-right">Amount</th>
                     <th>Receipt</th>
+                    <th>For</th>
+                    <th>Paid towards</th>
+                    <th>Mode</th>
+                    <th className="text-right">Amount</th>
+                    <th>Receipt PDF</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -466,15 +477,15 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
                     })
                     return (
                       <tr key={r.id}>
-                        <Td label="Date" className="nowrap text-muted">{formatDate(r.paymentDate)}</Td>
-                        <Td label="Receipt / Ref">
+                        <Td lead>
                           <div className="font-medium">{r.isTds ? 'TDS Credit' : r.receiptNumber}</div>
-                          {r.referenceNumber && <div className="text-xs text-muted">Ref: {r.referenceNumber}</div>}
+                          <div className="text-xs text-muted">{formatDate(r.paymentDate)}</div>
                         </Td>
-                        <Td label="Milestone(s)">{r.descriptions.join(', ')}</Td>
-                        <Td label="Component & Mode">
-                          <div>{kindLabel}</div>
-                          <div className="text-xs text-muted">{paymentModeLabel(r.mode)}</div>
+                        <Td label="For">{r.descriptions.join(', ')}</Td>
+                        <Td label="Paid towards">{kindLabel}</Td>
+                        <Td label="Mode">
+                          <div>{paymentModeLabel(r.mode)}</div>
+                          {r.referenceNumber && <div className="text-xs text-muted">Ref {r.referenceNumber}</div>}
                         </Td>
                         <Td label="Amount" className="text-right nowrap text-success font-semibold">
                           {formatCurrency(r.totalAmount)}
@@ -490,7 +501,6 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
                               shareTitle={`Payment Receipt ${r.receiptNumber}`}
                               shareText={`Payment Receipt ${r.receiptNumber} (${formatCurrency(r.totalAmount)}) for Unit ${sale.unit.unitNumber} at ${sale.project.name}.`}
                               size="xs"
-                              compact
                             />
                           ) : (
                             <span className="text-xs text-muted">26QB credit</span>
@@ -553,7 +563,7 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
             {ledger.entries.length === 0 ? (
               <EmptyState>No demands or payments recorded yet</EmptyState>
             ) : (
-              <Table flush stack>
+              <Table flush stack="tablet">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -643,12 +653,19 @@ export default function PortalDashboard({ sale, ledger, progress, towerFloors }:
               }
             />
             {sale.unit.hasFloorPlan ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={floorPlanUrl}
-                alt={`Floor plan for ${sale.unit.unitNumber}`}
-                className="portal-floorplan-preview"
-              />
+              <>
+                {sale.unit.floorPlanIsTypical && (
+                  <p className="text-sm text-muted mb-3">
+                    A typical {sale.unit.configuration} layout, for reference. The plan of your own unit will appear here once the office uploads it
+                  </p>
+                )}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={floorPlanUrl}
+                  alt={`${sale.unit.floorPlanIsTypical ? 'Typical floor plan' : 'Floor plan'} for ${sale.unit.unitNumber}`}
+                  className="portal-floorplan-preview"
+                />
+              </>
             ) : (
               <EmptyState>Floor plan has not been uploaded for this unit layout yet</EmptyState>
             )}

@@ -1,10 +1,13 @@
 import { Check } from 'lucide-react'
 import { cn } from './cn'
 
-/** Numbered progress for a multi-step form. `step` is 1-based. */
+/**
+ * Numbered progress: the steps of a form, or where a booking has got to. `step` is 1-based.
+ * More than three steps do not fit side by side on a phone, so they stack into a list there (`stepper-long`).
+ */
 export function StepBar({ step, steps }: { step: number; steps: string[] }) {
   return (
-    <ol className="stepper" aria-label="Progress">
+    <ol className={cn('stepper', steps.length > 3 && 'stepper-long')} aria-label="Progress">
       {steps.map((label, i) => {
         const num = i + 1
         return (

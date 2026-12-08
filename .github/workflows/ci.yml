@@ -83,7 +83,7 @@ jobs:
         continue-on-error: true # reported, not yet blocking: triage the existing findings first
 
   layout:
-    # Every screen at 320 / 360 / 390 / 820 / 1440 px, on an empty database and on stress data (crore figures, long
+    # Every screen at 320 / 360 / 390 / 700 / 820 / 1440 px, on an empty database and on stress data (crore figures, long
     # names). Fails when a page scrolls sideways, text runs out of (or is cut off by) its box, or a page logs an error.
     # New screens are found by themselves (scripts/visual-check.mjs). On failure the screenshots are attached to the run.
     # It also builds the production app (standalone, as the Docker image runs it), so a broken build fails here.
@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        viewports: ['small,android', 'phone,tablet', 'desktop']
+        viewports: ['small,android', 'phone,tablet', 'window,desktop']
 
     services:
       postgres:
@@ -171,7 +171,12 @@ jobs:
           npx tsx scripts/seed-ui-check.ts stress
 
       - name: Layout check, large figures and long names
-        run: node scripts/visual-check.mjs
+        # PORTAL_TOKEN: a buyer's portal session, so every Customer Portal tab is checked too
+        run: |
+          PORTAL_TOKEN="$(npx tsx scripts/portal-token.ts)"
+          echo "::add-mask::$PORTAL_TOKEN"
+          export PORTAL_TOKEN
+          node scripts/visual-check.mjs
         env:
           OUT: visual-out/data
           REQUIRE_DATA: '1'

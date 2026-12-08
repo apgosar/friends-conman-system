@@ -1,6 +1,8 @@
 import path from 'path'
 import { prisma } from '@/lib/db'
 import { fail } from '@/lib/errors'
+import { typicalFloorPlanFile } from '@/lib/floor-plan'
+import { readTypicalFloorPlan } from '@/lib/floor-plan-image'
 import { portalRoute } from '@/lib/portal/auth'
 import { possessionReady } from '@/lib/status'
 import { readStoredFile } from '@/lib/storage/files'
@@ -35,14 +37,18 @@ export const GET = portalRoute<{ saleId: string; kind: string; itemId: string }>
         unit: {
           select: {
             unitNumber: true,
+            configuration: true,
             unitType: { select: { floorPlanUrl: true } },
             floor: { select: { floorPlanUrl: true } },
           },
         },
       },
     })
-    fileUrl = sale?.unit.unitType?.floorPlanUrl ?? sale?.unit.floor.floorPlanUrl ?? null
-    downloadBase = `Floor_Plan_${sale?.unit.unitNumber ?? 'Unit'}`
+    if (!sale) throw fail('notFound', 'File not found')
+    fileUrl = sale.unit.unitType?.floorPlanUrl ?? sale.unit.floor.floorPlanUrl ?? null
+    downloadBase = `Floor_Plan_${sale.unit.unitNumber}`
+    // Nothing uploaded yet: the typical plan for the unit's size, the same picture the office sees in the building view
+    if (!fileUrl && typicalFloorPlanFile(sale.unit.configuration)) return fileResponse(req, readTypicalFloorPlan(sale.unit.configuration), 'image/png', `${downloadBase}_typical.png`)
   } else if (kind === 'elevation') {
     const project = await prisma.project.findUnique({
       where: { id: owned.projectId },
@@ -85,25 +91,18 @@ export const GET = portalRoute<{ saleId: string; kind: string; itemId: string }>
   if (ext === '.docx') {
     try {
       const { docxToPdf } = await import('@/lib/docx-to-pdf')
-      buffer = await docxToPdf(buffer)
-      const safeName = `${downloadBase.replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`
-      const disposition = req.nextUrl.searchParams.get('download') === '1' ? 'attachment' : 'inline'
-      return new Response(new Uint8Array(buffer), {
-        headers: {
-          'Content-Type': 'application/pdf',
-          'Content-Disposition': `${disposition}; filename="${safeName}"`,
-          'Cache-Control': 'private, max-age=300',
-        },
-      })
+      return fileResponse(req, await docxToPdf(buffer), 'application/pdf', `${downloadBase}.pdf`)
     } catch {
       // If LibreOffice is not available locally, serve the .docx as-is
     }
   }
 
-  const contentType = MIME_BY_EXT[ext] ?? 'application/octet-stream'
-  const safeName = `${downloadBase.replace(/[^A-Za-z0-9._-]/g, '_')}${ext}`
-  const disposition = req.nextUrl.searchParams.get('download') === '1' ? 'attachment' : 'inline'
+  return fileResponse(req, buffer, MIME_BY_EXT[ext] ?? 'application/octet-stream', `${downloadBase}${ext}`)
+})
 
+function fileResponse(req: { nextUrl: URL }, buffer: Buffer, contentType: string, fileName: string) {
+  const safeName = fileName.replace(/[^A-Za-z0-9._-]/g, '_')
+  const disposition = req.nextUrl.searchParams.get('download') === '1' ? 'attachment' : 'inline'
   return new Response(new Uint8Array(buffer), {
     headers: {
       'Content-Type': contentType,
@@ -111,4 +110,4 @@ export const GET = portalRoute<{ saleId: string; kind: string; itemId: string }>
       'Cache-Control': 'private, max-age=300',
     },
   })
-})
+}

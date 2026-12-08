@@ -3,6 +3,7 @@
 import { ArrowRight, Maximize2, Plus, X } from 'lucide-react'
 import { Button, ButtonLink } from '@/components/ui'
 import { formatRupees } from '@/lib/format'
+import { typicalFloorPlanFile } from '@/lib/floor-plan'
 import { isUnsold, unitStatusLabel } from '@/lib/status'
 import InquiryCard, { type InquiryAction } from './InquiryCard'
 import type { InquiryData } from './InquiryModals'
@@ -10,9 +11,7 @@ import { tint, type UnitData } from './building-model'
 
 export function floorPlanSrc(unit: { configuration: string; floorPlanUrl?: string | null }) {
   if (unit.floorPlanUrl) return unit.floorPlanUrl
-  return unit.configuration.startsWith('3') ? '/floorplan-3bhk.png'
-    : unit.configuration.startsWith('2') ? '/floorplan-2bhk.png'
-    : '/floorplan-1bhk.png'
+  return `/${typicalFloorPlanFile(unit.configuration) ?? 'floorplan-1bhk.png'}`
 }
 
 interface Props {

@@ -6,10 +6,12 @@ import { computeConstructionProgress } from '@/lib/construction-progress'
 import { interestPolicyOf, standingOfSchedule } from '@/lib/interest'
 import { buildSaleLedger } from '@/lib/ledger'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
+import { typicalFloorPlanFile } from '@/lib/floor-plan'
 import { formatPhoneList } from '@/lib/phone'
 import { maskedAadhaar, maskedPan } from '@/lib/pii'
 import { plain } from '@/lib/plain'
 import { getPortalContext, loadPortalSaleForPhone } from '@/lib/portal/auth'
+import { portalTabOf } from '@/lib/portal/tabs'
 import { isTdsPayment } from '@/lib/status'
 import { templateLabel } from '@/lib/template-constants'
 
@@ -26,6 +28,8 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
   const { sale, allSales } = loaded
 
   const ledger = buildSaleLedger(sale)
+  const ownFloorPlan = sale.unit.unitType?.floorPlanUrl ?? sale.unit.floor.floorPlanUrl
+  const initialTab = portalTabOf(searchParams?.tab)
   const wing = sale.unit.floor.wing
   const maxFloorInStructure = wing.floors.reduce((max, f) => Math.max(max, f.floorNumber), 0)
   const totalFloors = Math.max(wing.totalFloors, maxFloorInStructure, 1)
@@ -164,7 +168,9 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
       builtupAreaSqft: sale.unit.builtupAreaSqft ? Number(sale.unit.builtupAreaSqft) : null,
       floorLabel: floorLabel(sale.unit.floor.floorNumber),
       wingTitle: wingTitle(sale.project.singleWing, wing.name),
-      hasFloorPlan: Boolean(sale.unit.unitType?.floorPlanUrl ?? sale.unit.floor.floorPlanUrl),
+      // The unit type's own plan, else the floor's, else (a flat) the picture of a typical layout, as on the building view
+      hasFloorPlan: Boolean(ownFloorPlan || typicalFloorPlanFile(sale.unit.configuration)),
+      floorPlanIsTypical: !ownFloorPlan && Boolean(typicalFloorPlanFile(sale.unit.configuration)),
     },
     buyers: sale.buyers.map((b) => ({
       id: b.id,
@@ -203,6 +209,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
         sale={plain(portalSale)}
         ledger={plain(ledger)}
         progress={plain(progress)}
+        initialTab={initialTab}
         towerFloors={plain(towerFloors)}
       />
     </PortalShell>
