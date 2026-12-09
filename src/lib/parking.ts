@@ -103,6 +103,20 @@ export function cleanValues(fields: ParkingFieldDef[], values: ParkingValues): P
 /** Numbers in the text sort as numbers ("2" before "10"). */
 export const compareText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
 
+/**
+ * The parking details worth a filter on the parking screen, each with its values in order: a detail that says where a space is and
+ * whose values repeat (Level, Floor, Tower...). The last detail names the space (Number: "P1-3", "12"; see parkingLevels), so a filter
+ * on it would be a list of every space: it gets none. Nor does a detail with one value only, or one that differs on most spaces.
+ */
+export function filterableDetails(fields: ParkingFieldDef[], slots: { values: ParkingValues }[]): { field: ParkingFieldDef; values: string[] }[] {
+  return fields.slice(0, -1).flatMap((field) => {
+    const filled = slots.map((s) => (s.values[field.key] ?? '').trim()).filter(Boolean)
+    const values = [...new Set(filled)]
+    if (values.length < 2 || values.length > filled.length / 2) return []
+    return [{ field, values: values.sort(compareText) }]
+  })
+}
+
 /** Orders spaces by their values, parameter by parameter. */
 export function compareSlots(fields: ParkingFieldDef[], a: { values: ParkingValues; sequence?: number }, b: { values: ParkingValues; sequence?: number }): number {
   if (a.sequence !== undefined && b.sequence !== undefined && a.sequence !== b.sequence) return a.sequence - b.sequence
@@ -124,6 +138,42 @@ export function valueOfKeys(values: ParkingValues, keys: string[]): string {
 export function legacyParkingTexts(slots: { values: ParkingValues }[]): { podiumLevel: string; floor: string; number: string } {
   const join = (keys: string[]) => slots.map((s) => valueOfKeys(s.values, keys)).filter(Boolean).join(', ')
   return { podiumLevel: join(['podiumLevel', 'level', 'podium']), floor: join(['floor']), number: join(['number', 'parkingNumber', 'no']) }
+}
+
+// ── Levels of the car park (the 3D view) ──────────────────────────────────────
+// Every parking detail except the last says where a space is (Level, Floor, Tower...), and the last one (Number) names the space.
+// So the spaces that share the other details form one level (deck) of the car park. With one detail, they are all one level.
+
+/** Where a level sits in the car park: basements lowest (the deepest first), then ground level, then the levels above. */
+export function levelRank(label: string): [number, number] {
+  const t = label.trim().toLowerCase()
+  const n = Number(/(\d+)/.exec(t)?.[1] ?? 1)
+  if (/^(b|lb|ub|basement|lower\s*basement|cellar)\b|^b\s*-?\d|^-\d|^basement/.test(t)) return [0, -n]
+  if (/^(g|gr|ug|lg|ground|upper\s*ground|lower\s*ground|stilt|surface|open|podium\s*0)\b/.test(t)) return [1, 0]
+  return [2, 0]
+}
+
+export interface ParkingLevel<S> { key: string; label: string; slots: S[] }
+
+/** The spaces grouped into levels, lowest level first, each level's spaces in number order. */
+export function parkingLevels<S extends { values: ParkingValues; sequence?: number }>(fields: ParkingFieldDef[], slots: S[]): ParkingLevel<S>[] {
+  const where = fields.slice(0, -1)
+  const last = fields[fields.length - 1]
+  const levels = new Map<string, ParkingLevel<S>>()
+  for (const s of slots) {
+    const parts = where.map((f) => (s.values[f.key] ?? '').trim())
+    const key = parts.join('\u0000').toLowerCase()
+    const label = parts.filter(Boolean).join(' · ') || (where.length ? 'Other spaces' : 'All spaces')
+    const level = levels.get(key) ?? { key, label, slots: [] }
+    level.slots.push(s)
+    levels.set(key, level)
+  }
+  const byNumber = (a: S, b: S) => compareText(a.values[last?.key ?? ''] ?? '', b.values[last?.key ?? ''] ?? '') || (a.sequence ?? 0) - (b.sequence ?? 0)
+  for (const l of levels.values()) l.slots.sort(byNumber)
+  return [...levels.values()].sort((a, b) => {
+    const [ra, da] = levelRank(a.label), [rb, db] = levelRank(b.label)
+    return ra - rb || da - db || compareText(a.label, b.label)
+  })
 }
 
 /** The status shown for a space (see PARKING_STATUS). */

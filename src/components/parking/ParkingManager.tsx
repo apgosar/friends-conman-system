@@ -1,13 +1,14 @@
 'use client'
 
 import { Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Alert, Button, Card, CardHeader, CheckboxField, EmptyRow, FilterChips, Modal, SelectField, StatCard, StatusBadge, Table, Td, TextField, useConfirm, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { plural } from '@/lib/errors'
-import { compareText, slotLabel, slotStatus, type ParkingFieldDef, type ParkingValues } from '@/lib/parking'
+import { filterableDetails, slotLabel, slotStatus, type ParkingFieldDef, type ParkingValues } from '@/lib/parking'
+import ParkingCanvas from './ParkingCanvas'
 
 export interface ParkingRow {
   id: string
@@ -19,6 +20,7 @@ export interface ParkingRow {
 }
 
 type Filter = 'ALL' | 'AVAILABLE' | 'SOLD' | 'ALLOTTED'
+type View = '3d' | 'table'
 interface Draft { values: ParkingValues; type: string; allottedTo: string; registered: boolean; run: boolean; runKey: string; from: string; to: string }
 
 const emptyDraft = (fields: ParkingFieldDef[]): Draft => ({ values: {}, type: '', allottedTo: '', registered: false, run: false, runKey: fields[fields.length - 1]?.key ?? '', from: '1', to: '' })
@@ -29,6 +31,8 @@ export default function ParkingManager({ projectId, fields, rows, canEdit }: { p
   const toast = useToast()
   const confirm = useConfirm()
   const [filter, setFilter] = useState<Filter>('ALL')
+  const [view, setView] = useState<View>('3d')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detailFilter, setDetailFilter] = useState<Record<string, string>>({}) // parking detail key -> the value shown ('' = all)
   const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null)
   const [error, setError] = useState('')
@@ -39,17 +43,13 @@ export default function ParkingManager({ projectId, fields, rows, canEdit }: { p
     for (const r of rows) c[slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })]++
     return c
   }, [rows])
-  // A filter for each parking detail that has a few different values (Floor, Level, Tower...). A detail that is a number, such as the parking
-  // number, has a value per space, so a filter on it would be a list of every space: it gets none.
-  const detailFilters = useMemo(() => fields.flatMap((f) => {
-    const values = [...new Set(rows.map((r) => (r.values[f.key] ?? '').trim()).filter(Boolean))]
-    if (values.length < 2 || values.every((v) => /^d+$/.test(v))) return []
-    return [{ field: f, values: values.sort(compareText) }]
-  }), [fields, rows])
+  const detailFilters = useMemo(() => filterableDetails(fields, rows), [fields, rows])
   const byDetail = rows.filter((r) => detailFilters.every(({ field }) => !detailFilter[field.key] || (r.values[field.key] ?? '').trim() === detailFilter[field.key]))
   const statusOf = (r: ParkingRow) => slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })
   const shownCounts = { ALL: byDetail.length, AVAILABLE: byDetail.filter((r) => statusOf(r) === 'AVAILABLE').length, SOLD: byDetail.filter((r) => statusOf(r) === 'SOLD').length, ALLOTTED: byDetail.filter((r) => statusOf(r) === 'ALLOTTED').length }
   const shown = byDetail.filter((r) => filter === 'ALL' || statusOf(r) === filter)
+  const matches = useCallback((r: ParkingRow) => filter === 'ALL' || slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo }) === filter, [filter])
+  const clearFilters = () => { setFilter('ALL'); setDetailFilter({}) }
 
   const open = (row?: ParkingRow) => {
     setError('')
@@ -113,7 +113,19 @@ export default function ParkingManager({ projectId, fields, rows, canEdit }: { p
 
       <Card className="mb-6" flush>
         <div className="p-4">
-          <CardHeader title="Parking spaces" actions={canEdit && <Button variant="primary" size="sm" onClick={() => open()}><Plus /> Add parking</Button>} />
+          <CardHeader
+            title="Parking spaces"
+            actions={
+              <>
+                <div role="group" aria-label="Switch view" className="segmented">
+                  {(['3d', 'table'] as const).map((v) => (
+                    <Button key={v} size="sm" variant={view === v ? 'primary' : 'secondary'} aria-pressed={view === v} onClick={() => setView(v)}>{v === '3d' ? '3D View' : 'Table'}</Button>
+                  ))}
+                </div>
+                {canEdit && <Button variant="primary" size="sm" onClick={() => open()}><Plus /> Add parking</Button>}
+              </>
+            }
+          />
           <FilterChips<Filter>
             label="Show"
             value={filter}
@@ -131,36 +143,53 @@ export default function ParkingManager({ projectId, fields, rows, canEdit }: { p
             </div>
           )}
         </div>
-        <Table stack flush>
-          <thead>
-            <tr>
-              {fields.map((f) => <th key={f.key}>{f.name}</th>)}
-              <th>Type</th><th>Status</th><th>Held by</th><th>Registered</th>{canEdit && <th aria-label="Actions" />}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.length === 0 && <EmptyRow colSpan={fields.length + 4 + (canEdit ? 1 : 0)}>{rows.length === 0 ? 'No parking spaces yet' : 'No spaces match this filter'}</EmptyRow>}
-            {shown.map((r) => (
-              <tr key={r.id}>
-                {fields.map((f) => <Td key={f.key} label={f.name} className="font-medium">{r.values[f.key] || '—'}</Td>)}
-                <Td label="Type">{r.type || '—'}</Td>
-                <Td label="Status"><StatusBadge kind="parking" status={slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })} /></Td>
-                <Td label="Held by">
-                  {r.sale ? <Link href={`/sales/${r.sale.id}`}>{r.sale.saleNumber} · {r.sale.unitNumber}{r.sale.buyer ? ` · ${r.sale.buyer}` : ''}</Link> : r.allottedTo || '—'}
-                </Td>
-                <Td label="Registered">{r.registered ? 'Yes' : 'No'}</Td>
-                {canEdit && (
-                  <Td label="">
-                    <div className="flex gap-2 justify-end">
-                      <Button size="sm" variant="ghost" onClick={() => open(r)}>Edit</Button>
-                      <Button size="sm" variant="ghost" className="text-danger" disabled={!!r.sale} title={r.sale ? 'Sold, so it cannot be removed' : undefined} onClick={() => remove(r)}>Remove</Button>
-                    </div>
-                  </Td>
-                )}
+        {view === '3d' ? (
+          <div className="px-4 pb-4">
+            <ParkingCanvas
+              fields={fields}
+              rows={byDetail}
+              matches={matches}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              canEdit={canEdit}
+              onEdit={open}
+              onRemove={remove}
+              onClearFilters={clearFilters}
+              sceneKey={`${filter}|${JSON.stringify(detailFilter)}`}
+            />
+          </div>
+        ) : (
+          <Table stack flush>
+            <thead>
+              <tr>
+                {fields.map((f) => <th key={f.key}>{f.name}</th>)}
+                <th>Type</th><th>Status</th><th>Held by</th><th>Registered</th>{canEdit && <th aria-label="Actions" />}
               </tr>
-            ))}
-          </tbody>
-        </Table>
+            </thead>
+            <tbody>
+              {shown.length === 0 && <EmptyRow colSpan={fields.length + 4 + (canEdit ? 1 : 0)}>{rows.length === 0 ? 'No parking spaces yet' : 'No spaces match this filter'}</EmptyRow>}
+              {shown.map((r) => (
+                <tr key={r.id}>
+                  {fields.map((f) => <Td key={f.key} label={f.name} className="font-medium">{r.values[f.key] || '—'}</Td>)}
+                  <Td label="Type">{r.type || '—'}</Td>
+                  <Td label="Status"><StatusBadge kind="parking" status={slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })} /></Td>
+                  <Td label="Held by">
+                    {r.sale ? <Link href={`/sales/${r.sale.id}`}>{r.sale.saleNumber} · {r.sale.unitNumber}{r.sale.buyer ? ` · ${r.sale.buyer}` : ''}</Link> : r.allottedTo || '—'}
+                  </Td>
+                  <Td label="Registered">{r.registered ? 'Yes' : 'No'}</Td>
+                  {canEdit && (
+                    <Td label="">
+                      <div className="flex gap-2 justify-end">
+                        <Button size="sm" variant="ghost" onClick={() => open(r)}>Edit</Button>
+                        <Button size="sm" variant="ghost" className="text-danger" disabled={!!r.sale} title={r.sale ? 'Sold, so it cannot be removed' : undefined} onClick={() => remove(r)}>Remove</Button>
+                      </div>
+                    </Td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
       </Card>
 
       {editing && d && (

@@ -142,3 +142,8 @@
 }
 .bv-panel-wrap { flex-shrink: 0; scroll-margin-top: var(--space-4); }
 @media (max-width: 1100px) { .bv-panel-wrap { width: 100%; } }
+
+/* ── Parking 3D view (the car park drawn on the same stage as the building) ── */
+.pk-panel { margin-top: var(--space-4); }
+.pk-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+.pk-panel-title { font-weight: 700; font-size: var(--text-md); overflow-wrap: anywhere; }

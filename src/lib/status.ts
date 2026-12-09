@@ -218,6 +218,13 @@ export const PARKING_STATUS: Record<string, StatusStyle> = {
   ALLOTTED:  { label: 'Allotted',  badge: 'badge-warning' },
 }
 
+/** Parking 3D view colours (same tones as the badges): the bay floor, its lines, and the car on a taken space. */
+export const PARKING_COLORS: Record<string, { fill: string; stroke: string; top: string }> = {
+  AVAILABLE: { fill: '#0f3d24', stroke: '#22c55e', top: '#4ade80' },
+  SOLD:      { fill: '#1e3a5f', stroke: '#3b82f6', top: '#60a5fa' },
+  ALLOTTED:  { fill: '#4a3410', stroke: '#d97706', top: '#f59e0b' },
+}
+
 // ── Projects ───────────────────────────────────────────────────────────────────
 
 export const PROJECT_STATUS: Record<string, StatusStyle> = {

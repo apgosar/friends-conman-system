@@ -54,6 +54,7 @@ async function seedStress() {
   const nextReceipt = () => `RCP-UIC-${String(receipt++).padStart(6, '0')}`
 
   const sold = units.slice(0, Math.max(0, units.length - 2))
+  const saleIds: string[] = []
   for (const [i, unit] of sold.entries()) {
     const av = 456_789_012.34 + i * 12_345_678.9 // about ₹45 crore
     const status = lifecycle[i % lifecycle.length]
@@ -76,6 +77,7 @@ async function seedStress() {
       },
       include: { buyers: true },
     })
+    saleIds.push(sale.id)
 
     // one demand in every state: paid, due, each overdue bucket (one partly paid, one escalated with interest), upcoming
     const rows = [
@@ -125,6 +127,25 @@ async function seedStress() {
       data: { userId: admin.id, projectId: project.id, entityType: 'sale', entityId: sale.id, action: 'updated', oldValues: { agreementValue: av - 100_000 }, newValues: { agreementValue: av, remark: 'Corrected agreement value after the revised cost sheet was approved by management' } },
     })
   }
+
+  // A car park with a basement, a stilt level and podiums (the parking 3D view), and a level with a long name:
+  // some spaces sold with the sales above, some allotted outside the app, the rest free
+  await prisma.parkingSlot.deleteMany({ where: { projectId: project.id } })
+  await prisma.parkingField.deleteMany({ where: { projectId: project.id } })
+  await prisma.parkingField.createMany({ data: [{ projectId: project.id, name: 'Level', key: 'level', sequence: 0 }, { projectId: project.id, name: 'Number', key: 'number', sequence: 1 }] })
+  const levels: [string, string, number][] = [['Basement 1', 'B1-', 24], ['Stilt', 'S-', 12], ['Podium 1', 'P1-', 30], ['Upper Podium Level 2 (Mechanical Stack Parking)', 'P2-', 30]]
+  let seq = 0
+  const slots = levels.flatMap(([level, prefix, count]) => Array.from({ length: count }, (_, n) => {
+    const i = seq++
+    const number = `${prefix}${n + 1}`
+    return {
+      projectId: project.id, values: { level, number }, uniqueKey: `level=${level.toLowerCase()}|number=${number.toLowerCase()}`, sequence: i + 1,
+      type: level.startsWith('Upper') ? 'Mechanical Stack' : level === 'Stilt' ? 'Stilt' : 'Covered',
+      saleId: i % 5 === 0 ? saleIds[(i / 5) % Math.max(1, saleIds.length)] ?? null : null,
+      allottedTo: i % 7 === 3 ? 'Shop No. 4 — Shree Ganesh Medical and General Stores (allotted by the society)' : null,
+    }
+  }))
+  await prisma.parkingSlot.createMany({ data: slots })
 
   for (const [k, unit] of units.slice(sold.length).entries()) {
     const av = 512_345_678.9
