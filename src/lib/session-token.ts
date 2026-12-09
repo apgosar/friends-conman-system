@@ -10,8 +10,13 @@ import { normalizeRole, type Role } from '@/lib/roles'
  *   - role changed                          -> the new role applies immediately
  */
 export const REVALIDATE_MS = 60_000
-/** Sessions last one working day by default, then the user signs in again. */
-export const SESSION_MAX_AGE_SECONDS = Number(process.env.SESSION_MAX_AGE_SECONDS ?? 12 * 60 * 60)
+/**
+ * A sign-in is remembered for 30 days from the last time it was used (every request renews it), so people who use the app
+ * every week are not asked to sign in again. The account is still re-checked every minute (above), so deactivating someone
+ * or changing their password ends their session at once. SESSION_MAX_AGE_SECONDS shortens it where a site needs that.
+ */
+export const SESSION_MAX_AGE_DAYS = 30
+export const SESSION_MAX_AGE_SECONDS = Number(process.env.SESSION_MAX_AGE_SECONDS ?? SESSION_MAX_AGE_DAYS * 24 * 60 * 60)
 
 export interface SessionToken {
   id?: string

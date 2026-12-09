@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { validatePassword, hashPassword, verifyPassword, PASSWORD_MAX_LENGTH } from '@/lib/password'
-import { revalidateToken, REVALIDATE_MS, type SessionToken } from '@/lib/session-token'
+import { revalidateToken, REVALIDATE_MS, SESSION_MAX_AGE_DAYS, SESSION_MAX_AGE_SECONDS, type SessionToken } from '@/lib/session-token'
 
 describe('password policy', () => {
   it.each([
@@ -29,6 +29,13 @@ describe('password policy', () => {
     expect(hash).toMatch(/^\$2[aby]\$12\$/)
     expect(await verifyPassword('Blue-Harbour-42', hash)).toBe(true)
     expect(await verifyPassword('Blue-Harbour-43', hash)).toBe(false)
+  })
+})
+
+describe('how long a sign-in lasts', () => {
+  it('is remembered for 30 days from its last use unless the site sets SESSION_MAX_AGE_SECONDS', () => {
+    expect(SESSION_MAX_AGE_DAYS).toBe(30)
+    if (!process.env.SESSION_MAX_AGE_SECONDS) expect(SESSION_MAX_AGE_SECONDS).toBe(30 * 24 * 60 * 60)
   })
 })
 

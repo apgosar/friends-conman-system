@@ -52,7 +52,10 @@ export default function AppShell({ session, children }: { session: Session; chil
   const value = useMemo(() => ({ open, toggle, close, collapsed, toggleCollapsed }), [open, toggle, close, collapsed, toggleCollapsed])
 
   return (
-    <SessionProvider session={session}>
+    // The page already has the session from the server, and every page and API request re-checks it there. So the browser
+    // does not ask again when the tab comes back into view: when that one request failed (a slow tunnel, a laptop waking
+    // up, the server switched off), the app dropped the session and looked signed out although the sign-in was still good.
+    <SessionProvider session={session} refetchOnWindowFocus={false}>
       <NavContext.Provider value={value}>
         <FeedbackProvider>
           <FormEffects />

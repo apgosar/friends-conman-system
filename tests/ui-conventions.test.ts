@@ -54,6 +54,12 @@ describe('shared helpers are the only implementation', () => {
     expect(offenders(files, /\$transaction\(\s*async/, ['src/lib/db.ts'])).toEqual([])
   })
 
+  it('the session is not re-asked for when a tab comes back into view (a failed check made the app look signed out)', () => {
+    const providers = files.filter((f) => /<SessionProvider\b/.test(f.src))
+    expect(providers.length).toBeGreaterThan(0)
+    expect(providers.filter((f) => !/<SessionProvider[^>]*refetchOnWindowFocus=\{false\}/.test(f.src)).map((f) => f.name)).toEqual([])
+  })
+
   it('role names are compared only through lib/roles.ts and lib/authz.ts', () => {
     // users/[id]: "the last active Super Admin cannot be removed" is a rule about that one role; Sidebar: Sales has no dashboard link
     const allow = ['src/lib/roles.ts', 'src/lib/authz.ts', 'src/lib/auth.ts', 'src/lib/session-token.ts', 'src/app/api/users/[id]/route.ts', 'src/components/layout/Sidebar.tsx']
