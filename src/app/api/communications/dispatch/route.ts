@@ -1,14 +1,13 @@
 import { route } from '@/lib/route'
+import { prisma } from '@/lib/db'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
+import { afterResponse } from '@/lib/after-response'
 
 // POST /api/communications/dispatch
-// Sends every PENDING message now (the daily cron does the same on a schedule).
+// Sends every PENDING message (the daily job and the background check do the same on a schedule). They go out in the
+// background, after this answer: the page shows each one as it is sent.
 export const POST = route('admin', async () => {
-  const results = await dispatchAllPending()
-  const count = (status: string) => results.filter((r) => r.status === status).length
-  return Response.json({
-    success: true,
-    summary: { total: results.length, sent: count('sent'), simulated: count('simulated'), failed: count('failed'), skipped: count('skipped') },
-    results,
-  })
+  const waiting = await prisma.communicationLog.count({ where: { status: { in: ['PENDING', 'QUEUED'] } } })
+  if (waiting > 0) afterResponse('Dispatch from the Communications page', dispatchAllPending)
+  return Response.json({ success: true, waiting })
 })

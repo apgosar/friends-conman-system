@@ -27,6 +27,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ uni
       lostNote: inq.lostNote,
       lastSharedAt: inq.lastSharedAt,
       lastSharedVia: inq.lastSharedVia,
+      shareStatus: inq.shareStatus,
+      shareError: inq.shareError,
       convertedSaleId: inq.convertedSaleId,
       createdAt: inq.createdAt,
     })),

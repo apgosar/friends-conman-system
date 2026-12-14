@@ -52,6 +52,11 @@ model Inquiry {
   lostNote        String?
   lastSharedAt    DateTime?
   lastSharedVia   String? // EMAIL | WHATSAPP | EMAIL+WHATSAPP
+  /// Sending the quote: SENDING (waits for its PDF, then goes out in the background), SENT, or FAILED (shareError says why)
+  shareStatus     String?
+  shareError      String?
+  sharePending    Json? // { channels, email } of a send that is waiting
+  shareQueuedAt   DateTime? // when that send was queued or last picked up
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

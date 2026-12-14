@@ -42,8 +42,11 @@ export default function InquiryCard({ unit, inquiry: inq, repeatCount, canDelete
         {inq.source && <Tag tone="neutral">{SOURCE_LABEL[inq.source] ?? inq.source}</Tag>}
         {inq.status === 'OPEN' && inq.validUntil && (expired ? <Tag tone="bad">Expired</Tag> : <Tag tone="good">Valid till {formatDateShort(inq.validUntil)}</Tag>)}
         {inq.status === 'LOST' && <Tag tone="bad">Lost · {LOST_REASON_LABEL[inq.lostReason ?? ''] ?? inq.lostReason ?? ''}</Tag>}
-        {inq.lastSharedAt && <Tag tone="info">Shared {formatDateShort(inq.lastSharedAt)}</Tag>}
+        {inq.shareStatus === 'SENDING' && <Tag tone="info">Sending…</Tag>}
+        {inq.shareStatus !== 'SENDING' && inq.lastSharedAt && <Tag tone="info">Shared {formatDateShort(inq.lastSharedAt)}</Tag>}
+        {inq.shareStatus === 'FAILED' && <Tag tone="bad">Not sent</Tag>}
       </div>
+      {inq.shareStatus === 'FAILED' && inq.shareError && <div className="text-2xs text-danger mb-2">{inq.shareError}</div>}
       <div className="flex gap-2">
         <a href={`/api/units/${unit.id}/quotes/${inq.id}/pdf`} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm flex-1"><FileText /> Quote PDF</a>
         {inq.status === 'CONVERTED' && inq.convertedSaleId ? (

@@ -22,6 +22,8 @@ export default function CommunicationsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [dispatching, setDispatching] = useState(false)
+  /** While messages are being sent in the background, the list and counts refresh every few seconds until this time */
+  const [watchUntil, setWatchUntil] = useState(0)
   const [selectedLog, setSelectedLog] = useState<any | null>(null)
   const [retrying, setRetrying] = useState<string | null>(null)
 
@@ -57,13 +59,26 @@ export default function CommunicationsPage() {
   }, [])
 
   useEffect(() => { fetchLogs(); fetchStats() }, [fetchLogs, fetchStats])
+  useEffect(() => {
+    if (!watchUntil) return
+    const timer = setInterval(() => {
+      if (Date.now() > watchUntil) { setWatchUntil(0); return }
+      fetchLogs()
+      fetchStats()
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [watchUntil, fetchLogs, fetchStats])
 
   async function handleDispatch() {
     setDispatching(true)
     try {
       const data = await fetchJson('/api/communications/dispatch', { method: 'POST' })
-      const s = data.summary
-      toast.success(`Dispatch complete: ${s.sent} sent, ${s.simulated} simulated, ${s.failed} failed, ${s.skipped} skipped`)
+      if (data.waiting > 0) {
+        toast.info(`Sending ${data.waiting} ${data.waiting === 1 ? 'message' : 'messages'} in the background. This list updates as they go`)
+        setWatchUntil(Date.now() + 2 * 60 * 1000)
+      } else {
+        toast.info('Nothing is waiting to be sent')
+      }
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {

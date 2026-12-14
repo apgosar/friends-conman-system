@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 import { parseBody, z } from '@/lib/validate'
-import { generateAndSaveQuotePdf } from '@/lib/pdf-generator'
+import { queueQuotePdf } from '@/lib/pdf-generator'
 import { deleteFile } from '@/lib/storage'
 import { QUOTE_FOLDER } from '@/lib/storage/files'
 import { PHONE_ERROR, normalizePhone } from '@/lib/phone'
@@ -77,9 +77,10 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const updated = await prisma.inquiry.update({ where: { id: quoteId }, data: update })
 
-  // The saved PDF must reflect edited details / pricing / validity
+  // The saved PDF must reflect edited details / pricing / validity: it is made again just after this answer, and anything
+  // that reads it meanwhile waits for the new one
   if (pricingChanged || data.customerName !== undefined || data.mobileNumber !== undefined || data.validUntil !== undefined) {
-    await generateAndSaveQuotePdf(quoteId)
+    queueQuotePdf(quoteId)
   }
   if (data.status !== undefined) await syncUnitInquiryStatus(unitId)
 

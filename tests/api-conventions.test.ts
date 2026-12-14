@@ -30,4 +30,12 @@ describe('API routes', () => {
   it.each(routes.filter((r) => !PUBLIC.some((p) => p.test(r.name))))('$name checks the caller with requireRole / route() / portalRoute()', ({ src }) => {
     expect(src).toMatch(/requireRole\(|\broute(<[^>]*>)?\(|\bportalRoute(<[^>]*>)?\(|requireInternal|verifyCron/)
   })
+
+  // Making a PDF (Chromium starts cold) or sending a batch of messages (each letter made, then sent) takes seconds to minutes,
+  // so a button never waits for it: the work runs after the answer (lib/after-response.ts, queueQuotePdf) and the background
+  // check finishes anything left. Only the daily job waits, since nobody is watching it.
+  it('no route makes the person wait while every message is sent or a quote PDF is made', () => {
+    const waits = routes.filter((r) => /await\s+(dispatchAllPending|generateAndSaveQuotePdf)\(/.test(r.src)).map((r) => r.name)
+    expect(waits).toEqual(['cron/daily/route.ts'])
+  })
 })

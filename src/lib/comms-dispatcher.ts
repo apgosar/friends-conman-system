@@ -4,25 +4,26 @@
  * Updates log status to SENT / FAILED accordingly.
  *
  * Called from:
- *  - /api/milestones/[id]/complete (demand letters)
- *  - /api/sales (booking demand on new sale)
- *  - /api/communications/dispatch (manual trigger / cron)
- *  - /api/communications/[id]/retry
+ *  - /api/milestones/[id]/complete, /api/sales, /api/payments, /api/communications/dispatch... after their response
+ *    (see lib/after-response.ts): the person never waits for messages to go out
+ *  - the background check every 15 minutes (lib/background-sweep.ts) and the daily job, for anything still waiting
+ *  - /api/communications/send and /api/communications/[id]/retry (one message, the result is shown)
  */
 
 import { prisma } from '@/lib/db'
 import { sendEmail } from '@/lib/email'
 import { DEMAND_TEMPLATE, LEDGER_TEMPLATE, STERN_TEMPLATE, sendWhatsApp } from '@/lib/whatsapp'
 import { formatPhoneList, whatsappDigits } from '@/lib/phone'
-import { internalAuthHeaders } from '@/lib/internal-auth'
+import { internalAuthHeaders, toInternalUrl } from '@/lib/internal-auth'
 import { publishPublicCopy } from '@/lib/storage/files'
 import { escapeHtml } from '@/lib/html-escape'
 import { logger } from '@/lib/logger'
 import { getAttachments, resolveAttachmentUrl, stripAttachmentBlock, type CommAttachment } from '@/lib/comms-content'
 import { PDFDocument } from 'pdf-lib'
 
-// How many messages are prepared at once. Each can start a PDF conversion, so this is deliberately small.
-const DISPATCH_CONCURRENCY = 3
+// How many messages are prepared at once. Each can start a PDF conversion, so this is deliberately small: sending runs in
+// the background, and the server stays quick for the people using the app meanwhile.
+const DISPATCH_CONCURRENCY = 2
 // A message that failed this many times stays failed until someone presses Retry
 const MAX_ATTEMPTS = 3
 // One run takes at most this many messages, so a huge backlog is worked off over several runs
@@ -37,31 +38,59 @@ const companyName = () => process.env.COMPANY_NAME?.trim() || 'Neev CMS'
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 interface FetchedAttachment { filename: string; content: Buffer; contentType: string }
+interface FetchedDocument { content: Buffer; contentType: string; isDocx: boolean }
+
+/**
+ * Documents already fetched in this dispatch run, by address. The Email and the WhatsApp message of every buyer of a sale
+ * carry the same demand letter, so it is made (a LibreOffice or Chromium conversion) once per run instead of once per
+ * message. Kept only for one run, so a document is never older than the run that sends it.
+ */
+export type AttachmentCache = Map<string, Promise<FetchedDocument>>
+
+/** Fetch one document from this app: on its local address when there is one, else (or if that cannot connect) the public one. */
+async function fetchDocument(url: string, label: string): Promise<FetchedDocument> {
+  const init = { headers: internalAuthHeaders(), redirect: 'manual' as const, signal: AbortSignal.timeout(ATTACHMENT_TIMEOUT_MS) }
+  const local = toInternalUrl(url)
+  let res: Response | null = null
+  if (local) {
+    try {
+      res = await fetch(local, init)
+    } catch (err) {
+      logger.warn({ err }, 'Could not fetch an attachment on the local address, trying the public address')
+    }
+  }
+  res ??= await fetch(url, init)
+  if (!res.ok) {
+    // Better to fail (and be retried / visible in the log) than to send a message missing its document
+    throw new Error(`Could not prepare attachment "${label}" (HTTP ${res.status}). If this is a DOCX template, check LibreOffice is installed for PDF conversion.`)
+  }
+  const contentType = res.headers.get('content-type') ?? 'application/pdf'
+  if (contentType.includes('text/html')) {
+    throw new Error(`Attachment "${label}" came back as a web page instead of a document`)
+  }
+  const content = Buffer.from(await res.arrayBuffer())
+  if (content.length > MAX_ATTACHMENT_BYTES) throw new Error(`Attachment "${label}" is too large to send`)
+  return { content, contentType, isDocx: contentType.includes('wordprocessingml') || url.includes('.docx') }
+}
 
 /**
  * Download the documents of a message from this app. Every attachment must resolve to this app's own origin
- * (see resolveAttachmentUrl); the shared secret is only ever sent to that origin.
+ * (see resolveAttachmentUrl); the shared secret is only ever sent to that origin, or to the app's local address.
  */
-async function fetchAllAttachments(attachments: CommAttachment[]): Promise<FetchedAttachment[]> {
+export async function fetchAllAttachments(attachments: CommAttachment[], cache: AttachmentCache = new Map()): Promise<FetchedAttachment[]> {
   const fetched: FetchedAttachment[] = []
   for (const attachment of attachments) {
     let url = resolveAttachmentUrl(attachment.path)
     // Force server-side PDF generation for document previews
     if (url.includes('/preview/') && !url.includes('format=pdf')) url += url.includes('?') ? '&format=pdf' : '?format=pdf'
 
-    const res = await fetch(url, { headers: internalAuthHeaders(), redirect: 'manual', signal: AbortSignal.timeout(ATTACHMENT_TIMEOUT_MS) })
-    if (!res.ok) {
-      // Better to fail (and be retried / visible in the log) than to send a message missing its document
-      throw new Error(`Could not prepare attachment "${attachment.label}" (HTTP ${res.status}). If this is a DOCX template, check LibreOffice is installed for PDF conversion.`)
+    let doc = cache.get(url)
+    if (!doc) {
+      doc = fetchDocument(url, attachment.label)
+      cache.set(url, doc)
     }
-    const contentType = res.headers.get('content-type') ?? 'application/pdf'
-    if (contentType.includes('text/html')) {
-      throw new Error(`Attachment "${attachment.label}" came back as a web page instead of a document`)
-    }
-    const body = Buffer.from(await res.arrayBuffer())
-    if (body.length > MAX_ATTACHMENT_BYTES) throw new Error(`Attachment "${attachment.label}" is too large to send`)
-    const isDocx = contentType.includes('wordprocessingml') || url.includes('.docx')
-    fetched.push({ filename: `${attachment.label.replace(/[^a-zA-Z0-9 ]/g, '').trim() || 'Document'}.${isDocx ? 'docx' : 'pdf'}`, content: body, contentType })
+    const { content, contentType, isDocx } = await doc
+    fetched.push({ filename: `${attachment.label.replace(/[^a-zA-Z0-9 ]/g, '').trim() || 'Document'}.${isDocx ? 'docx' : 'pdf'}`, content, contentType })
   }
   return fetched
 }
@@ -178,7 +207,7 @@ export async function dispatchCommunicationLog(logId: string): Promise<DispatchR
 }
 
 /** Send a message this worker has already claimed, and record the outcome. */
-async function sendClaimed(logId: string): Promise<DispatchResult> {
+async function sendClaimed(logId: string, cache: AttachmentCache = new Map()): Promise<DispatchResult> {
   const log = await prisma.communicationLog.findUniqueOrThrow({
     where: { id: logId },
     include: {
@@ -211,7 +240,7 @@ async function sendClaimed(logId: string): Promise<DispatchResult> {
         return { id: logId, channel: 'EMAIL', status: 'skipped', reason: 'No email address' }
       }
 
-      const emailAttachments = await fetchAllAttachments(attachments)
+      const emailAttachments = await fetchAllAttachments(attachments, cache)
 
       const result = await sendEmail({
         to: email,
@@ -234,7 +263,7 @@ async function sendClaimed(logId: string): Promise<DispatchResult> {
       let finalDocUrl: string | undefined = undefined
       let finalDocFilename = 'Document.pdf'
 
-      const fetchedAttachments = await fetchAllAttachments(attachments)
+      const fetchedAttachments = await fetchAllAttachments(attachments, cache)
 
       if (fetchedAttachments.length >= 1 && fetchedAttachments.every(a => a.contentType.includes('application/pdf'))) {
         try {
@@ -410,13 +439,14 @@ export async function dispatchAllPending(): Promise<DispatchResult[]> {
   })
 
   const results: DispatchResult[] = []
+  const cache: AttachmentCache = new Map()
   let taken = 0
   const worker = async () => {
     while (taken < MAX_PER_RUN) {
       taken++
       const id = await claimNext()
       if (!id) return
-      results.push(await sendClaimed(id))
+      results.push(await sendClaimed(id, cache))
     }
   }
   await Promise.all(Array.from({ length: DISPATCH_CONCURRENCY }, worker))

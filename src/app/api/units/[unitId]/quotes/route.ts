@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 import { PHONE_ERROR, normalizePhone } from '@/lib/phone'
-import { generateAndSaveQuotePdf } from '@/lib/pdf-generator'
+import { queueQuotePdf } from '@/lib/pdf-generator'
 import { INQUIRY_SOURCES, DEFAULT_QUOTE_VALIDITY_DAYS, addDays, computeQuoteCosts } from '@/lib/inquiry'
 
 export async function POST(
@@ -75,8 +75,8 @@ export async function POST(
       },
     })
 
-    // Generate PDF synchronously so it is immediately available for download
-    await generateAndSaveQuotePdf(inquiry.id)
+    // The PDF is made just after this answer (Chromium can take seconds to start): View Quote, Share and downloads wait for it
+    queueQuotePdf(inquiry.id)
 
     return NextResponse.json(inquiry)
   } catch (error: any) {

@@ -1,7 +1,8 @@
 /**
  * Next.js startup hook — register() always runs once in the Node.js runtime
- * (never Edge), so this is the right place to log license status loudly on
- * boot instead of only discovering it's blocked on the first request.
+ * (never Edge), so this is the right place to start the background check that sends whatever is still waiting
+ * (lib/background-sweep.ts), and to log license status loudly on boot instead of only discovering it's blocked on
+ * the first request.
  *
  * This is observability only. The actual enforcement lives in src/proxy.ts,
  * which does its own independent check — proxy.ts may run in a different
@@ -9,6 +10,9 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
+
+  const { startBackgroundSweep } = await import('@/lib/background-sweep')
+  startBackgroundSweep()
 
   const { deploymentConfig } = await import('@/lib/deployment-config')
   if (!deploymentConfig.licenseEnforced) return

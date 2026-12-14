@@ -27,6 +27,7 @@ const ENV_VARS: EnvVar[] = [
 
   // App
   { key: 'APP_URL', required: true, description: 'Public application URL' },
+  { key: 'INTERNAL_APP_URL', required: false, description: 'Where the app reaches itself to fetch documents to attach (default: 127.0.0.1 on PORT)' },
 
   // Cron
   { key: 'CRON_SECRET', required: false, description: 'Bearer token for cron job endpoint', checkPlaceholder: true },

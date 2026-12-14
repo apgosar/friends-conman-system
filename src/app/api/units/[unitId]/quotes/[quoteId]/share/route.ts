@@ -3,22 +3,16 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireRole } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 import { parseBody, z } from '@/lib/validate'
-import { sendEmail } from '@/lib/email'
-import { QUOTATION_TEMPLATE, sendWhatsApp } from '@/lib/whatsapp'
-import { whatsappDigits } from '@/lib/phone'
-import { generateAndSaveQuotePdf } from '@/lib/pdf-generator'
-import { downloadFile } from '@/lib/storage'
-import { QUOTE_FOLDER, isNotFoundError, publishPublicCopy } from '@/lib/storage/files'
-import { formatCurrency, formatDate, formatNumber } from '@/lib/format'
+import { queueQuoteShare, savedQuotePdf, sendQuoteNow } from '@/lib/quote-share'
 
 const ShareSchema = z.object({
   channels: z.array(z.enum(['EMAIL', 'WHATSAPP'])).min(1, 'Choose at least one channel'),
   email: z.string().email().optional(),
 })
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-// POST — send the quote PDF to the customer by email and/or WhatsApp
+// POST — send the quote PDF to the customer by email and/or WhatsApp (lib/quote-share.ts). When the PDF is ready it is sent
+// now and each channel's result comes back; while it is still being made the send is queued ({ queued: true }) and goes out
+// in the background a few seconds later, and the quote's card shows how it went.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ unitId: string; quoteId: string }> }) {
   const guard = await requireRole('staff')
   if ('error' in guard) return guard.error
@@ -27,10 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ uni
   const { data, error } = await parseBody(req, ShareSchema)
   if (error) return error
 
-  const inquiry = await prisma.inquiry.findFirst({
-    where: { id: quoteId, unitId },
-    include: { unit: { include: { floor: { include: { wing: { include: { project: true } } } } } } },
-  })
+  const inquiry = await prisma.inquiry.findFirst({ where: { id: quoteId, unitId }, select: { status: true, validUntil: true } })
   if (!inquiry) return apiError('notFound', 'Inquiry not found')
   if (inquiry.status !== 'OPEN') {
     return apiError('conflict', `This inquiry is ${inquiry.status.toLowerCase()} — only open quotes can be shared`)
@@ -39,86 +30,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ uni
     return apiError('conflict', 'This quote has expired. Edit the inquiry to extend its validity before sharing')
   }
 
-  const project = inquiry.unit.floor.wing.project
-  const unitLabel = `${inquiry.unit.unitNumber} (${inquiry.unit.configuration})`
-
-  // The saved PDF may be missing (e.g. fresh container) — rebuild it
-  const pdfKey = `${QUOTE_FOLDER}/${quoteId}.pdf`
-  let pdf: Buffer
-  try {
-    pdf = await downloadFile(pdfKey)
-  } catch (err) {
-    if (!isNotFoundError(err)) throw err
-    if (!(await generateAndSaveQuotePdf(quoteId))) return apiError('server', 'Could not generate the quote PDF')
-    pdf = await downloadFile(pdfKey)
-  }
-  const filename = `Quote_${inquiry.unit.unitNumber}.pdf`
-  const validText = inquiry.validUntil ? formatDate(inquiry.validUntil) : '7 days from issue'
-
-  const results: { channel: string; ok: boolean; detail?: string }[] = []
-
-  if (data.channels.includes('EMAIL')) {
-    const to = data.email || inquiry.email
-    if (!to) {
-      results.push({ channel: 'EMAIL', ok: false, detail: 'No email address on file' })
-    } else {
-      try {
-        await sendEmail({
-          to,
-          subject: `Your quotation for ${project.name} — ${inquiry.unit.unitNumber}`,
-          html: `<div style="font-family:Arial,sans-serif;max-width:600px;color:#333;line-height:1.6">
-            <p>Dear ${esc(inquiry.customerName)},</p>
-            <p>Thank you for your interest in <b>${esc(project.name)}</b>. Please find attached your quotation for unit <b>${esc(unitLabel)}</b>.</p>
-            <p>Total cost: <b>${formatCurrency(inquiry.totalCost)}</b><br/>Valid until: <b>${validText}</b></p>
-            <p>Feel free to reach out for any questions or to schedule a site visit.</p>
-            <p style="color:#999;font-size:12px">${esc(process.env.COMPANY_NAME || 'Neev CMS')}</p></div>`,
-          attachments: [{ filename, content: pdf, contentType: 'application/pdf' }],
-        })
-        results.push({ channel: 'EMAIL', ok: true })
-        if (data.email && data.email !== inquiry.email) {
-          await prisma.inquiry.update({ where: { id: quoteId }, data: { email: data.email } })
-        }
-      } catch (err: any) {
-        results.push({ channel: 'EMAIL', ok: false, detail: err.message })
-      }
-    }
+  const pending = { channels: data.channels, email: data.email }
+  const pdf = await savedQuotePdf(quoteId)
+  if (!pdf) {
+    await queueQuoteShare(quoteId, pending)
+    return NextResponse.json({ success: true, queued: true, results: [] })
   }
 
-  if (data.channels.includes('WHATSAPP')) {
-    try {
-      // WhatsApp must be able to fetch the PDF without a login, so publish an unguessable copy
-      const docUrl = await publishPublicCopy(pdf, 'pdf', 'application/pdf')
-
-      const mobile = whatsappDigits(inquiry.mobileNumber)
-      const result = await sendWhatsApp({
-        to: mobile,
-        message: `Quotation for ${project.name} — ${unitLabel}. Total ${formatCurrency(inquiry.totalCost)}. Valid until ${validText}.`,
-        templateName: QUOTATION_TEMPLATE,
-        documentHeaderUrl: docUrl.includes('localhost') ? undefined : docUrl,
-        documentHeaderFilename: filename,
-        templateBodyParams: [
-          inquiry.customerName,                       // {{1}} name
-          project.name,                               // {{2}} project
-          inquiry.unit.unitNumber,                    // {{3}} unit
-          inquiry.unit.configuration,                 // {{4}} configuration
-          formatNumber(inquiry.totalCost),            // {{5}} total cost
-          validText,                                  // {{6}} valid until
-          process.env.COMPANY_NAME || 'Neev CMS',     // {{7}} sender
-        ],
-      })
-      results.push({ channel: 'WHATSAPP', ok: true, detail: result.status === 'simulated' ? 'simulated (WhatsApp not configured)' : undefined })
-    } catch (err: any) {
-      results.push({ channel: 'WHATSAPP', ok: false, detail: err.message })
-    }
-  }
-
-  const sentVia = results.filter((r) => r.ok).map((r) => r.channel)
-  if (sentVia.length > 0) {
-    await prisma.inquiry.update({
-      where: { id: quoteId },
-      data: { lastSharedAt: new Date(), lastSharedVia: sentVia.join('+') },
-    })
-  }
-
-  return NextResponse.json({ success: sentVia.length > 0, results }, { status: sentVia.length > 0 ? 200 : 502 })
+  const results = await sendQuoteNow(quoteId, pending, pdf)
+  const sent = results.some((r) => r.ok)
+  return NextResponse.json({ success: sent, results }, { status: sent ? 200 : 502 })
 }

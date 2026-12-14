@@ -1,6 +1,6 @@
 'use client'
 
-import { CircleCheck, CircleX } from 'lucide-react'
+import { CircleCheck, CircleX, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { INQUIRY_SOURCES, LOST_REASONS, SOURCE_LABEL, LOST_REASON_LABEL } from '@/lib/inquiry-constants'
 import { Alert, Button, CheckboxField, Modal, PhoneField, SelectField, TextField, TextareaField } from '@/components/ui'
@@ -25,6 +25,9 @@ export interface InquiryData {
   lostNote: string | null
   lastSharedAt: string | null
   lastSharedVia: string | null
+  /** Sending it: SENDING (in the background, once its PDF is made), SENT, FAILED (shareError says why) */
+  shareStatus: string | null
+  shareError: string | null
   convertedSaleId: string | null
   createdAt: string
 }
@@ -134,6 +137,8 @@ export function ShareQuoteModal({ unitId, unitNumber, inq, fresh = false, onClos
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [results, setResults] = useState<ShareResult[] | null>(null)
+  /** The PDF was still being made: the quote goes out in the background a few seconds later */
+  const [queued, setQueued] = useState(false)
 
   const send = async () => {
     const channels = [viaEmail && 'EMAIL', viaWhatsApp && 'WHATSAPP'].filter(Boolean) as string[]
@@ -143,6 +148,7 @@ export function ShareQuoteModal({ unitId, unitNumber, inq, fresh = false, onClos
     setError('')
     try {
       const json = await fetchJson(`/api/units/${unitId}/quotes/${inq.id}/share`, jsonRequest('POST', { channels, email: viaEmail ? email : undefined }))
+      if (json.queued) { setQueued(true); return }
       setResults(json.results)
       if (json.results.every((r: ShareResult) => r.ok)) setTimeout(onDone, 1200)
     } catch (err) {
@@ -154,7 +160,8 @@ export function ShareQuoteModal({ unitId, unitNumber, inq, fresh = false, onClos
     }
   }
 
-  const close = results ? onDone : onClose
+  const finished = !!results || queued
+  const close = finished ? onDone : onClose
 
   return (
     <Modal
@@ -164,13 +171,17 @@ export function ShareQuoteModal({ unitId, unitNumber, inq, fresh = false, onClos
       onClose={close}
       footer={
         <>
-          <Button onClick={close}>{results ? 'Close' : fresh ? 'Not now' : 'Cancel'}</Button>
-          {!results && <Button variant="primary" loading={sending} onClick={send}>Send quote</Button>}
+          <Button onClick={close}>{finished ? 'Close' : fresh ? 'Not now' : 'Cancel'}</Button>
+          {!finished && <Button variant="primary" loading={sending} onClick={send}>Send quote</Button>}
         </>
       }
     >
       <div className="flex dir-col gap-3">
-        {fresh && !results && <p className="m-0 text-secondary">The quote PDF is ready. Send it to {inq.customerName} now, or choose Not now and share it later from the inquiry.</p>}
+        {queued ? (
+          <Alert variant="success">Quote is being generated and will be sent in a few seconds. You can check the status on the quote in the unit panel.</Alert>
+        ) : <>
+        {fresh && !results && <p className="m-0 text-secondary">Send the quote to {inq.customerName} now, or choose Not now and share it later from the inquiry.</p>}
+        <div><a href={`/api/units/${unitId}/quotes/${inq.id}/pdf`} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm"><FileText /> View Quote</a></div>
         <CheckboxField label="WhatsApp" hint={formatPhone(inq.mobileNumber)} checked={viaWhatsApp} onChange={(e) => setViaWhatsApp(e.target.checked)} />
         <CheckboxField label="Email" checked={viaEmail} onChange={(e) => setViaEmail(e.target.checked)} />
         {viaEmail && <TextField id="share-email" label="Email address" type="email" placeholder="customer@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />}
@@ -183,6 +194,7 @@ export function ShareQuoteModal({ unitId, unitNumber, inq, fresh = false, onClos
             {results.map((r) => <div key={r.channel}>{r.ok ? <CircleCheck aria-label="Sent" /> : <CircleX aria-label="Failed" />} {r.channel}{r.detail ? `: ${r.detail}` : ''}</div>)}
           </Alert>
         )}
+        </>}
       </div>
     </Modal>
   )

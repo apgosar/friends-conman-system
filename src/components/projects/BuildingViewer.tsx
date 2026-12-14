@@ -98,6 +98,17 @@ export default function BuildingViewer({ projectId, view = '3d' }: { projectId: 
   useEffect(() => { if (selectedId) loadInquiries(selectedId) }, [selectedId, loadInquiries])
   const unitInquiries = inquiryState && inquiryState.unitId === selectedUnit?.id ? inquiryState.items : null
 
+  // A quote being sent in the background (its PDF was still being made): look again every few seconds, so its card turns from
+  // Sending… to Shared or Not sent by itself. Stops after a few minutes; the background check finishes anything left.
+  const sendingQuote = !!unitInquiries?.some((q) => q.shareStatus === 'SENDING')
+  const polls = useRef(0)
+  useEffect(() => { polls.current = 0 }, [selectedId])
+  useEffect(() => {
+    if (!sendingQuote || !selectedId || polls.current >= 60) return
+    const t = setTimeout(() => { polls.current++; void loadInquiries(selectedId) }, 3000)
+    return () => clearTimeout(t)
+  }, [sendingQuote, selectedId, unitInquiries, loadInquiries])
+
   // Repeat-customer warning in the quote form: look the number up once it is complete
   useEffect(() => {
     const phone = normalizePhone(quoteData.mobileNumber)

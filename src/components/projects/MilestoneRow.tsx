@@ -4,7 +4,7 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { Alert, Button, Modal, StatusBadge, Td, useToast } from '@/components/ui'
+import { Alert, Button, ButtonLink, Modal, StatusBadge, Td, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { formatDate } from '@/lib/format'
 import { can } from '@/lib/authz'
@@ -20,6 +20,8 @@ export default function MilestoneRow({ m }: { m: any }) {
   const [showUncomplete, setShowUncomplete] = useState(false)
   const [showDelete, setShowDelete] = useState(false)
   const [certificateFile, setCertificateFile] = useState<File | null>(null)
+  /** Set once the milestone is complete: how many demand letters are being sent in the background */
+  const [sending, setSending] = useState<number | null>(null)
 
   const handleDelete = async () => {
     setLoading(true)
@@ -57,10 +59,14 @@ export default function MilestoneRow({ m }: { m: any }) {
       const formData = new FormData()
       formData.append('file', certificateFile)
       const upload = await fetchJson('/api/upload', { method: 'POST', body: formData })
-      await fetchJson(`/api/milestones/${m.id}/complete`, jsonRequest('POST', { architectCertificateUrl: upload.url }))
-      setShowComplete(false)
-      toast.success('Milestone marked complete')
+      const done = await fetchJson(`/api/milestones/${m.id}/complete`, jsonRequest('POST', { architectCertificateUrl: upload.url }))
       router.refresh()
+      if (done.messages > 0) {
+        setSending(done.messages) // the dialog says the letters are on their way and where to follow them
+      } else {
+        setShowComplete(false)
+        toast.success('Milestone marked complete')
+      }
     } catch (err) {
       toast.error(errorMessage(err))
     } finally {
@@ -88,7 +94,24 @@ export default function MilestoneRow({ m }: { m: any }) {
           {isSuperAdmin ? <Button size="sm" variant="danger" onClick={() => setShowDelete(true)}><Trash2 /> Delete</Button> : <span />}
         </div>
 
-        {showComplete && (
+        {showComplete && sending !== null && (
+          <Modal
+            title="Milestone marked complete"
+            subtitle={m.name}
+            onClose={() => { setShowComplete(false); setSending(null) }}
+            footer={
+              <>
+                <Button onClick={() => { setShowComplete(false); setSending(null) }}>Close</Button>
+                <ButtonLink href="/communications" variant="primary">Open Communications</ButtonLink>
+              </>
+            }
+          >
+            <Alert variant="success">
+              {sending === 1 ? '1 demand letter is' : `${sending} demand letters are`} being sent to the buyers. You can check their status in Communications.
+            </Alert>
+          </Modal>
+        )}
+        {showComplete && sending === null && (
           <Modal
             title="Complete milestone"
             subtitle={m.name}

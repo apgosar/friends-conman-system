@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db'
 import { RECEIVED_PAYMENTS, receiptCount } from '@/lib/payments/receipt-count'
 import { requireRole } from '@/lib/guard'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
+import { afterResponse } from '@/lib/after-response'
 import { parseBody } from '@/lib/validate'
 import { logger } from '@/lib/logger'
 import { createSale, SaleCreateSchema, SaleError, isDuplicateActiveSale } from '@/lib/sales/create-sale'
@@ -38,8 +39,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const sale = await createSale(data, guard.user.id)
-    // Send the booking demand notices; fire-and-forget so the response is not held up by email / WhatsApp.
-    dispatchAllPending().catch((err) => logger.error({ err }, 'Dispatch after sale failed'))
+    // Send the booking demand notices after the response, so it is not held up by email / WhatsApp
+    afterResponse('Dispatch after sale failed', dispatchAllPending)
     return Response.json({ success: true, data: sale }, { status: 201 })
   } catch (err) {
     if (err instanceof SaleError) return apiError(kindForStatus(err.status), err.message)

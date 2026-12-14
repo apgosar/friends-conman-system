@@ -6,6 +6,7 @@ import { parseBody, z } from '@/lib/validate'
 import { paymentsRateLimit, rateLimitExceeded } from '@/lib/rate-limit'
 import { PaymentError, recordReceipt } from '@/lib/payments/record-payment'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
+import { afterResponse } from '@/lib/after-response'
 import { logger } from '@/lib/logger'
 import { PAYMENT_MODE_VALUES } from '@/lib/status'
 
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const receipt = await recordReceipt(data, guard.user.id)
-    dispatchAllPending().catch((err) => logger.error({ err }, 'Dispatch after payment failed'))
+    afterResponse('Dispatch after payment failed', dispatchAllPending) // the receipt goes out after the response
     return Response.json({ success: true, data: receipt }, { status: 201 })
   } catch (err) {
     if (err instanceof PaymentError) return apiError(kindForStatus(err.status), err.message)

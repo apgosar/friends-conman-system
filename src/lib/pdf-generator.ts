@@ -5,11 +5,61 @@ import { renderHtmlToPdf } from '@/lib/pdf/renderer'
 import { escapeHtml } from '@/lib/html-escape'
 import { formatCurrency, formatDate, formatNumber, formatRupees } from '@/lib/format'
 import { applyPdfLetterhead, detectLetterheadMargins, loadLetterhead } from '@/lib/letterhead'
-import { uploadFile } from '@/lib/storage'
-import { QUOTE_FOLDER } from '@/lib/storage/files'
+import { downloadFile, uploadFile } from '@/lib/storage'
+import { QUOTE_FOLDER, isNotFoundError } from '@/lib/storage/files'
+import { afterResponse } from '@/lib/after-response'
 import { quotePageCss } from '@/lib/quote-layout'
 
-export async function generateAndSaveQuotePdf(quoteId: string) {
+/**
+ * Quote PDFs being made right now, by quote. Making one starts Chromium (seconds when it is cold), so a quote is saved and
+ * answered at once and its PDF is made just after (queueQuotePdf). Anything that needs the file meanwhile (View Quote,
+ * Share, a download) waits for that same render instead of starting another one, and never gets an older copy.
+ */
+// Kept on globalThis: every route of the built app must see the same list, as with the database client (lib/db.ts)
+const shared = globalThis as unknown as { quotePdfsMaking?: Map<string, Promise<boolean>> }
+const making = (shared.quotePdfsMaking ??= new Map<string, Promise<boolean>>())
+
+function track(quoteId: string, job: Promise<boolean>): Promise<boolean> {
+  making.set(quoteId, job)
+  void job.finally(() => { if (making.get(quoteId) === job) making.delete(quoteId) })
+  return job
+}
+
+/** Make and save the quote's PDF, or join the render of it already running. Resolves false if it could not be made. */
+export function generateAndSaveQuotePdf(quoteId: string): Promise<boolean> {
+  return making.get(quoteId) ?? track(quoteId, makeQuotePdf(quoteId))
+}
+
+/**
+ * Make the quote's PDF again after the request has answered (a new quote, or one whose details changed). It starts after any
+ * render already running for the quote, so the saved file always shows the latest details.
+ */
+export function queueQuotePdf(quoteId: string): void {
+  const previous = making.get(quoteId)
+  const job = track(quoteId, previous ? previous.then(() => makeQuotePdf(quoteId)) : makeQuotePdf(quoteId))
+  afterResponse('Could not make the quote PDF', () => job)
+}
+
+/** True while the quote's PDF is being made. */
+export function quotePdfInProgress(quoteId: string): boolean {
+  return making.has(quoteId)
+}
+
+/** The saved quote PDF: waits for a render in progress, makes it when it is missing. Null if it could not be made. */
+export async function readQuotePdf(quoteId: string): Promise<Buffer | null> {
+  const key = `${QUOTE_FOLDER}/${quoteId}.pdf`
+  const running = making.get(quoteId)
+  if (running) await running
+  try {
+    return await downloadFile(key)
+  } catch (err) {
+    if (!isNotFoundError(err)) throw err
+  }
+  if (!(await generateAndSaveQuotePdf(quoteId))) return null
+  return downloadFile(key)
+}
+
+async function makeQuotePdf(quoteId: string): Promise<boolean> {
   try {
     const inquiry = await prisma.inquiry.findUnique({
       where: { id: quoteId },
@@ -178,7 +228,7 @@ export async function generateAndSaveQuotePdf(quoteId: string) {
 
     return true
   } catch (error) {
-    logger.error({ err: error }, 'Failed to generate PDF in background')
+    logger.error({ err: error, quoteId }, 'Could not make the quote PDF')
     return false
   }
 }

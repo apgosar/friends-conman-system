@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db'
 import { requireRole } from '@/lib/guard'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
 import { raiseMilestoneDemands } from '@/lib/demand-raising'
+import { afterResponse } from '@/lib/after-response'
 
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const guard = await requireRole('admin')
@@ -34,10 +35,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     // already raised are left alone, so completing twice sends nothing twice.
     const { messages } = await raiseMilestoneDemands(milestone, actualDate)
 
-    // Dispatch immediately — sends real emails and WhatsApp messages
-    if (messages > 0) await dispatchAllPending()
+    // The letters go out in the background, after this answer: making and sending them can take minutes for a large project.
+    // The Communications page shows each one; anything left (a restart, a provider being down) is picked up by the background
+    // check every 15 minutes (lib/background-sweep.ts).
+    if (messages > 0) afterResponse('Dispatch after milestone completed', dispatchAllPending)
 
-    return Response.json({ success: true, data: milestone })
+    return Response.json({ success: true, data: milestone, messages })
   } catch (err) {
     return apiServerError(err, 'milestones/[id]/complete')
   }
