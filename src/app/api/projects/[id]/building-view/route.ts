@@ -1,6 +1,7 @@
 import { route, fail } from '@/lib/route'
 import { prisma } from '@/lib/db'
 import { activeSale } from '@/lib/soft-delete'
+import { byUnitNumber } from '@/lib/sort'
 
 const EXPIRY_WARNING_DAYS = 3
 
@@ -55,6 +56,7 @@ export const GET = route<{ id: string }>('any', async ({ params }) => {
   ])
 
   if (!project) throw fail('notFound', 'Project not found')
+  for (const w of project.wings) for (const f of w.floors) f.units.sort(byUnitNumber) // SHOP NO 2 before SHOP NO 10
 
   const soon = Date.now() + EXPIRY_WARNING_DAYS * 24 * 60 * 60 * 1000
   const perUnit = new Map<string, { total: number; open: number; expiring: boolean }>()

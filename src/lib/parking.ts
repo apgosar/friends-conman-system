@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { compareText } from '@/lib/sort'
 
 /**
  * Parking: each project lists its own parking parameters (Floor, Level, Number, Tower, Bay ...) and its parking spaces, each with a
@@ -100,8 +101,7 @@ export function cleanValues(fields: ParkingFieldDef[], values: ParkingValues): P
   return out
 }
 
-/** Numbers in the text sort as numbers ("2" before "10"). */
-export const compareText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+export { compareText }
 
 /**
  * The parking details worth a filter on the parking screen, each with its values in order: a detail that says where a space is and

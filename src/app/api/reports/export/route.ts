@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db'
 import { activeSale } from '@/lib/soft-delete'
 import { formatDate } from '@/lib/format'
 import { TDS_MODE } from '@/lib/status'
+import { byUnitNumber } from '@/lib/sort'
 
 function escapeCsv(val: any): string {
   if (val === null || val === undefined) return ''
@@ -111,6 +112,7 @@ export async function GET(req: NextRequest) {
         },
         orderBy: { unitNumber: 'asc' },
       })
+      units.sort(byUnitNumber)
       const headers = ['Project', 'Wing', 'Floor', 'Unit #', 'Configuration', 'Carpet Area (sqft)', 'Built-up Area (sqft)', 'Base Price/sqft', 'Total Value', 'Status']
       const rows = units.map(u => {
         const wing = u.floor.wing

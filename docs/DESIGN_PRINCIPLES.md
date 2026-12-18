@@ -59,6 +59,7 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | Return an error from an API route | `apiError(kind, message?)`, `throw fail(kind, message?)` | `src/lib/api-error.ts`, `src/lib/errors.ts` |
 | Word an error message | the house style in `src/lib/errors.ts` | `src/lib/errors.ts` |
 | Format a date, number, rupees, "in words" | `formatDate`, `formatRupees`, … | `src/lib/format.ts` |
+| Put units (or any text with numbers) in order: SHOP NO 2 before SHOP NO 10, A-504 before A-1001. The database sorts unit numbers as plain text, so sort units with this after reading them | `byUnitNumber`, `compareText` | `src/lib/sort.ts` |
 | Add or change a colour, spacing, font size, z-index | a token | `src/styles/tokens.css` |
 | Add a style | a class | `src/styles/` (see §3.3) |
 | Decide who may do something | `can(role, permission)` | `src/lib/authz.ts`, `src/lib/roles.ts` |

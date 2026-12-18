@@ -8,6 +8,7 @@ import { fail, HttpError } from '@/lib/errors'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
 import { whatsappDigits } from '@/lib/phone'
 import { activeSale } from '@/lib/soft-delete'
+import { byUnitNumber } from '@/lib/sort'
 import { parseBody } from '@/lib/validate'
 import { PORTAL_COOKIE, verifyPortalToken } from './session'
 
@@ -165,6 +166,7 @@ export async function loadPortalSaleForPhone(saleId: string, phoneDigits: string
   })
 
   if (!sale) return null
+  for (const f of sale.unit.floor.wing.floors) f.units.sort(byUnitNumber) // SHOP NO 2 before SHOP NO 10
   return { sale, owned, allSales: summaries }
 }
 

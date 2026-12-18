@@ -10,6 +10,7 @@ import ExcelImport from '@/components/structure/ExcelImport'
 import UnitsTable from '@/components/structure/UnitsTable'
 import type { StructureUnit, UnitTypeRow, WingRow } from '@/components/structure/ui'
 import { activeSale } from '@/lib/soft-delete'
+import { byUnitNumber } from '@/lib/sort'
 import { Alert, ButtonLink, PageHeader } from '@/components/ui'
 import { stripWingPrefix, type NumberingFormat } from '@/lib/building-structure'
 
@@ -41,6 +42,7 @@ export default async function ProjectStructurePage(props: PageProps<'/projects/[
     }),
   ])
   if (!project) notFound()
+  for (const w of project.wings) for (const f of w.floors) f.units.sort(byUnitNumber) // SHOP NO 2 before SHOP NO 10
 
   const canEdit = can(session?.user?.role, 'admin')
 
