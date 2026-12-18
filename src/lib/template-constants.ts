@@ -1,6 +1,7 @@
 // Client-safe template constants (shared by the upload form and the API validation).
 
 export const TEMPLATE_TYPES = [
+  { value: 'ALLOTMENT_LETTER', label: 'Allotment Letter' },
   { value: 'SALE_AGREEMENT', label: 'Sale Agreement' },
   { value: 'PAAA', label: 'PAAA (Redevelopment)' },
   { value: 'DEMAND_LETTER', label: 'Demand Letter' },

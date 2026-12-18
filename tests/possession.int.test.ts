@@ -40,9 +40,9 @@ const docxWith = (text: string) => {
   zip.file('word/document.xml', `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p></w:body></w:document>`)
   return zip.generate({ type: 'nodebuffer' })
 }
-const upload = (name: string, buffer: Buffer) => {
+const upload = (name: string, buffer: Buffer, type = 'POSSESSION_LETTER') => {
   const form = new FormData()
-  form.set('type', 'POSSESSION_LETTER')
+  form.set('type', type)
   form.set('name', name)
   form.set('file', new File([new Uint8Array(buffer)], `${name}.docx`, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }))
   return new NextRequest('http://x/api/projects/p/templates', { method: 'POST', body: form })
@@ -131,5 +131,35 @@ describeDb('possession documents', () => {
     vi.resetModules(); asRole('SALES')
     const { POST } = await import('@/app/api/documents/generate/route')
     expect((await POST(json({ saleId: sale.id, type: 'POSSESSION_LETTER' }), params({}))).status).toBe(403)
+  })
+})
+
+describeDb('allotment letter', () => {
+  beforeEach(async () => { await resetDb(); vi.resetModules(); files.clear(); asRole('SUPER_ADMIN') })
+
+  it('is made from the sample template as soon as the flat is booked, with every tag filled', async () => {
+    const { project, sale } = await setup()
+    const { POST: uploadTemplate } = await import('@/app/api/projects/[id]/templates/route')
+    const uploaded = await uploadTemplate(upload('Allotment Letter', await buildSampleDocx('ALLOTMENT_LETTER', { instructions: false }), 'ALLOTMENT_LETTER'), params({ id: project.id }))
+    expect(uploaded.status).toBe(200)
+    expect((await uploaded.json()).warnings ?? []).toEqual([])
+
+    const { POST } = await import('@/app/api/documents/generate/route')
+    const res = await POST(json({ saleId: sale.id, type: 'ALLOTMENT_LETTER' }), params({}))
+    expect(res.status).toBe(200)
+    const made = (await res.json()).data as { type: string; pdfUrl: string }
+    expect(made.type).toBe('ALLOTMENT_LETTER')
+    const xml = new PizZip(files.get(decodeURIComponent(made.pdfUrl.replace('/api/files/', '')))!).file('word/document.xml')!.asText()
+    expect(xml).toContain('Hiral Sanghavi')
+    expect(xml).toContain('Jai Dena')
+    expect(xml).not.toMatch(/\{\{|undefined/)
+  })
+
+  it('says in plain words that a template is needed when the project has none', async () => {
+    const { sale } = await setup()
+    const { POST } = await import('@/app/api/documents/generate/route')
+    const res = await POST(json({ saleId: sale.id, type: 'ALLOTMENT_LETTER' }), params({}))
+    expect(res.status).toBe(404)
+    expect((await res.json()).error).toBe('This project has no active Allotment Letter template. Upload one under the project templates')
   })
 })

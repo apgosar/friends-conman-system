@@ -32,6 +32,21 @@ function body(type: string) {
         p('Total paid so far: {{receipt.cumulativePaid}}    Balance outstanding: {{receipt.balanceOutstanding}}'),
         p('For {{companyName}}'),
       ]
+    case 'ALLOTMENT_LETTER':
+      return [
+        p('Date: {{todayDate}}'),
+        p('To,'), p('{{buyerNames}}'), p('{{buyer1AddressLines}}'),
+        p('Subject: Allotment of {{unitKind}} No. {{unitNumber}} in {{projectName}} (RERA {{reraNumber}})', { bold: true }),
+        p('Dear {{buyer1Name}},'),
+        p('With reference to your booking dated {{bookingDate}}, we are pleased to allot you {{unitKind}} No. {{unitNumber}} ({{configuration}}) on the {{floorOrdinal}} floor{{#hasWings}} of Wing {{wingName}}{{/hasWings}} of {{projectName}}, with a RERA carpet area of {{carpetArea}} sq ft ({{carpetAreaSqm}} sq m).'),
+        p('{{#hasParking}}Car parking allotted: {{parkingSummary}}{{/hasParking}}'),
+        p('Agreement value: Rs. {{agreementValue}} (Rupees {{agreementValueWords}})'),
+        p('Booking amount: Rs. {{bookingAmount}} (Rupees {{bookingAmountWords}})'),
+        p('Balance payable: Rs. {{balanceAmount}} (Rupees {{balanceAmountWords}})'),
+        p('GST, stamp duty and registration charges are payable in addition to the agreement value.'),
+        p('This allotment is subject to the terms of the Agreement for Sale to be signed and registered.'),
+        p('For {{companyName}}'),
+      ]
     case 'POSSESSION_LETTER':
       return [
         p('LETTER OF POSSESSION', { bold: true }),

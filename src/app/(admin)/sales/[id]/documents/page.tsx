@@ -135,6 +135,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
             <div className="flex dir-col gap-3">
               {sale.saleType === 'FRESH' && generateButton('SALE_AGREEMENT', 'Generate Sale Agreement (DOCX)', 'primary')}
               {sale.saleType === 'REDEVELOPMENT' && generateButton('PAAA', 'Generate PAAA (DOCX)')}
+              {generateButton('ALLOTMENT_LETTER', 'Generate Allotment Letter (DOCX)')}
               {generateButton('DEMAND_LETTER', 'Generate Demand Letter (PDF)')}
               {generateButton('RECEIPT', 'Generate Receipt (PDF)')}
             </div>

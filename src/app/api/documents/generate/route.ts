@@ -4,7 +4,7 @@ import { prisma, transaction } from '@/lib/db'
 import { route, fail } from '@/lib/route'
 import { uploadFile } from '@/lib/storage'
 import { DOCUMENT_FOLDER } from '@/lib/storage/files'
-import { TEMPLATE_TYPE_VALUES, isMultiTemplateType } from '@/lib/template-constants'
+import { TEMPLATE_TYPE_VALUES, isMultiTemplateType, templateLabel } from '@/lib/template-constants'
 import { POSSESSION_NOT_READY, possessionReady } from '@/lib/status'
 import { buildDemandPayload, pickDemand } from '@/lib/documents/payload'
 import { findActiveTemplate, findActiveTemplates, loadSaleForDocument } from '@/lib/documents/queries'
@@ -52,7 +52,7 @@ export const POST = route('admin', async ({ body }) => {
     return Response.json({ success: true, data: documents })
   }
   const template = await findActiveTemplate(sale.projectId, type)
-  if (!template) throw fail('notFound', `No active template found for ${type}`)
+  if (!template) throw fail('notFound', `This project has no active ${templateLabel(type, '')} template. Upload one under the project templates`)
 
   // A sale agreement names two of the company's partners, chosen by the person generating it
   let partners: { id: string; name: string; address: string | null; panNumber: string | null }[] = []

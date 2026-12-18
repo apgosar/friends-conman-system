@@ -13,7 +13,7 @@ export interface TemplateTag {
 export interface TagGroup { group: string; tags: TemplateTag[] }
 export interface LoopDef { name: string; desc: string; fields: TemplateTag[] }
 
-const NOT_RECEIPT = ['SALE_AGREEMENT', 'PAAA', 'DEMAND_LETTER', 'POSSESSION_LETTER']
+const NOT_RECEIPT = ['ALLOTMENT_LETTER', 'SALE_AGREEMENT', 'PAAA', 'DEMAND_LETTER', 'POSSESSION_LETTER']
 const PAYMENT_DOCS = ['DEMAND_LETTER', 'RECEIPT']
 const PARTNER_DOCS = PARTNER_DOCUMENT_TYPES
 
@@ -258,7 +258,7 @@ export function describeTagIssues(issues: TagIssues, typeLabel: string): string[
 
 // ── Which templates a project needs ──────────────────────────────────────────
 
-/** The PAAA (redevelopment agreement) is optional: a project without one gets no warning, and generating one says a template is needed. */
+/** The PAAA (redevelopment agreement) and the allotment letter are optional: a project without one gets no warning, and generating one says a template is needed. */
 export function requiredTemplateTypes(projectType: string): string[] {
   const types = ['DEMAND_LETTER', 'RECEIPT']
   if (projectType !== 'REDEVELOPMENT') types.push('SALE_AGREEMENT')
