@@ -4,11 +4,15 @@ import { validateFloorPlan, FloorPlanError } from '@/lib/floor-plan'
 import { CompanySchema } from '@/lib/companies'
 
 describe('quotePageCss', () => {
-  it('lets the floor plan take all the room left on the page, shown whole', () => {
+  it('puts the floor plan on a page of its own, filling it, shown whole', () => {
     const css = quotePageCss({ letterhead: '', topMm: 40, bottomMm: 30 })
+    expect(css).toMatch(/\.plan-sheet \{ break-before: page; \}/)
     expect(css).toMatch(/\.floorplan-container \{ flex: 1 1 0;/)
     expect(css).toMatch(/\.floorplan-img \{[^}]*object-fit: contain/)
     expect(css).toMatch(/size: A4; margin: 0/)
+  })
+  it('keeps the validity note at the foot of the prices page', () => {
+    expect(quotePageCss({ letterhead: '', topMm: 40, bottomMm: 30 })).toMatch(/\.footer \{ margin-top: auto;/)
   })
   it('on a plain page leaves an even edge and draws no background', () => {
     const css = quotePageCss({ letterhead: '', topMm: 40, bottomMm: 30 })

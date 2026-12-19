@@ -1,6 +1,6 @@
 /**
- * The page of a quotation: one A4 sheet whose floor plan grows to fill whatever room the text leaves, on the company's
- * letterhead when it has one. Pure CSS, so it can be tested without drawing a PDF.
+ * The pages of a quotation: an A4 sheet with the prices, then the floor plan on a sheet of its own, shown as large as the
+ * page allows, on the company's letterhead when it has one. Pure CSS, so it can be tested without drawing a PDF.
  *
  * The letterhead is an A4 image drawn behind the page; `topMm` and `bottomMm` keep the text clear of its logo and address.
  */
@@ -29,9 +29,10 @@ export function quotePageCss({ letterhead, reserveMargins = false, topMm, bottom
           padding: ${top}mm ${QUOTE_EDGE_MM}mm ${bottom}mm ${QUOTE_EDGE_MM}mm;
           ${letterhead ? `background-image: url("${letterhead}"); background-size: 210mm 297mm; background-repeat: repeat-y;` : ''}
         }
-        /* The floor plan takes all the room that is left on the page and is shown as large as it fits, whole */
+        /* The floor plan starts a page of its own, takes all of it and is shown as large as it fits, whole */
+        .plan-sheet { break-before: page; }
         .floorplan-container { flex: 1 1 0; min-height: 45mm; display: flex; flex-direction: column; margin-top: 4mm; }
         .floorplan-box { position: relative; flex: 1 1 0; min-height: 0; }
         .floorplan-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
-        .footer { margin-top: 3mm; text-align: center; font-size: 11px; color: #94a3b8; }`
+        .footer { margin-top: auto; padding-top: 3mm; text-align: center; font-size: 11px; color: #94a3b8; }`
 }
