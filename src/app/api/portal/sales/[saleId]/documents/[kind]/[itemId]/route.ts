@@ -7,6 +7,7 @@ import { portalRoute } from '@/lib/portal/auth'
 import { possessionReady } from '@/lib/status'
 import { readStoredFile } from '@/lib/storage/files'
 import { DOCX_MIME } from '@/lib/template-constants'
+import { contentDisposition, documentBaseName } from '@/lib/documents/file-name'
 
 const MIME_BY_EXT: Record<string, string> = {
   '.pdf': 'application/pdf',
@@ -59,14 +60,17 @@ export const GET = portalRoute<{ saleId: string; kind: string; itemId: string }>
   } else if (kind === 'sale-doc') {
     const doc = await prisma.document.findFirst({
       where: { id: itemId, saleId: owned.saleId, deletedAt: null },
-      include: { sale: { select: { status: true, saleNumber: true } }, template: { select: { name: true } } },
+      include: {
+        sale: { select: { status: true, project: { select: { name: true } }, unit: { select: { unitNumber: true } }, buyers: { select: { fullName: true, isPrimary: true }, orderBy: { sequence: 'asc' } } } },
+        template: { select: { name: true } },
+      },
     })
     if (!doc) throw fail('notFound', 'Document not found')
     if (doc.type === 'POSSESSION_LETTER' && !possessionReady(doc.sale.status)) {
       throw fail('forbidden', 'Possession documents unlock once every payment of the booking is completed')
     }
     fileUrl = doc.pdfUrl
-    downloadBase = `${doc.template?.name ?? doc.type}_${doc.sale.saleNumber}`
+    downloadBase = documentBaseName(doc, { projectName: doc.sale.project.name, unitNumber: doc.sale.unit.unitNumber, buyers: doc.sale.buyers }) // as the office downloads it
   } else if (kind === 'certificate') {
     const milestone = await prisma.constructionMilestone.findFirst({
       where: { id: itemId, projectId: owned.projectId, status: 'COMPLETED' },
@@ -101,12 +105,10 @@ export const GET = portalRoute<{ saleId: string; kind: string; itemId: string }>
 })
 
 function fileResponse(req: { nextUrl: URL }, buffer: Buffer, contentType: string, fileName: string) {
-  const safeName = fileName.replace(/[^A-Za-z0-9._-]/g, '_')
-  const disposition = req.nextUrl.searchParams.get('download') === '1' ? 'attachment' : 'inline'
   return new Response(new Uint8Array(buffer), {
     headers: {
       'Content-Type': contentType,
-      'Content-Disposition': `${disposition}; filename="${safeName}"`,
+      'Content-Disposition': contentDisposition(fileName, req.nextUrl.searchParams.get('download') === '1'),
       'Cache-Control': 'private, max-age=300',
     },
   })

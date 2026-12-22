@@ -29,6 +29,7 @@ import { floorLabel } from '@/lib/building-structure'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { interestPolicyOf, standingOfSchedule, withInterestPolicy } from '@/lib/interest'
 import { Alert, Badge, ButtonLink, Card, CardHeader, PageHeader, StatusBadge, Table, Td } from '@/components/ui'
+import { documentFileUrl, documentTitle, latestDocuments } from '@/lib/documents/file-name'
 
 async function getSale(id: string) {
   return prisma.sale.findUnique({
@@ -42,7 +43,7 @@ async function getSale(id: string) {
         include: { milestone: true, payments: true, interestWaivers: true },
         orderBy: SCHEDULE_ORDER,
       },
-      documents: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } }, // deleted ones are gone from the list, as on the Documents page
+      documents: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { template: { select: { name: true } } } }, // deleted ones are gone from the list, as on the Documents page
       communicationLogs: {
         orderBy: { createdAt: 'desc' },
         take: 40,
@@ -90,6 +91,10 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const schedulesForScreen = withInterestPolicy(plain(sale.paymentSchedules), sale.project)
   // The rate this sale was actually charged at (the project's rate may have changed since)
   const gstRateLabel = Number(sale.agreementValue) > 0 ? `${formatNumber((Number(sale.gstAmount) / Number(sale.agreementValue)) * 100)}%` : '—'
+  // Only the newest of each kind of document (a sale agreement generated three times shows once); the Documents page keeps them all
+  const latestDocs = latestDocuments(sale.documents)
+  const olderDocs = sale.documents.length - latestDocs.length
+  const docNaming = { projectName: sale.project.name, unitNumber: sale.unit.unitNumber, buyers: sale.buyers }
   const detailRow = (label: string, value: React.ReactNode, rowClass?: string) => (
     <div className={rowClass ? `kv-row ${rowClass}` : 'kv-row'}><span className="kv-label">{label}</span><span className="kv-value">{value}</span></div>
   )
@@ -113,6 +118,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
             <>
               <ButtonLink href={`/sales/${id}/documents`}>Documents</ButtonLink>
               <ButtonLink href="#payment-schedule" variant="primary">Payments</ButtonLink>
+              <ButtonLink href="#communication-log">Communication</ButtonLink>
               {canEditSale && sale.status !== 'CANCELLED' && !sale.deletedAt && <ButtonLink href={`/sales/${id}/edit`}>Edit sale</ButtonLink>}
               {isSuperAdmin && <DeleteSaleButton saleId={id} />}
             </>
@@ -262,31 +268,34 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
           <PaymentScheduleTable schedules={schedulesForScreen} canWaive={canEditSale} canReverse={isSuperAdmin} />
         </Card>
 
-        {sale.documents.length > 0 && (
+        {latestDocs.length > 0 && (
           <Card className="mb-6">
-            <CardHeader title={`Documents (${sale.documents.length})`} actions={<ButtonLink href={`/sales/${id}/documents`} variant="ghost" size="sm">Manage</ButtonLink>} />
+            <CardHeader title={`Documents (${latestDocs.length})`} actions={<ButtonLink href={`/sales/${id}/documents`} variant="ghost" size="sm">Manage</ButtonLink>} />
             <div className="flex dir-col gap-2">
-              {sale.documents.map((doc) => (
-                <div key={doc.id} className="detail-tile flex items-center justify-between gap-3 wrap">
-                  <div className="flex items-center gap-2 wrap">
-                    <span className="font-medium text-base">{doc.type.replace(/_/g, ' ')}</span>
-                    <StatusBadge kind="document" status={doc.status} />
+              {latestDocs.map((doc) => {
+                const fileUrl = documentFileUrl(doc, docNaming)
+                return (
+                  <div key={doc.id} className="detail-tile flex items-center justify-between gap-3 wrap">
+                    <div className="flex items-center gap-2 wrap">
+                      <span className="font-medium text-base">{documentTitle(doc)}</span>
+                      <StatusBadge kind="document" status={doc.status} />
+                      <span className="text-xs text-muted">{formatDate(doc.createdAt)}</span>
+                    </div>
+                    {fileUrl && (
+                      <a href={`/documents/preview?url=${encodeURIComponent(fileUrl)}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><Eye /> Preview</a>
+                    )}
                   </div>
-                  {doc.pdfUrl && (
-                    <a href={`/documents/preview?url=${encodeURIComponent(doc.pdfUrl)}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><Eye /> Preview</a>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </div>
+            {olderDocs > 0 && <p className="mt-3 mb-0 text-sm text-muted">Showing the latest of each document. {olderDocs} older version{olderDocs === 1 ? ' is' : 's are'} on the Documents page.</p>}
           </Card>
         )}
 
-        {sale.communicationLogs.length > 0 && (
-          <Card>
-            <CardHeader title="Communication Log" />
-            <CommunicationLogTable logs={plain(sale.communicationLogs)} />
-          </Card>
-        )}
+        <Card className="anchor-target" id="communication-log">
+          <CardHeader title="Communication Log" />
+          <CommunicationLogTable logs={plain(sale.communicationLogs)} />
+        </Card>
       </div>
     </>
   )

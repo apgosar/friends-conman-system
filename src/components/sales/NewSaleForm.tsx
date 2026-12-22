@@ -1112,7 +1112,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                 {/* Preview in browser — opens the file URL in our docx-preview page */}
                 <Button
                   type="button"
-                  onClick={() => window.open(`/documents/preview?url=${encodeURIComponent(generatedDoc.pdfUrl)}`, '_blank')}
+                  onClick={() => window.open(`/documents/preview?url=${encodeURIComponent(generatedDoc.fileUrl)}`, '_blank')}
                   variant="secondary"
                   size="lg"
                 >
@@ -1121,7 +1121,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
 
                 {/* Download */}
                 <a
-                  href={generatedDoc.pdfUrl}
+                  href={`${generatedDoc.fileUrl}?download=1`}
                   download
                   className="btn btn-primary btn-lg"
                 >

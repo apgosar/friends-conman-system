@@ -9,7 +9,8 @@ import { checkAgreementPartners, namesPartners } from '@/lib/companies'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { formatDate } from '@/lib/format'
 import { POSSESSION_NOT_READY, possessionReady } from '@/lib/status'
-import { isMultiTemplateType, templateLabel } from '@/lib/template-constants'
+import { templateLabel } from '@/lib/template-constants'
+import { latestDocuments } from '@/lib/documents/file-name'
 
 export default function SaleDocumentsPage(props: { params: Promise<{ id: string }> }) {
   const { id } = use(props.params)
@@ -93,11 +94,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
   }
 
   // Documents are ordered by createdAt desc, so the first occurrence per type (per name for possession documents) is the latest
-  const docKey = (doc: { type: string; template?: { name: string } | null }) => (isMultiTemplateType(doc.type) ? `${doc.type}:${doc.template?.name ?? ''}` : doc.type)
-  const latestByType: Record<string, string> = {}
-  for (const doc of documents) {
-    if (!latestByType[docKey(doc)]) latestByType[docKey(doc)] = doc.id
-  }
+  const latestIds = new Set(latestDocuments(documents).map((doc) => doc.id))
 
   if (loading) {
     return (
@@ -165,16 +162,16 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
                       <Td label="Type">
                         <div className="flex items-center wrap gap-2">
                           <Badge variant="info">{templateLabel(doc.type, doc.template?.name ?? '')}</Badge>
-                          {latestByType[docKey(doc)] === doc.id && <Badge variant="success"><Star /> Latest</Badge>}
+                          {latestIds.has(doc.id) && <Badge variant="success"><Star /> Latest</Badge>}
                         </div>
                       </Td>
                       <Td label="Status"><StatusBadge kind="document" status={doc.status} /></Td>
                       <Td label="Generated" className="text-muted">{formatDate(doc.createdAt)}</Td>
                       <Td label="Link">
-                        {doc.pdfUrl && (
+                        {doc.fileUrl && (
                           <div className="flex gap-2">
-                            <ButtonLink href={`/documents/preview?url=${encodeURIComponent(doc.pdfUrl)}`} variant="primary" size="sm" target="_blank">Preview</ButtonLink>
-                            <a href={doc.pdfUrl} download className="btn btn-ghost btn-sm" target="_blank" rel="noreferrer">Download</a>
+                            <ButtonLink href={`/documents/preview?url=${encodeURIComponent(doc.fileUrl)}`} variant="primary" size="sm" target="_blank">Preview</ButtonLink>
+                            <a href={`${doc.fileUrl}?download=1`} download className="btn btn-ghost btn-sm">Download</a>
                           </div>
                         )}
                       </Td>

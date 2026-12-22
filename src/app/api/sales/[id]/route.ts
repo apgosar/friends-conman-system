@@ -4,18 +4,22 @@ import { softDelete } from '@/lib/soft-delete'
 import { afterResponse } from '@/lib/after-response'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
 import { SaleEditSchema, updateSale } from '@/lib/sales/edit-sale'
+import { documentFileUrl } from '@/lib/documents/file-name'
 
 export const GET = route<{ id: string }>('staff', async ({ params }) => {
   const sale = await prisma.sale.findUnique({
     where: { id: params.id, deletedAt: null },
     include: {
       unit: true,
-      project: { select: { company: { select: { partners: { where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } } } } } },
+      project: { select: { name: true, company: { select: { partners: { where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } } } } } },
+      buyers: { select: { fullName: true, isPrimary: true }, orderBy: { sequence: 'asc' } }, // names only: for the documents' file names
       documents: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { template: { select: { name: true } } } },
     },
   })
   if (!sale) throw fail('notFound', 'Sale not found')
-  return Response.json({ success: true, data: sale })
+  const naming = { projectName: sale.project.name, unitNumber: sale.unit.unitNumber, buyers: sale.buyers }
+  const documents = sale.documents.map((doc) => ({ ...doc, fileUrl: documentFileUrl(doc, naming) }))
+  return Response.json({ success: true, data: { ...sale, documents } })
 })
 
 export const DELETE = route<{ id: string }>('superadmin', async ({ params, user }) => {

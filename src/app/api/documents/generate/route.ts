@@ -10,6 +10,7 @@ import { buildDemandPayload, pickDemand } from '@/lib/documents/payload'
 import { findActiveTemplate, findActiveTemplates, loadSaleForDocument } from '@/lib/documents/queries'
 import { renderToFile } from '@/lib/documents/render'
 import { checkAgreementPartners, namesPartners } from '@/lib/companies'
+import { documentFileUrl } from '@/lib/documents/file-name'
 
 const schema = z.object({
   saleId: z.string().min(1, 'Choose a sale'),
@@ -37,6 +38,8 @@ export const POST = route('admin', async ({ body }) => {
 
   const sale = await loadSaleForDocument(saleId)
   if (!sale) throw fail('notFound', 'Sale not found')
+  // Where each new document is opened from, under a name people recognise (see documentFileUrl)
+  const naming = { projectName: sale.project.name, unitNumber: sale.unit.unitNumber, buyers: [...sale.buyers].sort((a, b) => a.sequence - b.sequence) }
 
   if (isMultiTemplateType(type)) {
     if (!possessionReady(sale.status)) throw fail('invalid', POSSESSION_NOT_READY)
@@ -49,7 +52,7 @@ export const POST = route('admin', async ({ body }) => {
       data: { saleId: sale.id, templateId: f.templateId, type, status: 'GENERATED', pdfUrl: f.pdfUrl },
       include: { template: { select: { name: true } } },
     }))))
-    return Response.json({ success: true, data: documents })
+    return Response.json({ success: true, data: documents.map((doc) => ({ ...doc, fileUrl: documentFileUrl(doc, naming) })) })
   }
   const template = await findActiveTemplate(sale.projectId, type)
   if (!template) throw fail('notFound', `This project has no active ${templateLabel(type, '')} template. Upload one under the project templates`)
@@ -68,5 +71,5 @@ export const POST = route('admin', async ({ body }) => {
   const document = await prisma.document.create({
     data: { saleId: sale.id, templateId: template.id, type, status: 'GENERATED', pdfUrl: fileUrl, partnerIds: partners.map((p) => p.id) },
   })
-  return Response.json({ success: true, data: document })
+  return Response.json({ success: true, data: { ...document, fileUrl: documentFileUrl(document, naming) } })
 })

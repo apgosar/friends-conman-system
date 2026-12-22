@@ -1,8 +1,8 @@
 'use client'
 
-import { Building2, List } from 'lucide-react'
+import { Building2, Car, List } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Card, CardHeader } from '@/components/ui'
+import { Button, ButtonLink, Card, CardHeader } from '@/components/ui'
 import BuildingViewer from './BuildingViewer'
 
 type View = '3d' | 'table'
@@ -27,6 +27,7 @@ export default function UnitsView({ projectId }: { projectId: string }) {
               {toggleBtn('3d', '3D View')}
               {toggleBtn('table', 'Table')}
             </div>
+            <ButtonLink href={`/projects/${projectId}/parking`} size="sm"><Car /> Parking</ButtonLink>
             <span className="text-sm text-muted">Export inquiries:</span>
             <a href={`/api/projects/${projectId}/inquiries/export?format=xlsx`} className="btn btn-secondary btn-sm">XLSX</a>
             <a href={`/api/projects/${projectId}/inquiries/export?format=csv`} className="btn btn-secondary btn-sm">CSV</a>

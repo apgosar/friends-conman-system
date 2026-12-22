@@ -51,7 +51,8 @@ export default function CommunicationLogTable({ logs }: { logs: any[] }) {
             const paymentMatch = log.messageContent?.match(/Payment for '(.*?)' is now due/)
             const receiptMatch = log.messageContent?.match(/MILESTONE:\s*(.*?)(?:\n|$)/)
             const milestoneName = demandMatch ? demandMatch[1] : (paymentMatch ? paymentMatch[1] : (receiptMatch ? receiptMatch[1] : '—'))
-            const snippet = log.messageContent ? stripAttachmentBlock(log.messageContent).split('MILESTONE:')[0].trim().substring(0, 50) + '...' : '—'
+            const fullText = log.messageContent ? stripAttachmentBlock(log.messageContent).trim() : '' // shown whole on hover; a click opens the details
+            const snippet = fullText ? fullText.split('MILESTONE:')[0].trim().substring(0, 50) + '...' : '—'
             return (
               <tr key={log.key} onClick={() => setSelected(log)} className="cursor-pointer">
                 <td>{log.createdAt ? formatDateTime(log.createdAt) : '—'}</td>
@@ -62,7 +63,7 @@ export default function CommunicationLogTable({ logs }: { logs: any[] }) {
                 </td>
                 <td>{log.type.replace(/_/g, ' ')}</td>
                 <td>{milestoneName}</td>
-                <td className="text-muted truncate" style={{ maxWidth: 300 }}>{snippet}</td>
+                <td className="text-muted truncate" style={{ maxWidth: 300 }} title={fullText || undefined}>{snippet}</td>
               </tr>
             )
           })}

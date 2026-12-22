@@ -102,7 +102,25 @@ describeDb('possession documents', () => {
     expect(zipRes.status).toBe(200)
     expect(zipRes.headers.get('content-type')).toBe('application/zip')
     const names = Object.keys(new PizZip(Buffer.from(await zipRes.arrayBuffer())).files).sort()
-    expect(names).toEqual([`Gas NOC - ${sale.saleNumber}.docx`, `Handover letter - ${sale.saleNumber}.docx`])
+    const unit = (await prisma.unit.findUniqueOrThrow({ where: { id: sale.unitId } })).unitNumber
+    expect(names).toEqual([`Jai Dena - ${unit} - Hiral Sanghavi - Gas NOC.docx`, `Jai Dena - ${unit} - Hiral Sanghavi - Handover letter.docx`]) // project - unit - buyer - document
+    expect(zipRes.headers.get('content-disposition')).toContain(`filename="Jai Dena - ${unit} - Possession documents.zip"`)
+  })
+
+  it('serves a generated document under the project, unit, buyer and document name', async () => {
+    const { prisma, sale } = await setup()
+    files.set('documents/x_SALE_AGREEMENT.docx', Buffer.from('agreement'))
+    const doc = await prisma.document.create({ data: { saleId: sale.id, type: 'SALE_AGREEMENT', status: 'GENERATED', pdfUrl: `/api/files/${encodeURIComponent('documents/x_SALE_AGREEMENT.docx')}` } })
+    const unit = (await prisma.unit.findUniqueOrThrow({ where: { id: sale.unitId } })).unitNumber
+    const { GET } = await import('@/app/api/documents/[id]/file/[name]/route')
+
+    const res = await GET(new NextRequest(`http://x/api/documents/${doc.id}/file/whatever.docx?download=1`), params({ id: doc.id, name: 'whatever.docx' }))
+    expect(res.status).toBe(200)
+    expect(Buffer.from(await res.arrayBuffer()).toString()).toBe('agreement')
+    expect(res.headers.get('content-disposition')).toBe(`attachment; filename="Jai Dena - ${unit} - Hiral Sanghavi - Sale Agreement.docx"; filename*=UTF-8''${encodeURIComponent(`Jai Dena - ${unit} - Hiral Sanghavi - Sale Agreement.docx`)}`)
+
+    await prisma.document.update({ where: { id: doc.id }, data: { deletedAt: new Date() } })
+    expect((await GET(new NextRequest(`http://x/api/documents/${doc.id}/file/a.docx`), params({ id: doc.id, name: 'a.docx' }))).status).toBe(404) // a deleted document is gone
   })
 
   it('says a template is needed when the project has none', async () => {
