@@ -18,6 +18,7 @@
 //   VIEWPORTS=phone,tablet    only these sizes (small, android, phone, window, tablet, desktop)
 //   IDS=3                     how many ids to open for a page with an [id]
 //   REQUIRE_DATA=1            fail when a page with an [id] has nothing to open (use on seeded data)
+//   THEME=light               check in this theme (light, dark, system) instead of the default
 //   OUT=visual-out FULL=1     where the screenshots go; FULL=1 takes full-page screenshots
 //
 // `small` (320 px) is the WCAG reflow width, and what a 390 px phone becomes with Android's text size / page zoom at
@@ -109,6 +110,14 @@ async function inspect(page, W) {
         .slice(0, 3).map((el) => `${label(el)}(+${el.scrollWidth - el.clientWidth}px)`),
     }
   }, W)
+}
+
+// The theme is a choice kept in the browser (src/lib/theme.ts), so it is stored before a page's own scripts run
+const THEME = process.env.THEME
+const newContext = async (options) => {
+  const context = await browser.newContext(options)
+  if (THEME) await context.addInitScript((theme) => localStorage.setItem('neev.theme', theme), THEME)
+  return context
 }
 
 const problems = []
@@ -203,15 +212,15 @@ await session.close()
 for (const name of ONLY) {
   if (!VIEWPORTS[name]) throw new Error(`Unknown viewport ${name}: use ${Object.keys(VIEWPORTS).join(', ')}`)
   if (signedOut.length) {
-    const anon = await browser.newContext({ baseURL: BASE, ...VIEWPORTS[name] })
+    const anon = await newContext({ baseURL: BASE, ...VIEWPORTS[name] })
     await checkPages(anon, name, signedOut)
     await anon.close()
   }
-  const context = await browser.newContext({ baseURL: BASE, storageState, ...VIEWPORTS[name] })
+  const context = await newContext({ baseURL: BASE, storageState, ...VIEWPORTS[name] })
   await checkPages(context, name, signedIn)
   await context.close()
   if (buyer.length && portalCookie) {
-    const portal = await browser.newContext({ baseURL: BASE, ...VIEWPORTS[name] })
+    const portal = await newContext({ baseURL: BASE, ...VIEWPORTS[name] })
     await portal.addCookies(portalCookie)
     await checkPages(portal, name, buyer, { noSideScroll: true })
     await portal.close()

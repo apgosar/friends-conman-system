@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { type FormEvent, useState } from 'react'
 import ChannelIcon from '@/components/comms/ChannelIcon'
 import AppLogo from '@/components/layout/AppLogo'
-import { Alert, Button, PhoneField, TextField } from '@/components/ui'
+import { Alert, Button, PhoneField, TextField, ThemeSwitch } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 
 export default function PortalLoginPage() {
@@ -143,6 +143,7 @@ export default function PortalLoginPage() {
             </form>
           </>
         )}
+        <div className="auth-theme"><ThemeSwitch /></div>
       </div>
     </div>
   )

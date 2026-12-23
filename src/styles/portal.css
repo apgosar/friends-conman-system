@@ -97,7 +97,7 @@
   pointer-events: none;
 }
 
-.portal-calib-roof { border-top-color: var(--color-info, #38bdf8); }
+.portal-calib-roof { border-top-color: var(--color-info); }
 .portal-calib-plinth { border-top-color: var(--color-success); }
 
 .portal-calib-tag {
@@ -152,8 +152,8 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, rgba(56, 189, 248, 0.16) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.16) 1px, transparent 1px);
+    linear-gradient(to right, var(--on-image-blueprint-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--on-image-blueprint-line) 1px, transparent 1px);
   background-size: 20px 20px;
   pointer-events: none;
 }
@@ -166,9 +166,9 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   font-weight: 600;
-  background: rgba(15, 23, 42, 0.86);
-  color: var(--color-info, #38bdf8);
-  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: var(--on-image-blueprint-bg);
+  color: var(--on-image-blueprint-text);
+  border: 1px solid var(--on-image-blueprint-border);
 }
 
 /* Glowing horizontal construction horizon line */
@@ -177,8 +177,8 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: var(--color-warning);
-  box-shadow: 0 0 12px var(--color-warning);
+  background: var(--on-image-horizon);
+  box-shadow: 0 0 12px var(--on-image-horizon);
   pointer-events: none;
   transition: top 260ms ease-out;
 }
@@ -191,9 +191,9 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   font-weight: 700;
-  background: rgba(15, 23, 42, 0.9);
-  color: var(--color-warning);
-  border: 1px solid rgba(245, 158, 11, 0.5);
+  background: var(--on-image-horizon-bg);
+  color: var(--on-image-horizon);
+  border: 1px solid var(--on-image-horizon-border);
   max-width: calc(100% - 24px);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -209,9 +209,9 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   font-weight: 700;
-  background: rgba(6, 78, 59, 0.92);
-  color: #ecfdf5;
-  border: 1px solid var(--color-success);
+  background: var(--on-image-home-bg);
+  color: var(--on-image-home-text);
+  border: 1px solid var(--on-image-home-border);
   box-shadow: var(--shadow-md);
   pointer-events: none;
   max-width: calc(100% - 24px);
@@ -282,10 +282,10 @@
 }
 
 .portal-swatch-done { background: var(--color-primary); }
-.portal-swatch-active { background: var(--color-warning); }
+.portal-swatch-active { background: var(--portal-active-slab); }
 .portal-swatch-pending {
   background: transparent;
-  border: 1.5px dashed var(--color-info, #38bdf8);
+  border: 1.5px dashed var(--color-info);
 }
 .portal-swatch-home { background: var(--color-success); }
 

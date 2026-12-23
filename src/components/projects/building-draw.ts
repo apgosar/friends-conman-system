@@ -1,5 +1,7 @@
 import { isUnsold } from '@/lib/status'
-import { STATUS_COLOR, getStatusColor, statusMatches, type UnitData, type WingData } from './building-model'
+import type { Theme } from '@/lib/theme'
+import { getStatusColor, statusMatches, type UnitData, type WingData } from './building-model'
+import { scenePalette, type ScenePalette } from './scene-palette'
 
 // Isometric tile dimensions
 export const TW = 110 // tile full width
@@ -66,7 +68,7 @@ function silhouette(x: number, y: number, category: string): [number, number][] 
   return [[x, y], [x + HW, y - QH], [x + TW, y], [x + TW, y + d], [x + HW, y + QH + d], [x, y + d]]
 }
 
-export function computeLayout(wing: WingData, filterStatus: string, filterType: string): Layout {
+export function computeLayout(wing: WingData, filterStatus: string, filterType: string, theme: Theme): Layout {
   const matches = (u: UnitData) => statusMatches(filterStatus, u.status) && (filterType === 'ALL' || u.configuration === filterType)
   const noFilter = filterStatus === 'ALL' && filterType === 'ALL'
 
@@ -91,7 +93,7 @@ export function computeLayout(wing: WingData, filterStatus: string, filterType: 
     const y = originY - row * rowStep
     const rowTiles = floor.units.map((unit, col) => {
       const x = originX + col * (TW + GAP)
-      const tile: Tile = { unit, floorNumber: floor.floorNumber, row, col, x, y, matched: matches(unit), colors: getStatusColor(unit.status), pts: silhouette(x, y, unit.category) }
+      const tile: Tile = { unit, floorNumber: floor.floorNumber, row, col, x, y, matched: matches(unit), colors: getStatusColor(unit.status, theme), pts: silhouette(x, y, unit.category) }
       tiles.push(tile)
       tileById.set(unit.id, tile)
       return tile
@@ -140,7 +142,7 @@ export function hitTest(layout: Layout, px: number, py: number): Tile | null {
 //   OFFICE a stepped tower with a grid of windows
 //   COMMON a low slab with a diagonal hatch and a dashed outline: not for sale
 // All of them stay inside the same footprint, so floors, labels and clicking work the same for every kind.
-export function drawTile(ctx: CanvasRenderingContext2D, x: number, y: number, colors: Colors, highlighted: boolean, category: string = 'FLAT', detail?: TileDetail) {
+export function drawTile(ctx: CanvasRenderingContext2D, pal: ScenePalette, x: number, y: number, colors: Colors, highlighted: boolean, category: string = 'FLAT', detail?: TileDetail) {
   const depth = tileDepth(category)
 
   ctx.save()
@@ -157,8 +159,8 @@ export function drawTile(ctx: CanvasRenderingContext2D, x: number, y: number, co
   ctx.lineTo(x + HW, y + QH)
   ctx.closePath()
   const topGrad = ctx.createLinearGradient(x, y - QH, x + TW, y + QH)
-  topGrad.addColorStop(0, highlighted ? colors.top + 'ff' : colors.top + 'cc')
-  topGrad.addColorStop(1, highlighted ? colors.top + 'bb' : colors.top + '77')
+  topGrad.addColorStop(0, highlighted ? colors.top + 'ff' : colors.top + pal.building.topAlpha[0])
+  topGrad.addColorStop(1, highlighted ? colors.top + 'bb' : colors.top + pal.building.topAlpha[1])
   ctx.fillStyle = topGrad
   ctx.fill()
   ctx.strokeStyle = highlighted ? colors.stroke : colors.stroke + 'aa'
@@ -174,7 +176,7 @@ export function drawTile(ctx: CanvasRenderingContext2D, x: number, y: number, co
   ctx.closePath()
   const leftGrad = ctx.createLinearGradient(x, y, x + HW, y + QH + depth)
   leftGrad.addColorStop(0, highlighted ? colors.fill + 'ff' : colors.fill + 'ee')
-  leftGrad.addColorStop(1, '#000000aa')
+  leftGrad.addColorStop(1, pal.building.shadeLeft)
   ctx.fillStyle = leftGrad
   ctx.fill()
   ctx.strokeStyle = highlighted ? colors.stroke : colors.stroke + '88'
@@ -189,7 +191,7 @@ export function drawTile(ctx: CanvasRenderingContext2D, x: number, y: number, co
   ctx.closePath()
   const rightGrad = ctx.createLinearGradient(x + HW, y, x + TW, y + depth)
   rightGrad.addColorStop(0, highlighted ? colors.fill + 'dd' : colors.fill + 'bb')
-  rightGrad.addColorStop(1, '#000000cc')
+  rightGrad.addColorStop(1, pal.building.shadeRight)
   ctx.fillStyle = rightGrad
   ctx.fill()
   ctx.strokeStyle = highlighted ? colors.stroke : colors.stroke + '88'
@@ -356,7 +358,7 @@ export function drawTile(ctx: CanvasRenderingContext2D, x: number, y: number, co
 }
 
 /** Unit number and a second line (configuration for flats, area for shops and offices). */
-function drawLabel(ctx: CanvasRenderingContext2D, tile: Tile, highlighted: boolean, dy = 0) {
+function drawLabel(ctx: CanvasRenderingContext2D, pal: ScenePalette, tile: Tile, highlighted: boolean, dy = 0) {
   const u = tile.unit
   const commercial = u.category !== 'FLAT'
   // A common area is labelled with what it is (Refuge Area), not its unit number
@@ -375,7 +377,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, tile: Tile, highlighted: boole
     ctx.font = `bold ${size}px Inter, sans-serif`
   }
   if (highlighted) {
-    ctx.shadowColor = '#000'
+    ctx.shadowColor = pal.building.labelGlow
     ctx.shadowBlur = 6
   }
   // A thin dark outline keeps the text readable over a shop awning or office windows without changing how the label looks
@@ -391,19 +393,19 @@ function drawLabel(ctx: CanvasRenderingContext2D, tile: Tile, highlighted: boole
   }
   ctx.font = `bold ${size}px Inter, sans-serif`
   halo(line1, cx, y - 5)
-  ctx.fillStyle = highlighted ? '#ffffff' : '#ffffffee'
+  ctx.fillStyle = highlighted ? '#ffffff' : pal.building.label
   ctx.fillText(line1, cx, y - 5)
   if (line2) {
     ctx.font = '10px Inter, sans-serif'
     halo(line2, cx, y + 9)
-    ctx.fillStyle = highlighted ? '#ffffffcc' : '#ffffffaa'
+    ctx.fillStyle = highlighted ? '#ffffffcc' : pal.building.labelSoft
     ctx.fillText(line2, cx, y + 9)
   }
   ctx.restore()
 }
 
 /** Small corner badges: open inquiries (teal) and an expiring or expired quote (amber). Unsold units only. */
-function drawMarkers(ctx: CanvasRenderingContext2D, tile: Tile) {
+function drawMarkers(ctx: CanvasRenderingContext2D, pal: ScenePalette, tile: Tile) {
   const u = tile.unit
   if (!isUnsold(u.status)) return
   const dot = (cx: number, cy: number, fill: string, text: string) => {
@@ -413,7 +415,7 @@ function drawMarkers(ctx: CanvasRenderingContext2D, tile: Tile) {
     ctx.fillStyle = fill
     ctx.fill()
     ctx.lineWidth = 1.5
-    ctx.strokeStyle = '#0b1220'
+    ctx.strokeStyle = pal.building.markerEdge
     ctx.stroke()
     ctx.fillStyle = '#fff'
     ctx.font = 'bold 9px Inter, sans-serif'
@@ -430,7 +432,8 @@ function drawMarkers(ctx: CanvasRenderingContext2D, tile: Tile) {
  * The whole building, drawn once and cached by the caller. Hover and selection are NOT part of this: they are
  * drawn on a separate overlay so moving the mouse never repaints the building.
  */
-export function drawScene(ctx: CanvasRenderingContext2D, layout: Layout) {
+export function drawScene(ctx: CanvasRenderingContext2D, layout: Layout, theme: Theme) {
+  const pal = scenePalette(theme)
   const { rows, originX, originY, rowWidth } = layout
   if (rows.length === 0) return
   const baseY = originY + QH + TD // bottom edge of the lowest floor
@@ -443,8 +446,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, layout: Layout) {
   ctx.translate(originX + rowWidth / 2, baseY + 16)
   ctx.scale(1, 0.14)
   const shadow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius)
-  shadow.addColorStop(0, 'rgba(0,0,0,0.6)')
-  shadow.addColorStop(1, 'rgba(0,0,0,0)')
+  shadow.addColorStop(0, pal.building.shadow)
+  shadow.addColorStop(1, pal.shadowEnd)
   ctx.fillStyle = shadow
   ctx.beginPath()
   ctx.arc(0, 0, radius, 0, Math.PI * 2)
@@ -453,20 +456,20 @@ export function drawScene(ctx: CanvasRenderingContext2D, layout: Layout) {
 
   // Plinth the building stands on
   const plinth = ctx.createLinearGradient(0, baseY + 2, 0, baseY + 12)
-  plinth.addColorStop(0, '#273246')
-  plinth.addColorStop(1, '#0b0f17')
+  plinth.addColorStop(0, pal.building.plinth[0])
+  plinth.addColorStop(1, pal.building.plinth[1])
   ctx.fillStyle = plinth
   ctx.beginPath()
   ctx.roundRect(left, baseY + 2, right - left, 10, 4)
   ctx.fill()
-  ctx.strokeStyle = 'rgba(148,163,184,0.25)'
+  ctx.strokeStyle = pal.building.plinthEdge
   ctx.lineWidth = 1
   ctx.stroke()
 
   // Tiles, floor by floor (higher floors drawn later so they sit in front)
   for (const tile of layout.tiles) {
     ctx.globalAlpha = tile.matched ? 1 : 0.15
-    drawTile(ctx, tile.x, tile.y, tile.colors, false, tile.unit.category, tile.unit.category === 'FLAT' ? flatDetail(tile.unit) : undefined)
+    drawTile(ctx, pal, tile.x, tile.y, tile.colors, false, tile.unit.category, tile.unit.category === 'FLAT' ? flatDetail(tile.unit) : undefined)
   }
   ctx.globalAlpha = 1
 
@@ -478,10 +481,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, layout: Layout) {
     ctx.textAlign = 'right'
     ctx.textBaseline = 'middle'
     ctx.font = '700 11px Inter, sans-serif'
-    ctx.fillStyle = '#a1a1aa'
+    ctx.fillStyle = pal.floorLabel
     ctx.fillText(row.floorNumber === 0 ? 'G' : `F${row.floorNumber}`, lx, ly - 5)
     ctx.font = '600 9px Inter, sans-serif'
-    ctx.fillStyle = row.free > 0 ? STATUS_COLOR.AVAILABLE.top : '#71717a'
+    ctx.fillStyle = row.free > 0 ? getStatusColor('AVAILABLE', theme).ink : pal.floorNote
     ctx.fillText(row.free > 0 ? `${row.free} free` : 'sold out', lx, ly + 7)
     ctx.restore()
   }
@@ -489,8 +492,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, layout: Layout) {
   // Labels and markers last, so no tile can cover them
   for (const tile of layout.tiles) {
     ctx.globalAlpha = tile.matched ? 1 : 0.25
-    drawLabel(ctx, tile, false)
-    if (tile.matched) drawMarkers(ctx, tile)
+    drawLabel(ctx, pal, tile, false)
+    if (tile.matched) drawMarkers(ctx, pal, tile)
   }
   ctx.globalAlpha = 1
 }
@@ -519,7 +522,8 @@ function outline(ctx: CanvasRenderingContext2D, tile: Tile, pad: number) {
 }
 
 /** What changes with the pointer: the selected ring, the keyboard focus ring, and the hovered tile lifting up. */
-export function drawOverlay(ctx: CanvasRenderingContext2D, layout: Layout, s: OverlayState) {
+export function drawOverlay(ctx: CanvasRenderingContext2D, layout: Layout, s: OverlayState, theme: Theme) {
+  const pal = scenePalette(theme)
   const LIFT = 5
 
   if (s.selectedId) {
@@ -527,9 +531,9 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, layout: Layout, s: Ov
     if (t) {
       ctx.save()
       ctx.lineJoin = 'round'
-      ctx.shadowColor = '#ffffff'
+      ctx.shadowColor = pal.ring
       ctx.shadowBlur = 14
-      ctx.strokeStyle = '#ffffff'
+      ctx.strokeStyle = pal.ring
       ctx.lineWidth = 2.5
       outline(ctx, t, 3)
       ctx.stroke()
@@ -542,7 +546,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, layout: Layout, s: Ov
     if (t) {
       ctx.save()
       ctx.setLineDash([6, 4])
-      ctx.strokeStyle = '#38bdf8'
+      ctx.strokeStyle = pal.focusRing
       ctx.lineWidth = 2
       outline(ctx, t, 3)
       ctx.stroke()
@@ -557,12 +561,12 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, layout: Layout, s: Ov
       ctx.save()
       ctx.globalAlpha = t.matched ? 1 : 0.6
       // contact shadow so the lifted tile reads as floating over its own base
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'
+      ctx.fillStyle = pal.contactShadow
       ctx.beginPath()
       ctx.ellipse(t.x + HW, t.y + QH + tileDepth(t.unit.category) - 4, HW * 0.8, 6, 0, 0, Math.PI * 2)
       ctx.fill()
-      drawTile(ctx, t.x, t.y + dy, t.colors, true, t.unit.category, t.unit.category === 'FLAT' ? flatDetail(t.unit) : undefined)
-      drawLabel(ctx, t, true, dy)
+      drawTile(ctx, pal, t.x, t.y + dy, t.colors, true, t.unit.category, t.unit.category === 'FLAT' ? flatDetail(t.unit) : undefined)
+      drawLabel(ctx, pal, t, true, dy)
       ctx.restore()
     }
   }

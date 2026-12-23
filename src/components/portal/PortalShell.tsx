@@ -4,7 +4,7 @@ import { LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { type ReactNode, useState } from 'react'
 import AppLogo from '@/components/layout/AppLogo'
-import { Button, FeedbackProvider } from '@/components/ui'
+import { Button, FeedbackProvider, ThemeSwitch } from '@/components/ui'
 import { fetchJson, jsonRequest } from '@/lib/client/api'
 
 interface UnitOption {
@@ -65,6 +65,7 @@ export default function PortalShell({ buyerName, activeSaleId, sales, children }
                   ))}
                 </>
               )}
+              <ThemeSwitch />
               <Button size="sm" variant="ghost" loading={signingOut} onClick={handleSignOut}>
                 <LogOut aria-hidden="true" /> Sign out
               </Button>

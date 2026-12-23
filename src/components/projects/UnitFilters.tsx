@@ -3,8 +3,9 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Button, cn } from '@/components/ui'
 import { wingTitle } from '@/lib/building-structure'
-import { UNIT_COLORS } from '@/lib/status'
-import { STATUS_COLOR, type WingData } from './building-model'
+import { useTheme } from '@/lib/client/theme'
+import { unitStatusLabel } from '@/lib/status'
+import { FILTER_STATUSES, getStatusColor, type WingData } from './building-model'
 
 export interface FilterState { status: string; type: string }
 
@@ -24,13 +25,14 @@ interface Props {
 
 const Count = ({ n }: { n: number }) => <span className="bv-chip-count">{n}</span>
 
-const statusStyle = (status: string): CSSProperties => ({
-  '--chip-bg': STATUS_COLOR[status].top,
-  '--chip-border': STATUS_COLOR[status].stroke,
-} as CSSProperties)
-
 /** Wing tabs plus the unit-type and status filters above the building. Counts say how many units each choice would show. */
 export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSelectWing, types, filters, onStatus, onType, typeCount, statusCount, actions }: Props) {
+  const theme = useTheme()
+  const available = getStatusColor('AVAILABLE', theme)
+  const statusStyle = (status: string): CSSProperties => {
+    const c = getStatusColor(status, theme)
+    return { '--chip-bg': c.top, '--chip-border': c.stroke } as CSSProperties
+  }
   const typeChip = (type: string, label: string) => (
     <button key={type} type="button" className={cn('bv-chip', filters.type === type && 'is-active')} aria-pressed={filters.type === type} onClick={() => onType(type)}>
       {label}<Count n={typeCount(type)} />
@@ -72,12 +74,12 @@ export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSele
             className={cn('bv-chip', filters.status === 'UNSOLD' && 'is-active')}
             aria-pressed={filters.status === 'UNSOLD'}
             title="Show only Available and Inquiry Received units; everything else is dimmed"
-            style={{ '--chip-bg': UNIT_COLORS.AVAILABLE.top, '--chip-border': UNIT_COLORS.AVAILABLE.stroke, '--chip-ink': UNIT_COLORS.AVAILABLE.top, '--chip-active-ink': 'var(--bv-on-available)' } as CSSProperties}
+            style={{ '--chip-bg': available.top, '--chip-border': available.stroke, '--chip-ink': available.ink, '--chip-active-ink': 'var(--bv-on-available)' } as CSSProperties}
             onClick={() => onStatus('UNSOLD')}
           >
             Available<Count n={statusCount('UNSOLD')} />
           </button>
-          {Object.keys(STATUS_COLOR).filter((s) => s !== 'AVAILABLE' && s !== 'NOT_FOR_SALE').map((status) => (
+          {FILTER_STATUSES.map((status) => (
             <button
               key={status}
               type="button"
@@ -86,7 +88,7 @@ export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSele
               style={statusStyle(status)}
               onClick={() => onStatus(status)}
             >
-              {STATUS_COLOR[status].label}<Count n={statusCount(status)} />
+              {unitStatusLabel(status)}<Count n={statusCount(status)} />
             </button>
           ))}
         </div>

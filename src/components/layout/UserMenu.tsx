@@ -7,7 +7,7 @@ import { signOut, useSession } from 'next-auth/react'
 import { ROLE_LABELS, normalizeRole } from '@/lib/roles'
 import { APP_VERSION, BUILD_SHA, BUILD_TIME } from '@/lib/version'
 import { formatDateTimeLong } from '@/lib/format'
-import { Button, Modal } from '@/components/ui'
+import { Button, Modal, ThemeSwitch } from '@/components/ui'
 
 /** The signed-in person's menu in the top bar: My Account, About (version) and Log Out. */
 export default function UserMenu() {
@@ -50,6 +50,10 @@ export default function UserMenu() {
           <button type="button" className="user-menu-item" role="menuitem" onClick={() => { setOpen(false); setAbout(true) }}>
             <span className="nav-item-icon" aria-hidden="true"><Info /></span>About
           </button>
+          <div className="user-menu-theme">
+            <span>Appearance</span>
+            <ThemeSwitch inMenu />
+          </div>
           <button type="button" className="user-menu-item" role="menuitem" id="signout-btn" onClick={() => signOut({ callbackUrl: '/login' })}>
             <span className="nav-item-icon" aria-hidden="true"><LogOut /></span>Log Out
           </button>

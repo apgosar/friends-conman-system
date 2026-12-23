@@ -1,4 +1,6 @@
-import { PARKING_COLORS } from '@/lib/status'
+import { parkingColor } from '@/lib/status'
+import type { Theme } from '@/lib/theme'
+import { scenePalette } from '@/components/projects/scene-palette'
 import type { StageOverlay } from '@/components/projects/IsoStage'
 
 /**
@@ -170,20 +172,21 @@ function path(ctx: CanvasRenderingContext2D, pts: Pt[]) {
 }
 
 /** A slab: its top, its front edge and its right edge. */
-function drawSlab(ctx: CanvasRenderingContext2D, deck: Deck) {
+function drawSlab(ctx: CanvasRenderingContext2D, deck: Deck, theme: Theme) {
+  const pal = scenePalette(theme).parking
   const at = (x: number, z: number): Pt => [deck.ox + x + z * deck.k, deck.oy - z * deck.s]
   const [a, b, c, d] = [at(0, 0), at(deck.width, 0), at(deck.width, deck.depth), at(0, deck.depth)]
   const down = (p: Pt): Pt => [p[0], p[1] + T]
-  ctx.fillStyle = '#1b2230'
+  ctx.fillStyle = pal.slabFront
   path(ctx, [a, b, down(b), down(a)]); ctx.fill()
-  ctx.fillStyle = '#141a25'
+  ctx.fillStyle = pal.slabSide
   path(ctx, [b, c, down(c), down(b)]); ctx.fill()
   const top = ctx.createLinearGradient(0, d[1], 0, a[1])
-  top.addColorStop(0, '#2a3140')
-  top.addColorStop(1, '#353d4d')
+  top.addColorStop(0, pal.deck[0])
+  top.addColorStop(1, pal.deck[1])
   ctx.fillStyle = top
   path(ctx, [a, b, c, d]); ctx.fill()
-  ctx.strokeStyle = 'rgba(148,163,184,0.35)'
+  ctx.strokeStyle = pal.deckEdge
   ctx.lineWidth = 1
   ctx.stroke()
 
@@ -191,12 +194,12 @@ function drawSlab(ctx: CanvasRenderingContext2D, deck: Deck) {
   for (let pair = 0; pair * 2 < deck.rows; pair++) {
     const z0 = rowZ(pair * 2) + BL
     const lane = [at(M, z0), at(deck.width - M, z0), at(deck.width - M, z0 + DW), at(M, z0 + DW)]
-    ctx.fillStyle = '#1f2531'
+    ctx.fillStyle = pal.lane
     path(ctx, lane); ctx.fill()
     const [m0, m1] = [at(M + 6, z0 + DW / 2), at(deck.width - M - 6, z0 + DW / 2)]
     ctx.save()
     ctx.setLineDash([7, 6])
-    ctx.strokeStyle = 'rgba(250,204,21,0.55)'
+    ctx.strokeStyle = pal.laneLine
     ctx.lineWidth = 1.2
     ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0], m1[1]); ctx.stroke()
     ctx.restore()
@@ -216,8 +219,8 @@ function drawBox(ctx: CanvasRenderingContext2D, at: (x: number, z: number) => Pt
 }
 
 /** A car parked in a bay, nose towards the driveway. */
-export function drawCar(ctx: CanvasRenderingContext2D, bay: Bay, deck: Deck, lift = 0) {
-  const c = PARKING_COLORS[bay.slot.status] ?? PARKING_COLORS.SOLD
+export function drawCar(ctx: CanvasRenderingContext2D, bay: Bay, deck: Deck, theme: Theme, lift = 0) {
+  const c = parkingColor(theme, bay.slot.status)
   const at = (x: number, z: number): Pt => [deck.ox + x + z * deck.k, deck.oy - z * deck.s - lift]
   const x = M + bay.col * BW
   const z = rowZ(bay.row)
@@ -226,17 +229,18 @@ export function drawCar(ctx: CanvasRenderingContext2D, bay: Bay, deck: Deck, lif
   drawBox(ctx, at, x + 6, z + 8, x + BW - 6, z + BL - 8, 0, 7, c.top, c.stroke, c.fill)
   // cabin, set back from the nose, with dark glass
   const [c0, c1] = facesBack ? [z + 14, z + BL - 22] : [z + 22, z + BL - 14]
-  drawBox(ctx, at, x + 9, c0, x + BW - 9, c1, 7, CAR_H, c.top, '#0b1220', '#111827')
+  drawBox(ctx, at, x + 9, c0, x + BW - 9, c1, 7, CAR_H, c.top, ...scenePalette(theme).parking.glass)
 }
 
-function drawBayFloor(ctx: CanvasRenderingContext2D, bay: Bay) {
+function drawBayFloor(ctx: CanvasRenderingContext2D, bay: Bay, theme: Theme) {
+  const pal = scenePalette(theme).parking
   if (bay.slot.status === 'AVAILABLE') {
     // a free space is painted green, edge and all, so it reads as clearly as a car does
-    ctx.fillStyle = 'rgba(74,222,128,0.42)'
+    ctx.fillStyle = pal.freeBay
     path(ctx, bay.floor); ctx.fill()
     ctx.save()
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = PARKING_COLORS.AVAILABLE.stroke
+    ctx.strokeStyle = parkingColor(theme, 'AVAILABLE').stroke
     ctx.lineWidth = 1.4
     path(ctx, insetQuad(bay.floor, 3)); ctx.stroke()
     ctx.restore()
@@ -244,7 +248,7 @@ function drawBayFloor(ctx: CanvasRenderingContext2D, bay: Bay) {
   // White lines on three sides; the side on the driveway is open
   const [fl, fr, br, bl] = bay.floor
   const open = bay.row % 2 === 0 ? 'back' : 'front'
-  ctx.strokeStyle = 'rgba(241,245,249,0.75)'
+  ctx.strokeStyle = pal.bayLine
   ctx.lineWidth = 1.2
   ctx.beginPath()
   if (open === 'back') { ctx.moveTo(bl[0], bl[1]); ctx.lineTo(fl[0], fl[1]); ctx.lineTo(fr[0], fr[1]); ctx.lineTo(br[0], br[1]) }
@@ -259,8 +263,8 @@ function insetQuad(pts: Pt[], by: number): Pt[] {
 }
 
 /** The glow round a space a filter keeps, in its status colour. */
-function drawKept(ctx: CanvasRenderingContext2D, bay: Bay) {
-  const c = PARKING_COLORS[bay.slot.status] ?? PARKING_COLORS.SOLD
+function drawKept(ctx: CanvasRenderingContext2D, bay: Bay, theme: Theme) {
+  const c = parkingColor(theme, bay.slot.status)
   ctx.save()
   ctx.lineJoin = 'round'
   ctx.shadowColor = c.top
@@ -305,7 +309,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, width: number) {
   return `${t}…`
 }
 
-export function drawParkingScene(ctx: CanvasRenderingContext2D, layout: ParkingLayout) {
+export function drawParkingScene(ctx: CanvasRenderingContext2D, layout: ParkingLayout, theme: Theme) {
+  const pal = scenePalette(theme)
   const { decks } = layout
   if (decks.length === 0) return
   const base = decks[0]
@@ -317,8 +322,8 @@ export function drawParkingScene(ctx: CanvasRenderingContext2D, layout: ParkingL
   ctx.translate(base.ox + span / 2, base.oy + T + 14)
   ctx.scale(1, 0.12)
   const shadow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius)
-  shadow.addColorStop(0, 'rgba(0,0,0,0.55)')
-  shadow.addColorStop(1, 'rgba(0,0,0,0)')
+  shadow.addColorStop(0, pal.groundShadow)
+  shadow.addColorStop(1, pal.shadowEnd)
   ctx.fillStyle = shadow
   ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill()
   ctx.restore()
@@ -333,32 +338,32 @@ export function drawParkingScene(ctx: CanvasRenderingContext2D, layout: ParkingL
         const [px, py] = at(x, z)
         const topY = above.oy - z * above.s + T
         const g = ctx.createLinearGradient(px - 3, 0, px + 3, 0)
-        g.addColorStop(0, '#3b4456')
-        g.addColorStop(1, '#232a37')
+        g.addColorStop(0, pal.parking.pillar[0])
+        g.addColorStop(1, pal.parking.pillar[1])
         ctx.fillStyle = g
         ctx.fillRect(px - 3, topY, 6, py - topY)
       }
     }
-    drawSlab(ctx, deck)
+    drawSlab(ctx, deck, theme)
     const bays = layout.bays.filter((b) => b.deck === i)
-    for (const b of bays) { ctx.globalAlpha = b.matched ? 1 : 0.18; drawBayFloor(ctx, b) }
-    for (const b of bays) if (b.car) { ctx.globalAlpha = b.matched ? 1 : 0.18; drawCar(ctx, b, deck) }
+    for (const b of bays) { ctx.globalAlpha = b.matched ? 1 : 0.18; drawBayFloor(ctx, b, theme) }
+    for (const b of bays) if (b.car) { ctx.globalAlpha = b.matched ? 1 : 0.18; drawCar(ctx, b, deck, theme) }
     ctx.globalAlpha = 1
-    if (layout.filtered) for (const b of bays) if (b.matched) drawKept(ctx, b)
+    if (layout.filtered) for (const b of bays) if (b.matched) drawKept(ctx, b, theme)
 
     // Level name, and how many of its spaces are free
     ctx.save()
     ctx.textAlign = 'right'
     ctx.textBaseline = 'middle'
     ctx.font = '700 12px Inter, sans-serif'
-    ctx.fillStyle = '#d4d4d8'
+    ctx.fillStyle = pal.parking.levelLabel
     // the name on up to two lines in the room left of the deck (the room is the deck's left edge, less a margin)
     const room = deck.ox - PAD - 12
     const lines = wrapText(ctx, deck.label, room)
     const ly = deck.oy - (deck.depth * deck.s) / 2 - (lines.length - 1) * 7
     lines.forEach((line, n) => ctx.fillText(line, deck.ox - 12, ly - 7 + n * 14))
     ctx.font = '600 10px Inter, sans-serif'
-    ctx.fillStyle = deck.free > 0 ? PARKING_COLORS.AVAILABLE.top : '#71717a'
+    ctx.fillStyle = deck.free > 0 ? parkingColor(theme, 'AVAILABLE').ink : pal.floorNote
     ctx.fillText(deck.free > 0 ? `${deck.free} of ${deck.total} free` : 'full', deck.ox - 12, ly + 8 + (lines.length - 1) * 14)
     ctx.restore()
   })
@@ -372,7 +377,8 @@ export function drawParkingScene(ctx: CanvasRenderingContext2D, layout: ParkingL
 }
 
 /** What changes with the pointer: the selected ring, the keyboard focus ring, and the hovered space lighting up (its car lifting). */
-export function drawParkingOverlay(ctx: CanvasRenderingContext2D, layout: ParkingLayout, s: StageOverlay) {
+export function drawParkingOverlay(ctx: CanvasRenderingContext2D, layout: ParkingLayout, s: StageOverlay, theme: Theme) {
+  const pal = scenePalette(theme)
   const ring = (b: Bay, style: () => void) => {
     ctx.save()
     style()
@@ -381,9 +387,9 @@ export function drawParkingOverlay(ctx: CanvasRenderingContext2D, layout: Parkin
     ctx.restore()
   }
   const sel = s.selectedId ? layout.bayById.get(s.selectedId) : undefined
-  if (sel) ring(sel, () => { ctx.lineJoin = 'round'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 12; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5 })
+  if (sel) ring(sel, () => { ctx.lineJoin = 'round'; ctx.shadowColor = pal.ring; ctx.shadowBlur = 12; ctx.strokeStyle = pal.ring; ctx.lineWidth = 2.5 })
   const foc = s.focusId && s.focusId !== s.selectedId ? layout.bayById.get(s.focusId) : undefined
-  if (foc) ring(foc, () => { ctx.setLineDash([5, 4]); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2 })
+  if (foc) ring(foc, () => { ctx.setLineDash([5, 4]); ctx.strokeStyle = pal.focusRing; ctx.lineWidth = 2 })
 
   const hov = s.hoverId ? layout.bayById.get(s.hoverId) : undefined
   if (hov) {
@@ -392,14 +398,14 @@ export function drawParkingOverlay(ctx: CanvasRenderingContext2D, layout: Parkin
     ctx.globalAlpha = hov.matched ? 1 : 0.6
     if (hov.car) {
       const dy = -4 * s.lift
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'
+      ctx.fillStyle = pal.contactShadow
       path(ctx, hov.floor); ctx.fill()
-      drawCar(ctx, hov, deck, -dy)
+      drawCar(ctx, hov, deck, theme, -dy)
       drawNumber(ctx, hov, true, dy)
     } else {
-      ctx.fillStyle = `rgba(74,222,128,${0.2 + 0.25 * s.lift})`
+      ctx.fillStyle = `rgba(${pal.parking.freeBayHover},${0.2 + 0.25 * s.lift})`
       path(ctx, hov.floor); ctx.fill()
-      ctx.strokeStyle = PARKING_COLORS.AVAILABLE.top
+      ctx.strokeStyle = parkingColor(theme, 'AVAILABLE').top
       ctx.lineWidth = 1.5
       ctx.stroke()
       drawNumber(ctx, hov, true)

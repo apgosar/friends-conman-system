@@ -2,20 +2,16 @@
 
 import { X } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, StatusBadge } from '@/components/ui'
 import IsoStage, { type IsoScene } from '@/components/projects/IsoStage'
-import { PARKING_COLORS, PARKING_STATUS } from '@/lib/status'
+import { tintOf } from '@/components/projects/building-model'
+import { useTheme } from '@/lib/client/theme'
+import { PARKING_STATUS, parkingColor } from '@/lib/status'
 import { plural } from '@/lib/errors'
 import { parkingLevels, slotLabel, slotStatus, type ParkingFieldDef } from '@/lib/parking'
 import { bayBox, computeParkingLayout, drawParkingOverlay, drawParkingScene, hitTestParking, type BaySlot } from './parking-draw'
 import type { ParkingRow } from './ParkingManager'
-
-/** Custom properties that tint an element in a parking status colour (read by building.css, as the unit tint is). */
-const parkingTint = (status: string): CSSProperties => {
-  const c = PARKING_COLORS[status] ?? PARKING_COLORS.SOLD
-  return { '--tint-fill': c.fill, '--tint-stroke': c.stroke, '--tint-top': c.top } as CSSProperties
-}
 
 interface Props {
   fields: ParkingFieldDef[]
@@ -36,6 +32,7 @@ interface Props {
 const COMPACT_BELOW = 640
 
 export default function ParkingCanvas({ fields, rows, matches, selectedId, onSelect, canEdit, onEdit, onRemove, onClearFilters, sceneKey }: Props) {
+  const theme = useTheme()
   const wrapRef = useRef<HTMLDivElement>(null)
   const [compact, setCompact] = useState(false)
   useEffect(() => {
@@ -60,13 +57,13 @@ export default function ParkingCanvas({ fields, rows, matches, selectedId, onSel
     empty: lay.empty,
     logicalW: lay.logicalW,
     logicalH: lay.logicalH,
-    drawBase: (ctx) => drawParkingScene(ctx, lay),
-    drawOverlay: (ctx, s) => drawParkingOverlay(ctx, lay, s),
+    drawBase: (ctx) => drawParkingScene(ctx, lay, theme),
+    drawOverlay: (ctx, s) => drawParkingOverlay(ctx, lay, s, theme),
     hitTest: (x, y) => hitTestParking(lay, x, y)?.slot.id ?? null,
     nav: lay.nav,
     navPos: lay.navPos,
     box: (id) => { const b = lay.bayById.get(id); return b ? bayBox(b) : null },
-  }), [lay])
+  }), [lay, theme])
 
   const statusOf = (r: ParkingRow) => slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })
   const heldBy = (r: ParkingRow) => (r.sale ? `${r.sale.saleNumber} · ${r.sale.unitNumber}${r.sale.buyer ? ` · ${r.sale.buyer}` : ''}` : r.allottedTo || '')
@@ -91,7 +88,7 @@ export default function ParkingCanvas({ fields, rows, matches, selectedId, onSel
           if (!r) return null
           const status = statusOf(r)
           return {
-            style: parkingTint(status),
+            style: tintOf(parkingColor(theme, status)),
             body: (
               <>
                 <div className="bv-tooltip-unit">{slotLabel(fields, r.values)}</div>
@@ -114,7 +111,7 @@ export default function ParkingCanvas({ fields, rows, matches, selectedId, onSel
           <div className="bv-legend">
             {Object.entries(PARKING_STATUS).map(([status, s]) => (
               <div key={status} className="bv-legend-item">
-                <span className="bv-swatch" style={parkingTint(status)} />
+                <span className="bv-swatch" style={tintOf(parkingColor(theme, status))} />
                 <span>{s.label}</span>
               </div>
             ))}
