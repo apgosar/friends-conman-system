@@ -3,7 +3,7 @@
 import { Star } from 'lucide-react'
 import { useState, useEffect, useCallback, use } from 'react'
 import TopNav from '@/components/layout/TopNav'
-import { Alert, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Modal, PageHeader, Spinner, StatusBadge, Table, Td, useConfirm, useToast } from '@/components/ui'
+import { Alert, BackLink, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Modal, PageHeader, Spinner, StatusBadge, Table, Td, useConfirm, useToast } from '@/components/ui'
 import AgreementPartnerPicker, { type PartnerChoice } from '@/components/sales/AgreementPartnerPicker'
 import { checkAgreementPartners, namesPartners } from '@/lib/companies'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
@@ -123,7 +123,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
       <div className="admin-content">
         <PageHeader
           subtitle="Generate and download agreements, letters and receipts"
-          actions={<ButtonLink href={`/sales/${id}`}>Back to Sale</ButtonLink>}
+          actions={<BackLink href={`/sales/${id}`}>Back to Sale</BackLink>}
         />
 
         <div className="grid grid-side gap-6">

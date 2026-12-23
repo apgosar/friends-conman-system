@@ -7,7 +7,7 @@ import { auth } from '@/lib/auth'
 import { can } from '@/lib/authz'
 import { withInterestPolicy } from '@/lib/interest'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
-import { ButtonLink, Card, EmptyState, PageHeader, Table } from '@/components/ui'
+import { BackLink, Card, EmptyState, PageHeader, Table } from '@/components/ui'
 
 export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/payments'>) {
   const { id } = await props.params
@@ -33,7 +33,7 @@ export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/pay
     <>
       <TopNav title={`Payments: ${sale.saleNumber}`} subtitle={`Unit ${sale.unit.unitNumber}`} />
       <div className="admin-content">
-        <PageHeader subtitle="Track demands and receipts" actions={<ButtonLink href={`/sales/${id}`}>Back to Sale</ButtonLink>} />
+        <PageHeader subtitle="Track demands and receipts" actions={<BackLink href={`/sales/${id}`}>Back to Sale</BackLink>} />
 
         <Card flush>
           {sale.paymentSchedules.length === 0 ? (

@@ -9,7 +9,9 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-.page-header > .page-actions:only-child { margin-left: auto; }
+/* The actions keep to the right even when a long description pushes them onto a row of their own, so the Back button
+   (always the last action) is in the top-right corner on every page */
+.page-header > .page-actions { margin-left: auto; justify-content: flex-end; }
 
 .page-title {
   font-family: var(--font-display);

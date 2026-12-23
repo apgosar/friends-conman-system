@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { cn } from './cn'
@@ -45,5 +46,17 @@ export function ButtonLink({ href, variant = 'secondary', size = 'md', block, cl
     <Link href={href} className={classes(variant, size, { block, className })} {...rest}>
       {children}
     </Link>
+  )
+}
+
+/**
+ * The one "Back to …" button. It is always the LAST of a page's actions (PageHeader actions), so it sits in the same
+ * corner on every page; a page's own actions (New Template, Record Payment…) come before it.
+ */
+export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <ButtonLink href={href} variant="secondary">
+      <ArrowLeft /> {children}
+    </ButtonLink>
   )
 }

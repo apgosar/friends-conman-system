@@ -1,6 +1,6 @@
 import TopNav from '@/components/layout/TopNav'
 import ImportProject from '@/components/projects/ImportProject'
-import { ButtonLink, PageHeader } from '@/components/ui'
+import { BackLink, PageHeader } from '@/components/ui'
 
 export default function ImportProjectPage() {
   return (
@@ -9,7 +9,7 @@ export default function ImportProjectPage() {
       <div className="admin-content">
         <PageHeader
           subtitle="Move a project, with its sales and documents, from another Neev CMS server to this one"
-          actions={<ButtonLink href="/projects">Back to projects</ButtonLink>}
+          actions={<BackLink href="/projects">Back to Projects</BackLink>}
         />
         <ImportProject />
       </div>

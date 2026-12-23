@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
 import EditProjectForm from '@/components/projects/EditProjectForm'
 import EditProjectTabs from '@/components/projects/EditProjectTabs'
+import BackToProject from '@/components/projects/BackToProject'
+import { PageHeader } from '@/components/ui'
 import OtherChargesPanel from '@/components/projects/OtherChargesPanel'
 import InterestPanel from '@/components/projects/InterestPanel'
 import ParkingFieldsPanel from '@/components/projects/ParkingFieldsPanel'
@@ -21,8 +23,8 @@ export default async function EditProjectPage(props: PageProps<'/projects/[id]/e
     <>
       <TopNav title="Edit Project" subtitle={project.name} />
       <div className="admin-content">
+        <PageHeader actions={<BackToProject projectId={id} />} />
         <EditProjectTabs
-          projectId={id}
           details={<EditProjectForm project={plain(project)} companies={companies} />}
           parking={<ParkingFieldsPanel projectId={id} initial={parkingFields.map((f) => ({ name: f.name, key: f.key }))} />}
           interest={

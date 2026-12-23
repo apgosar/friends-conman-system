@@ -43,8 +43,8 @@ export default async function TemplatesPage(props: PageProps<'/projects/[id]/tem
           subtitle="Upload .docx for agreements, HTML for others"
           actions={
             <>
-              <BackToProject projectId={id} />
               <ButtonLink href={`/projects/${id}/templates/new`} variant="primary"><Plus /> New Template</ButtonLink>
+              <BackToProject projectId={id} />
             </>
           }
         />

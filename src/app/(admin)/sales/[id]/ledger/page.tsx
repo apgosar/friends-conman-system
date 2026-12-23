@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
 import LedgerActions from '@/components/sales/LedgerActions'
-import { Alert, Badge, ButtonLink, Card, CardHeader, EmptyState, PageHeader, StatCard, StatusBadge, Table, Td } from '@/components/ui'
+import { Alert, BackLink, Badge, Card, CardHeader, EmptyState, PageHeader, StatCard, StatusBadge, Table, Td } from '@/components/ui'
 import { auth } from '@/lib/auth'
 import { can } from '@/lib/authz'
 import { floorLabel } from '@/lib/building-structure'
@@ -82,7 +82,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
                 isCancelled={isCancelled}
                 recipientCount={recipients.length}
               />
-              <ButtonLink href={`/sales/${id}`}>Back to Sale</ButtonLink>
+              <BackLink href={`/sales/${id}`}>Back to Sale</BackLink>
             </>
           }
         />

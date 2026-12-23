@@ -45,6 +45,19 @@ describe('icons', () => {
   })
 })
 
+describe('page actions', () => {
+  it('a "Back to …" button is the kit\'s BackLink (or BackToProject), never a hand-made link', () => {
+    expect(offenders(pages, /<(ButtonLink|Button|Link|a)\b[^>]*>\s*(<ArrowLeft[^>]*\/>\s*)?Back to\b/, ['src/components/ui/Button.tsx', 'src/components/projects/BackToProject.tsx'])).toEqual([])
+  })
+
+  it('the Back button is the last of a page\'s actions, so it sits in the same corner on every page', () => {
+    // after <BackLink …>…</BackLink> or <BackToProject … /> only the end of the actions may follow: </>, } or </div>
+    const back = /<BackLink\b[^]*?<\/BackLink>|<BackToProject\b[^>]*\/>/g
+    const notLast = pages.filter((f) => [...f.src.matchAll(back)].some((m) => !/^\s*(<\/>|\}|<\/div>|\))/.test(f.src.slice(m.index! + m[0].length))))
+    expect(notLast.map((f) => f.name)).toEqual([])
+  })
+})
+
 describe('shared helpers are the only implementation', () => {
   it('dates and numbers are formatted only in lib/format.ts', () => {
     expect(offenders(files, /toLocale(Date|Time)?String\(|Intl\.(NumberFormat|DateTimeFormat)/, ['src/lib/format.ts'])).toEqual([])

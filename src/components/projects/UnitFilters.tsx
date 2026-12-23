@@ -44,16 +44,20 @@ export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSele
 
   return (
     <div className="bv-toolbar">
-      {wings.length > 1 && (
-        <div className="bv-wings" role="group" aria-label="Wing">
-          {wings.map((wing, idx) => (
-            <Button key={wing.id} variant={idx === selectedWingIdx ? 'primary' : 'secondary'} aria-pressed={idx === selectedWingIdx} onClick={() => onSelectWing(idx)}>
-              {wingTitle(singleWing, wing.name)}
-            </Button>
-          ))}
+      {(wings.length > 1 || actions) && (
+        <div className="bv-wings">
+          {wings.length > 1 && (
+            <div className="bv-wings" role="group" aria-label="Wing">
+              {wings.map((wing, idx) => (
+                <Button key={wing.id} variant={idx === selectedWingIdx ? 'primary' : 'secondary'} aria-pressed={idx === selectedWingIdx} onClick={() => onSelectWing(idx)}>
+                  {wingTitle(singleWing, wing.name)}
+                </Button>
+              ))}
+            </div>
+          )}
+          {actions}
         </div>
       )}
-      {actions}
 
       <div className="bv-filters">
         <div className="bv-chips" role="group" aria-label="Unit type">

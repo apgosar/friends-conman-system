@@ -1,4 +1,3 @@
-import { ArrowLeft } from 'lucide-react'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { OUTSTANDING_SCHEDULE_STATUSES } from '@/lib/status'
@@ -9,7 +8,7 @@ import { redirect } from 'next/navigation'
 import { activeSale } from '@/lib/soft-delete'
 import { agingBucket, daysOverdue, outstandingAmount, OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { sumRupees } from '@/lib/money'
-import { Badge, ButtonLink, Card, CardHeader, EmptyState, Table, Td } from '@/components/ui'
+import { BackLink, Badge, ButtonLink, Card, CardHeader, EmptyState, PageHeader, Table, Td } from '@/components/ui'
 
 export default async function ReceivablesPage(props: PageProps<'/receivables'>) {
   const session = await auth()
@@ -55,9 +54,7 @@ export default async function ReceivablesPage(props: PageProps<'/receivables'>) 
     <>
       <TopNav title={pageTitle} subtitle={`${filtered.length} pending demands`} />
       <div className="admin-content">
-        <div className="mb-4">
-          <ButtonLink href="/dashboard" variant="ghost" size="sm"><ArrowLeft /> Back to Dashboard</ButtonLink>
-        </div>
+        <PageHeader actions={<BackLink href="/dashboard">Back to Dashboard</BackLink>} />
         
         <Card flush>
           <div className="p-5 pb-0">

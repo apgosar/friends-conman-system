@@ -43,6 +43,7 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | Show an inline message in a page or form | `Alert` | `src/components/ui/Alert.tsx` |
 | Show a status (Booked, Paid, Failed…) | `StatusBadge kind="…"` | `src/components/ui/Badge.tsx`, labels/colours in `src/lib/status.ts` |
 | Lay out a page | `PageHeader`, `Card`, `CardHeader`, `StatCard` | `src/components/ui/` |
+| A "Back to …" button | `BackLink href=…` (on a project's pages `BackToProject`), the **last** of the `PageHeader` actions | `src/components/ui/Button.tsx`, `src/components/projects/BackToProject.tsx` |
 | Show a table (stacks into cards on a phone) | `Table`, `Td label="…"`, `EmptyRow` | `src/components/ui/Table.tsx`, `EmptyState.tsx` |
 | Filter chips / pagination / tabs / steps | `FilterChips`, `Pagination`, `Tabs` (`Tabs bar`: a bottom bar on a phone), `StepBar` | `src/components/ui/` |
 | A mobile / WhatsApp number (starts with +91, any country allowed) | `PhoneField` (bare: `PhoneInput`); check with `normalizePhone`, show with `formatPhone` | `src/components/ui/Field.tsx`, `src/lib/phone.ts` |
@@ -154,6 +155,12 @@ If the thing you need is not in this table, search `src/lib` and `src/components
 **Icons** come only from `lucide-react` (https://lucide.dev/icons/): `import { Download } from 'lucide-react'`, then `<Download />` beside the words. An icon takes the size and colour of the text around it; an icon with no words beside it needs an `aria-label` on it or on its button. No emoji or symbol characters in screens or emails (a test checks screens). Reuse the icon already used for the same thing; message icons are `ALERT_ICON` in `Alert`, channel icons are `components/comms/ChannelIcon`. The one exception is the WhatsApp mark, `WhatsAppLogo` (lucide has no brand logos).
 
 **Page titles** are shown once, by `TopNav`. `PageHeader` has no title: it carries the page's description, badges and actions.
+
+**Page actions follow the same layout on every page** (a test checks the first two):
+- **Back is always `BackLink`** (`BackToProject` on a project's pages): same look, same arrow, same wording ("Back to Sale", "Back to Project"). Never a hand-made `ButtonLink` with "Back to".
+- **Back is always the last of the `PageHeader` actions**, so it sits in the top-right corner on every page; the page's own actions (New Template, Record Payment, Reorder…) come before it. A page with only a Back button still gives it to `PageHeader actions`, which puts it in the corner. Not inside a narrow centred column, not on the left. `PageHeader` keeps its actions to the right even when a long description pushes them onto a row of their own (`.page-actions` in `layout.css`); on a phone they stack under the description, left-aligned.
+- **Buttons that belong together share one gap.** Put them in one container (`page-actions`, `bv-wings`…) rather than next to each other in two containers, or the gap between the groups is wider than inside them (the Parking button after the wing buttons).
+- **A button for something optional shows only when there is something behind it.** The project page shows Tenants only when the project has tenants registered; do not show a button that leads to an empty page and has nothing to add there.
 
 Layout components (the app frame) are in `src/components/layout/`: `AppShell` (frame, toasts, mobile drawer), `Sidebar`, `TopNav`, `AppLogo` (the mark in the sidebar and on the sign-in page; it is `src/app/icon.svg`). The app frame is applied to everything under `src/app/(admin)/` by `src/app/(admin)/layout.tsx`.
 
@@ -310,7 +317,7 @@ CI runs the tests with `connection_limit=5` on purpose: a small pool exposes cod
 |---|---|---|
 | ESLint rules | `eslint.config.mjs` | no `alert`/`confirm`, no `console`, no fixed inline styles, no hex colours in components, the Next.js and TypeScript defaults. `lint:ci` has a **warning ceiling** (`--max-warnings N` in `package.json`): never raise it, lower it when you fix warnings |
 | API conventions | `tests/api-conventions.test.ts` | every route uses `apiError`/`route()`, never leaks `err.message`/stack, and checks the caller |
-| UI and shared-helper conventions | `tests/ui-conventions.test.ts` | no raw `fetch` in screens, no `<style>` blocks, no database import in components, no hand-built overlays, formatting only in `format.ts`, transactions only via `transaction()`, role names only via `roles`/`authz`, no raw PAN/Aadhaar on screens |
+| UI and shared-helper conventions | `tests/ui-conventions.test.ts` | no raw `fetch` in screens, no `<style>` blocks, no database import in components, no hand-built overlays, Back buttons only through `BackLink` and always the last action, formatting only in `format.ts`, transactions only via `transaction()`, role names only via `roles`/`authz`, no raw PAN/Aadhaar on screens |
 | Route wrapper and error vocabulary | `tests/route.test.ts` | permission, validation, error mapping |
 | Money, pricing, numbering, payments, sales | `tests/money*.test.ts`, `pricing-*.test.ts`, `payments.int.test.ts`, `sales.int.test.ts` | exactness, concurrency, one live sale per unit |
 | Documents, PDFs, messages | `tests/documents-payload.test.ts`, `pdf-renderer.test.ts`, `dispatcher.int.test.ts`, `comms-content.test.ts` | |

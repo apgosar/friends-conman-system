@@ -1,12 +1,11 @@
 'use client'
 
-import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
 import { TEMPLATE_TYPES, TEMPLATE_LIMITS, LETTERHEAD_TYPES, formatBytes, isMultiTemplateType } from '@/lib/template-constants'
 import TemplateTagReference from '@/components/projects/TemplateTagReference'
-import { Alert, Button, ButtonLink, Card, CardHeader, SelectField, TextField, TextareaField } from '@/components/ui'
+import { Alert, BackLink, Button, Card, CardHeader, PageHeader, SelectField, TextField, TextareaField } from '@/components/ui'
 import { errorMessage, fetchJson } from '@/lib/client/api'
 import { formatNumber } from '@/lib/format'
 import { highlightField } from '@/lib/client/forms'
@@ -76,10 +75,8 @@ export default function NewTemplatePage(props: { params: Promise<{ id: string }>
     <>
       <TopNav title="New Template" subtitle="Upload a new document template" />
       <div className="admin-content">
+        <PageHeader actions={<BackLink href={`/projects/${params.id}/templates`}>Back to Templates</BackLink>} />
         <div className="max-w-md mx-auto">
-          <div className="flex justify-end mb-4">
-            <ButtonLink href={`/projects/${params.id}/templates`}><ArrowLeft /> Back to Templates</ButtonLink>
-          </div>
           <Card>
             <CardHeader title="Template details" />
 
