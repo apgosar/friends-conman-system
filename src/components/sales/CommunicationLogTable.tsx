@@ -1,11 +1,12 @@
 'use client'
 
+import { Paperclip } from 'lucide-react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { EmptyState, Table } from '@/components/ui'
 import { commStatusBadge, commStatusLabel } from '@/lib/status'
 import { formatDateTime } from '@/lib/format'
-import { stripAttachmentBlock } from '@/lib/comms-content'
+import { getAttachments, messageMilestone, pdfViewUrl, stripAttachmentBlock } from '@/lib/comms-content'
 import MessageDetailsModal from '@/components/comms/MessageDetailsModal'
 const GROUP_WINDOW_MS = 60_000
 const CHANNEL_ORDER = ['EMAIL', 'WHATSAPP']
@@ -47,10 +48,8 @@ export default function CommunicationLogTable({ logs }: { logs: any[] }) {
         </thead>
         <tbody>
           {groups.map((log) => {
-            const demandMatch = log.messageContent?.match(/The milestone '(.*?)' is now complete/)
-            const paymentMatch = log.messageContent?.match(/Payment for '(.*?)' is now due/)
-            const receiptMatch = log.messageContent?.match(/MILESTONE:\s*(.*?)(?:\n|$)/)
-            const milestoneName = demandMatch ? demandMatch[1] : (paymentMatch ? paymentMatch[1] : (receiptMatch ? receiptMatch[1] : '—'))
+            const milestoneName = messageMilestone(log.messageContent) ?? '—'
+            const documents = getAttachments(log.logs[0]) // the receipt, demand letter, certificate... each opens in a new tab
             const fullText = log.messageContent ? stripAttachmentBlock(log.messageContent).trim() : '' // shown whole on hover; a click opens the details
             const snippet = fullText ? fullText.split('MILESTONE:')[0].trim().substring(0, 50) + '...' : '—'
             return (
@@ -61,7 +60,16 @@ export default function CommunicationLogTable({ logs }: { logs: any[] }) {
                     {log.logs.map((l: any) => <span key={l.id} className={`badge ${commStatusBadge(l.status)}`} title={commStatusLabel(l.status)}>{l.channel}</span>)}
                   </div>
                 </td>
-                <td>{log.type.replace(/_/g, ' ')}</td>
+                <td>
+                  <div className="flex flex-col gap-1">
+                    <span>{log.type.replace(/_/g, ' ')}</span>
+                    {documents.map((a, i) => (
+                      <a key={i} href={pdfViewUrl(a.path)} target="_blank" rel="noreferrer" className="link-btn inline-flex items-center gap-1 nowrap" onClick={(e) => e.stopPropagation()}>
+                        <Paperclip size={14} /> {a.label}
+                      </a>
+                    ))}
+                  </div>
+                </td>
                 <td>{milestoneName}</td>
                 <td className="text-muted truncate" style={{ maxWidth: 300 }} title={fullText || undefined}>{snippet}</td>
               </tr>

@@ -1,6 +1,6 @@
 'use client'
 
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Button, cn } from '@/components/ui'
 import { wingTitle } from '@/lib/building-structure'
 import { UNIT_COLORS } from '@/lib/status'
@@ -19,6 +19,7 @@ interface Props {
   onType: (type: string) => void
   typeCount: (type: string) => number
   statusCount: (status: string) => number
+  actions?: ReactNode // after the wing tabs, on their row (the Parking button)
 }
 
 const Count = ({ n }: { n: number }) => <span className="bv-chip-count">{n}</span>
@@ -29,7 +30,7 @@ const statusStyle = (status: string): CSSProperties => ({
 } as CSSProperties)
 
 /** Wing tabs plus the unit-type and status filters above the building. Counts say how many units each choice would show. */
-export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSelectWing, types, filters, onStatus, onType, typeCount, statusCount }: Props) {
+export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSelectWing, types, filters, onStatus, onType, typeCount, statusCount, actions }: Props) {
   const typeChip = (type: string, label: string) => (
     <button key={type} type="button" className={cn('bv-chip', filters.type === type && 'is-active')} aria-pressed={filters.type === type} onClick={() => onType(type)}>
       {label}<Count n={typeCount(type)} />
@@ -52,6 +53,7 @@ export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSele
           ))}
         </div>
       )}
+      {actions}
 
       <div className="bv-filters">
         <div className="bv-chips" role="group" aria-label="Unit type">

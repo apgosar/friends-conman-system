@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  sanitizeInline, buildCommContent, parseLegacyAttachments, getAttachments, resolveAttachmentUrl, stripAttachmentBlock, AttachmentError,
+  sanitizeInline, buildCommContent, parseLegacyAttachments, getAttachments, resolveAttachmentUrl, stripAttachmentBlock, AttachmentError, messageMilestone,
 } from '@/lib/comms-content'
 
 const APP = 'https://app.example.com'
@@ -48,5 +48,17 @@ describe('message content', () => {
     expect(getAttachments({ attachments: null, messageContent: 'Hi\n\nATTACHMENTS:\nDemand Letter|/api/documents/preview/demand-letter?saleId=1&milestoneName=A%20B' }))
       .toEqual([{ label: 'Demand Letter', path: '/api/documents/preview/demand-letter?saleId=1&milestoneName=A%20B' }])
     expect(getAttachments({ messageContent: 'no block' })).toEqual([])
+  })
+})
+
+describe('messageMilestone', () => {
+  it('reads the milestone or payment from demands, reminders and receipts', () => {
+    expect(messageMilestone("Dear A,\nThe milestone '1st Slab' is now complete. Please find...")).toBe('1st Slab')
+    expect(messageMilestone("Dear A,\nPayment for 'Booking Amount' is now due.")).toBe('Booking Amount')
+    expect(messageMilestone("This is a reminder that the payment for '2nd Slab' is pending. Amount outstanding: ₹1.")).toBe('2nd Slab')
+    expect(messageMilestone("This is a final reminder: the payment for 'Plinth' is overdue by 3 days.")).toBe('Plinth')
+    expect(messageMilestone('Thank you for your payment.\n\nMILESTONE: 3rd Slab\n\nATTACHMENTS:\nReceipt|/api/x')).toBe('3rd Slab')
+    expect(messageMilestone('Hello')).toBeNull()
+    expect(messageMilestone(null)).toBeNull()
   })
 })

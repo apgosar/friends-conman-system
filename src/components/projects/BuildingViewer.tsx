@@ -1,9 +1,9 @@
 'use client'
 
-import { Construction } from 'lucide-react'
+import { Car, Construction } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
-import { Alert, EmptyState, Modal, useConfirm, useToast } from '@/components/ui'
+import { Alert, ButtonLink, EmptyState, Modal, useConfirm, useToast } from '@/components/ui'
 import { wingTitle } from '@/lib/building-structure'
 import { isSaleable } from '@/lib/status'
 import { can } from '@/lib/authz'
@@ -253,6 +253,7 @@ export default function BuildingViewer({ projectId, view = '3d' }: { projectId: 
         onType={(type) => applyFilters(filterStatus, type)}
         typeCount={typeCount}
         statusCount={statusCount}
+        actions={<ButtonLink href={`/projects/${projectId}/parking`}><Car /> Parking</ButtonLink>}
       />
 
       <div className="bv-layout">

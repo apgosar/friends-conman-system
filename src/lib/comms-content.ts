@@ -60,6 +60,18 @@ export function stripAttachmentBlock(content: string): string {
   return (idx === -1 ? content : content.slice(0, idx)).trim()
 }
 
+/**
+ * The milestone or payment a message is about, read from its wording: a demand ("The milestone 'X' is now complete",
+ * "Payment for 'X' is now due"), a reminder ("the payment for 'X' is pending / overdue") or a receipt ("MILESTONE: X").
+ */
+export function messageMilestone(content: string | null | undefined): string | null {
+  if (!content) return null
+  const found = content.match(/milestone '(.*?)' is now complete/i)?.[1]
+    ?? content.match(/payment for '(.*?)'/i)?.[1]
+    ?? content.match(/MILESTONE:\s*(.*?)(?:\n|$)/)?.[1]
+  return found?.trim() || null
+}
+
 /** Rows written before the structured column existed carry the list only in the text. */
 export function parseLegacyAttachments(content: string): CommAttachment[] {
   const idx = content.lastIndexOf(`\n${ATTACHMENT_MARKER}\n`)
