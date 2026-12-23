@@ -91,6 +91,15 @@ describe('shared helpers are the only implementation', () => {
   })
 })
 
+describe('stylesheets', () => {
+  it('take every colour from tokens.css, so each theme can give it its own value', () => {
+    const raw = readdirSync(join(process.cwd(), 'src', 'styles')).filter((f) => f.endsWith('.css') && f !== 'tokens.css').flatMap((file) =>
+      readFileSync(join(process.cwd(), 'src', 'styles', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('\n')
+        .filter((line) => /:[^;{]*(#[0-9a-fA-F]{3,8}\b|\b(rgb|hsl)a?\()/.test(line)).map((line) => `${file}: ${line.trim()}`))
+    expect(raw).toEqual([])
+  })
+})
+
 // The rules in src/styles that keep every screen inside a phone's width with large figures and long names.
 // The full check (every screen at 320-1440 px on empty and stress data) is scripts/visual-check.mjs, run in CI.
 const STYLES = join(process.cwd(), 'src', 'styles')

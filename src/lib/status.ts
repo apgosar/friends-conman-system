@@ -8,6 +8,7 @@
  */
 
 import { PHONE_ERROR, normalizePhone } from '@/lib/phone'
+import type { Theme } from '@/lib/theme'
 
 export interface StatusStyle {
   label: string
@@ -37,15 +38,22 @@ export const POSSESSION_NOT_READY = 'Possession documents can be made once every
 export const UNIT_STATUS_ORDER = ['AVAILABLE', 'INQUIRY_RECEIVED', ...SALE_LIFECYCLE, 'NOT_FOR_SALE'] as const
 
 /**
- * Building-view colours (fill/stroke/top) + a distinct hex per status for charts.
+ * Building-view colours + a distinct hex per status for charts, for each theme. fill, stroke and top are the block that is drawn;
+ * soft and ink are a tag in the same colour: its background and the text on it (also a status written on the page).
  * Unsold stock is bright so it draws the eye; sold stock is deliberately muted and shares
  * one colour per stage group: Booked, Agreement/In Progress, Completed.
  */
+export interface BlockColor { fill: string; stroke: string; top: string; soft: string; ink: string }
+export type UnitColor = BlockColor & { hex: string }
+
+/** On dark a tag is the block's own colours: its dark face behind, its bright top as the text. */
+const onDark = <T extends { fill: string; top: string }>(c: T) => ({ ...c, soft: c.fill, ink: c.top })
+
 const BOOKED_TONE = { fill: '#3a2c14', stroke: '#9a6f1d', top: '#b9893a' }
 const SIGNED_TONE = { fill: '#1f2a44', stroke: '#3f5b94', top: '#5f7fb8' }
 const DONE_TONE = { fill: '#202326', stroke: '#51565b', top: '#7b8187' }
 
-export const UNIT_COLORS: Record<string, { fill: string; stroke: string; top: string; hex: string }> = {
+const DARK_UNITS: Record<string, { fill: string; stroke: string; top: string; hex: string }> = {
   AVAILABLE:          { fill: '#052e16', stroke: '#16a34a', top: '#22c55e', hex: '#22c55e' },
   INQUIRY_RECEIVED:   { fill: '#134e4a', stroke: '#0d9488', top: '#14b8a6', hex: '#14b8a6' },
   BOOKED:             { ...BOOKED_TONE, hex: '#f59e0b' },
@@ -56,6 +64,29 @@ export const UNIT_COLORS: Record<string, { fill: string; stroke: string; top: st
   // Common areas (refuge area, society office...). Also drawn with a hatched, low shape so it never relies on colour alone.
   NOT_FOR_SALE:       { fill: '#1e293b', stroke: '#64748b', top: '#94a3b8', hex: '#94a3b8' },
 }
+
+// On light the white unit numbers need a deeper top than on dark, and the faces are lighter so the building does not turn black
+const BOOKED_LIGHT = { fill: '#a98a4e', stroke: '#6f521a', top: '#8a6420', soft: '#f6ecd6', ink: '#6b4a10' }
+const SIGNED_LIGHT = { fill: '#7f97c4', stroke: '#33496f', top: '#4a659b', soft: '#e3e9f5', ink: '#2f4672' }
+const DONE_LIGHT = { fill: '#9aa0a6', stroke: '#4b5055', top: '#686e74', soft: '#e9eaec', ink: '#43484d' }
+
+const LIGHT_UNITS: Record<string, UnitColor> = {
+  AVAILABLE:          { fill: '#4cae6e', stroke: '#14532d', top: '#15803d', soft: '#dcfce7', ink: '#166534', hex: '#15803d' },
+  INQUIRY_RECEIVED:   { fill: '#4aa79f', stroke: '#134e4a', top: '#0f766e', soft: '#ccfbf1', ink: '#115e59', hex: '#0f766e' },
+  BOOKED:             { ...BOOKED_LIGHT, hex: '#b45309' },
+  AGREEMENT_DONE:     { ...SIGNED_LIGHT, hex: '#2563eb' },
+  IN_PROGRESS:        { ...SIGNED_LIGHT, hex: '#4f46e5' },
+  ALL_PAID:           { ...DONE_LIGHT, hex: '#0e7490' },
+  HANDOVER_COMPLETED: { ...DONE_LIGHT, hex: '#6b645f' },
+  NOT_FOR_SALE:       { fill: '#a9b5c6', stroke: '#475569', top: '#64748b', soft: '#e2e8f0', ink: '#475569', hex: '#64748b' },
+}
+
+const UNIT_COLORS: Record<Theme, Record<string, UnitColor>> = {
+  dark: Object.fromEntries(Object.entries(DARK_UNITS).map(([status, c]) => [status, onDark(c)])),
+  light: LIGHT_UNITS,
+}
+/** The colour of each unit status in a theme (screens get the theme from useTheme()). */
+export const unitColors = (theme: Theme) => UNIT_COLORS[theme]
 
 /** Legend for the building view: statuses that share a colour are listed together. */
 export const UNIT_COLOR_LEGEND: { label: string; statuses: string[] }[] = [
@@ -219,11 +250,19 @@ export const PARKING_STATUS: Record<string, StatusStyle> = {
 }
 
 /** Parking 3D view colours (same tones as the badges): the bay floor, its lines, and the car on a taken space. */
-export const PARKING_COLORS: Record<string, { fill: string; stroke: string; top: string }> = {
-  AVAILABLE: { fill: '#0f3d24', stroke: '#22c55e', top: '#4ade80' },
-  SOLD:      { fill: '#1e3a5f', stroke: '#3b82f6', top: '#60a5fa' },
-  ALLOTTED:  { fill: '#4a3410', stroke: '#d97706', top: '#f59e0b' },
+const PARKING_COLORS: Record<Theme, Record<string, BlockColor>> = {
+  dark: {
+    AVAILABLE: onDark({ fill: '#0f3d24', stroke: '#22c55e', top: '#4ade80' }),
+    SOLD:      onDark({ fill: '#1e3a5f', stroke: '#3b82f6', top: '#60a5fa' }),
+    ALLOTTED:  onDark({ fill: '#4a3410', stroke: '#d97706', top: '#f59e0b' }),
+  },
+  light: {
+    AVAILABLE: { fill: '#14532d', stroke: '#15803d', top: '#22c55e', soft: '#dcfce7', ink: '#166534' },
+    SOLD:      { fill: '#1e40af', stroke: '#2563eb', top: '#60a5fa', soft: '#dbeafe', ink: '#1e40af' },
+    ALLOTTED:  { fill: '#92400e', stroke: '#d97706', top: '#f59e0b', soft: '#fef3c7', ink: '#92400e' },
+  },
 }
+export const parkingColor = (theme: Theme, status: string): BlockColor => PARKING_COLORS[theme][status] ?? PARKING_COLORS[theme].SOLD
 
 // ── Projects ───────────────────────────────────────────────────────────────────
 

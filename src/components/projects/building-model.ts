@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
-import { UNIT_COLORS, UNIT_STATUS_ORDER, unitStatusLabel, isUnsold } from '@/lib/status'
+import { UNIT_STATUS_ORDER, unitColors, unitStatusLabel, isUnsold, type BlockColor } from '@/lib/status'
+import type { Theme } from '@/lib/theme'
 
 // ─── Data shapes returned by /api/projects/[id]/building-view ────────────────
 
@@ -42,15 +43,17 @@ export interface WingData {
 
 // ─── Colours and filters (labels and colours come from lib/status.ts so every screen agrees) ──
 
-export const STATUS_COLOR: Record<string, { fill: string; stroke: string; top: string; label: string }> = Object.fromEntries(
-  UNIT_STATUS_ORDER.map((s) => [s, { ...UNIT_COLORS[s], label: unitStatusLabel(s) }]),
-)
+const KNOWN_STATUSES: readonly string[] = UNIT_STATUS_ORDER
+/** The statuses a unit can be filtered by, in order. */
+export const FILTER_STATUSES = UNIT_STATUS_ORDER.filter((s) => s !== 'AVAILABLE' && s !== 'NOT_FOR_SALE')
 
-const DEFAULT_COLOR = { fill: '#1c1917', stroke: '#71717a', top: '#9ca3af', label: 'Unknown' }
-
-export function getStatusColor(status: string) {
-  return STATUS_COLOR[status] ?? DEFAULT_COLOR
+const DEFAULT_COLOR: Record<Theme, BlockColor> = {
+  dark: { fill: '#1c1917', stroke: '#71717a', top: '#9ca3af', soft: '#1c1917', ink: '#9ca3af' },
+  light: { fill: '#a8a29e', stroke: '#57534e', top: '#6b645f', soft: '#e7e5e4', ink: '#44403c' },
 }
+
+export const getStatusColor = (status: string, theme: Theme): BlockColor => unitColors(theme)[status] ?? DEFAULT_COLOR[theme]
+export const statusName = (status: string) => (KNOWN_STATUSES.includes(status) ? unitStatusLabel(status) : 'Unknown')
 
 // 'UNSOLD' is a quick filter covering Available + Inquiry Received
 export const statusMatches = (filter: string, status: string) =>
@@ -59,8 +62,7 @@ export const statusMatches = (filter: string, status: string) =>
 export const prefersReducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Custom properties that tint an element in a unit's status colour (read by building.css). */
-export const tint = (status: string): CSSProperties => {
-  const c = getStatusColor(status)
-  return { '--tint-fill': c.fill, '--tint-stroke': c.stroke, '--tint-top': c.top } as CSSProperties
-}
+/** Custom properties that tint an element in a status colour (read by building.css). */
+export const tintOf = (c: BlockColor): CSSProperties =>
+  ({ '--tint-top': c.top, '--tint-stroke': c.stroke, '--tint-soft': c.soft, '--tint-ink': c.ink } as CSSProperties)
+export const tint = (status: string, theme: Theme): CSSProperties => tintOf(getStatusColor(status, theme))

@@ -118,7 +118,7 @@
 .nav-item.active {
   background: var(--color-primary-light);
   color: var(--color-primary);
-  border-color: rgba(99, 102, 241, 0.2);
+  border-color: var(--color-primary-border);
 }
 
 .nav-item-icon .lucide { width: 18px; height: 18px; }
@@ -251,6 +251,7 @@
 .user-menu-name { font-weight: 600; color: var(--text-primary); }
 .user-menu-meta { color: var(--text-muted); font-size: var(--text-xs); margin-top: var(--space-1); overflow-wrap: anywhere; }
 .user-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: none; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--text-base); font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
+.user-menu-theme { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 10px; color: var(--text-secondary); font-size: var(--text-base); font-weight: 500; }
 .user-menu-item:hover, .user-menu-item:focus-visible { background: var(--bg-muted); color: var(--text-primary); }
 .about-list { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
 .about-list dt { color: var(--text-muted); }

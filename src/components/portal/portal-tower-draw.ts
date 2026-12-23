@@ -1,4 +1,6 @@
 import { drawTile, FLOOR_GAP, GAP, TH, TD, TW, tileDepth } from '@/components/projects/building-draw'
+import { scenePalette, type ScenePalette } from '@/components/projects/scene-palette'
+import type { Theme } from '@/lib/theme'
 
 export interface PortalFloorUnit {
   id: string
@@ -23,13 +25,9 @@ export interface PortalTowerSceneInput {
 const HW = TW / 2
 const QH = TH / 2
 
-const DONE_COLORS = { fill: '#1e3a5f', stroke: '#60a5fa', top: '#93c5fd' }
-const ACTIVE_COLORS = { fill: '#451a03', stroke: '#f59e0b', top: '#fbbf24' }
-const HOME_DONE_COLORS = { fill: '#064e3b', stroke: '#10b981', top: '#34d399' }
-const HOME_PENDING_COLORS = { fill: '#134e4a', stroke: '#2dd4bf', top: '#5eead4' }
-
 function drawBlueprintTile(
   ctx: CanvasRenderingContext2D,
+  pal: ScenePalette['tower'],
   x: number,
   y: number,
   category: string,
@@ -38,9 +36,9 @@ function drawBlueprintTile(
   const depth = tileDepth(category)
   ctx.save()
   ctx.setLineDash(isBuyerHome ? [] : [5, 4])
-  const stroke = isBuyerHome ? '#2dd4bf' : 'rgba(56, 189, 248, 0.55)'
-  const fillTop = isBuyerHome ? 'rgba(20, 184, 166, 0.35)' : 'rgba(14, 116, 144, 0.14)'
-  const fillSide = isBuyerHome ? 'rgba(15, 118, 110, 0.30)' : 'rgba(15, 23, 42, 0.22)'
+  const stroke = isBuyerHome ? pal.homeLine : pal.pendingLine
+  const fillTop = isBuyerHome ? pal.homeTop : pal.pendingTop
+  const fillSide = isBuyerHome ? pal.homeSide : pal.pendingSide
 
   // Top diamond
   ctx.beginPath()
@@ -97,7 +95,8 @@ export function computePortalTowerDimensions(floors: PortalTowerFloor[]) {
  *   - Buyer's own flat: highlighted with an emerald badge ("YOUR HOME · <unitNumber>")
  * Zero information about other buyers or other units' booking statuses is rendered.
  */
-export function drawPortalTower(ctx: CanvasRenderingContext2D, input: PortalTowerSceneInput) {
+export function drawPortalTower(ctx: CanvasRenderingContext2D, input: PortalTowerSceneInput, theme: Theme) {
+  const pal = scenePalette(theme)
   const { visible, rowStep, widest, logicalW } = computePortalTowerDimensions(input.floors)
   if (visible.length === 0) return
 
@@ -112,8 +111,8 @@ export function drawPortalTower(ctx: CanvasRenderingContext2D, input: PortalTowe
   ctx.translate(originX + rowWidth / 2, baseY + 16)
   ctx.scale(1, 0.14)
   const shadow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius)
-  shadow.addColorStop(0, 'rgba(0,0,0,0.55)')
-  shadow.addColorStop(1, 'rgba(0,0,0,0)')
+  shadow.addColorStop(0, pal.groundShadow)
+  shadow.addColorStop(1, pal.shadowEnd)
   ctx.fillStyle = shadow
   ctx.beginPath()
   ctx.arc(0, 0, radius, 0, Math.PI * 2)
@@ -122,8 +121,8 @@ export function drawPortalTower(ctx: CanvasRenderingContext2D, input: PortalTowe
 
   // Plinth base
   ctx.save()
-  ctx.fillStyle = input.plinthCompleted ? '#334155' : 'rgba(30, 41, 59, 0.45)'
-  ctx.strokeStyle = input.plinthCompleted ? 'rgba(148,163,184,0.45)' : 'rgba(56,189,248,0.45)'
+  ctx.fillStyle = input.plinthCompleted ? pal.tower.plinth : pal.tower.plinthPending
+  ctx.strokeStyle = input.plinthCompleted ? pal.tower.plinthEdge : pal.tower.plinthPendingEdge
   if (!input.plinthCompleted) ctx.setLineDash([6, 4])
   ctx.beginPath()
   ctx.roundRect(originX - 16, baseY + 2, rowWidth + 32, 10, 4)
@@ -148,10 +147,10 @@ export function drawPortalTower(ctx: CanvasRenderingContext2D, input: PortalTowe
     ctx.textAlign = 'right'
     ctx.textBaseline = 'middle'
     ctx.font = '700 11px Inter, sans-serif'
-    ctx.fillStyle = isConstructed ? '#e2e8f0' : isActiveDeck ? '#fbbf24' : '#64748b'
+    ctx.fillStyle = isConstructed ? pal.tower.floorDone : isActiveDeck ? pal.tower.floorActive : pal.tower.floorPending
     ctx.fillText(floor.floorNumber === 0 ? 'G' : `F${floor.floorNumber}`, lx, ly - 4)
     ctx.font = '600 9px Inter, sans-serif'
-    ctx.fillStyle = isConstructed ? '#60a5fa' : isActiveDeck ? '#f59e0b' : '#475569'
+    ctx.fillStyle = isConstructed ? pal.tower.noteDone : isActiveDeck ? pal.tower.noteActive : pal.tower.notePending
     ctx.fillText(isConstructed ? 'built' : isActiveDeck ? 'in progress' : 'pending', lx, ly + 7)
     ctx.restore()
 
@@ -162,9 +161,10 @@ export function drawPortalTower(ctx: CanvasRenderingContext2D, input: PortalTowe
       if (isConstructed) {
         drawTile(
           ctx,
+          pal,
           x,
           y,
-          isHome ? HOME_DONE_COLORS : DONE_COLORS,
+          isHome ? pal.tower.homeDone : pal.tower.done,
           isHome,
           unit.category,
           { windows: 3, lit: isHome },
@@ -172,15 +172,16 @@ export function drawPortalTower(ctx: CanvasRenderingContext2D, input: PortalTowe
       } else if (isActiveDeck) {
         drawTile(
           ctx,
+          pal,
           x,
           y,
-          isHome ? HOME_PENDING_COLORS : ACTIVE_COLORS,
+          isHome ? pal.tower.homePending : pal.tower.active,
           isHome,
           unit.category,
           { windows: 3, lit: false },
         )
       } else {
-        drawBlueprintTile(ctx, x, y, unit.category, isHome)
+        drawBlueprintTile(ctx, pal.tower, x, y, unit.category, isHome)
       }
 
       // Unit number label only on the buyer's own flat (privacy-safe)

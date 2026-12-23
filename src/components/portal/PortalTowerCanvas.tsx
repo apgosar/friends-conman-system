@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui'
+import { useTheme } from '@/lib/client/theme'
 import { computePortalTowerDimensions, drawPortalTower, type PortalTowerFloor } from './portal-tower-draw'
 
 interface PortalTowerCanvasProps {
@@ -19,6 +20,7 @@ export default function PortalTowerCanvas({
   constructedFloors,
   plinthCompleted,
 }: PortalTowerCanvasProps) {
+  const theme = useTheme()
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [containerW, setContainerW] = useState(0)
@@ -53,8 +55,8 @@ export default function PortalTowerCanvas({
       buyerUnitId,
       constructedFloors,
       plinthCompleted,
-    })
-  }, [dims, floors, buyerUnitId, constructedFloors, plinthCompleted, scale])
+    }, theme)
+  }, [dims, floors, buyerUnitId, constructedFloors, plinthCompleted, scale, theme])
 
   return (
     <div ref={wrapRef} className="portal-tower-wrap">

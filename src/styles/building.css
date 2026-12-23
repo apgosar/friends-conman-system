@@ -1,7 +1,7 @@
 /* ───────────────────────────────────────────
    Building view (3D canvas, unit table, unit panel)
    Colours that depend on a unit's status arrive as custom properties from lib/status.ts:
-   --tint-fill, --tint-stroke, --tint-top.
+   --tint-top and --tint-stroke (the block), --tint-soft and --tint-ink (a pale fill and the text on it).
 ─────────────────────────────────────────── */
 
 .bv { position: relative; }
@@ -60,7 +60,7 @@
 .bv-legend-shapes { border-top: 1px dashed var(--border-color); align-items: center; }
 .bv-legend-note { font-size: var(--text-xs); color: var(--text-muted); }
 .bv-shape { color: var(--text-secondary); }
-.bv-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; color: #fff; font-size: 0.6rem; font-weight: 700; }
+.bv-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; color: var(--text-on-primary); font-size: 0.6rem; font-weight: 700; }
 .bv-dot-inquiry { background: var(--bv-inquiry); }
 .bv-dot-expiring { background: var(--bv-expiring); }
 
@@ -69,17 +69,17 @@
   padding: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--text-primary);
   background: var(--bg-card); border: 1px solid var(--tint-stroke); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
 }
-.bv-tooltip-unit { font-weight: 700; color: var(--tint-top); margin-bottom: 2px; }
+.bv-tooltip-unit { font-weight: 700; color: var(--tint-ink); margin-bottom: 2px; }
 .bv-tooltip-line { font-size: var(--text-xs); color: var(--text-secondary); }
 .bv-tooltip-muted { font-size: var(--text-xs); color: var(--text-muted); margin-top: 2px; }
 .bv-tooltip-hint { font-size: var(--text-2xs); color: var(--text-disabled); margin-top: 4px; }
-.bv-tooltip-inquiry { font-size: var(--text-xs); margin-top: 2px; color: #2dd4bf; }
+.bv-tooltip-inquiry { font-size: var(--text-xs); margin-top: 2px; color: var(--bv-inquiry-text); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Loading placeholder */
 .bv-skeleton { border-radius: var(--radius-lg); border: 1px solid var(--border-color); background: var(--bv-stage-bg); padding: 24px 28px 28px; }
-.bv-skel { border-radius: 8px; background: linear-gradient(90deg, rgba(148,163,184,0.10) 25%, rgba(148,163,184,0.22) 50%, rgba(148,163,184,0.10) 75%); background-size: 200% 100%; animation: bv-shimmer 1.4s ease-in-out infinite; }
+.bv-skel { border-radius: 8px; background: linear-gradient(90deg, var(--bv-skel-base) 25%, var(--bv-skel-shine) 50%, var(--bv-skel-base) 75%); background-size: 200% 100%; animation: bv-shimmer 1.4s ease-in-out infinite; }
 .bv-skel-row { display: flex; justify-content: center; gap: 10px; margin-bottom: 12px; }
 .bv-skel-tile { width: 96px; height: 46px; transform: skewY(-6deg); }
 .bv-skel-title { width: 160px; height: 14px; margin-bottom: 22px; }
@@ -101,8 +101,8 @@
   background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg);
   overflow: hidden; animation: slideUp 200ms ease;
 }
-.bv-panel-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-color); background: var(--tint-fill); }
-.bv-panel-unit { font-weight: 700; font-size: var(--text-lg); color: var(--tint-top); }
+.bv-panel-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-color); background: var(--tint-soft); }
+.bv-panel-unit { font-weight: 700; font-size: var(--text-lg); color: var(--tint-ink); }
 .bv-panel-wing { font-size: var(--text-sm); color: var(--text-muted); }
 .bv-panel-close { background: none; border: none; color: var(--text-muted); font-size: var(--text-xl); line-height: 1; min-width: 36px; min-height: 36px; cursor: pointer; }
 .bv-panel-body { display: flex; flex-direction: column; gap: var(--space-3); flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-4); }
@@ -111,12 +111,12 @@
 .bv-plan img { display: block; width: 100%; opacity: 0.92; cursor: zoom-in; }
 .bv-plan::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 32px; background: linear-gradient(to top, var(--bg-card) 0%, transparent 100%); pointer-events: none; }
 .bv-plan-tag { position: absolute; z-index: 2; padding: 2px 8px; border-radius: var(--radius-full); font-size: var(--text-2xs); font-weight: 700; }
-.bv-plan-config { top: 8px; left: 8px; background: var(--tint-fill); border: 1px solid var(--tint-stroke); color: var(--tint-top); }
-.bv-plan-area { top: 8px; right: 8px; background: rgba(0, 0, 0, 0.6); color: var(--text-secondary); backdrop-filter: blur(4px); }
-.bv-plan-enlarge { bottom: 8px; right: 8px; z-index: 3; padding: 4px 12px; border: none; background: rgba(0, 0, 0, 0.6); color: var(--text-primary); backdrop-filter: blur(4px); cursor: pointer; }
-.bv-plan-large { display: block; max-width: 100%; max-height: 75svh; margin: 0 auto; object-fit: contain; background: #fff; border-radius: var(--radius-md); }
+.bv-plan-config { top: 8px; left: 8px; background: var(--tint-soft); border: 1px solid var(--tint-stroke); color: var(--tint-ink); }
+.bv-plan-area { top: 8px; right: 8px; background: var(--on-image-bg); color: var(--on-image-text-soft); backdrop-filter: blur(4px); }
+.bv-plan-enlarge { bottom: 8px; right: 8px; z-index: 3; padding: 4px 12px; border: none; background: var(--on-image-bg); color: var(--on-image-text); backdrop-filter: blur(4px); cursor: pointer; }
+.bv-plan-large { display: block; max-width: 100%; max-height: 75svh; margin: 0 auto; object-fit: contain; background: var(--bg-paper); border-radius: var(--radius-md); }
 
-.bv-status-pill { align-self: center; padding: 5px 16px; border-radius: var(--radius-full); background: var(--tint-fill); border: 1px solid var(--tint-stroke); color: var(--tint-top); font-weight: 700; font-size: var(--text-sm); letter-spacing: 0.05em; }
+.bv-status-pill { align-self: center; padding: 5px 16px; border-radius: var(--radius-full); background: var(--tint-soft); border: 1px solid var(--tint-stroke); color: var(--tint-ink); font-weight: 700; font-size: var(--text-sm); letter-spacing: 0.05em; }
 .bv-box { background: var(--bg-surface); border-radius: var(--radius-md); padding: var(--space-3); }
 
 /* Inquiry card */

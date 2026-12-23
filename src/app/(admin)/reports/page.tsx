@@ -3,7 +3,8 @@
 import { Banknote, Building2, ClipboardList, ClockAlert, Download, TrendingUp, Warehouse } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import TopNav from '@/components/layout/TopNav'
-import { UNIT_COLORS, unitStatusLabel } from '@/lib/status'
+import { useTheme } from '@/lib/client/theme'
+import { unitColors, unitStatusLabel } from '@/lib/status'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend, AreaChart, Area,
@@ -47,6 +48,7 @@ function CustomPieLabel({ cx, cy, midAngle, outerRadius, name, percent }: any) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function ReportsPage() {
+  const statusColors = unitColors(useTheme())
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'sales' | 'inventory' | 'collections'>('sales')
@@ -200,7 +202,7 @@ export default function ReportsPage() {
                   <ResponsiveContainer width="100%" height={280}>
                     <PieChart>
                       <Pie data={inventoryStatus} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={100} paddingAngle={3} labelLine={false} label={<CustomPieLabel />}>
-                        {inventoryStatus.map((d: any, i: number) => <Cell key={i} fill={UNIT_COLORS[d.name]?.hex ?? COLORS[i % COLORS.length]} />)}
+                        {inventoryStatus.map((d: any, i: number) => <Cell key={i} fill={statusColors[d.name]?.hex ?? COLORS[i % COLORS.length]} />)}
                       </Pie>
                       <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(val: any) => [val, 'Units']} />
                     </PieChart>
@@ -212,7 +214,7 @@ export default function ReportsPage() {
                 {inventoryStatus?.map((d: any) => {
                   const total = inventoryStatus.reduce((s: number, x: any) => s + x.value, 0)
                   const pct = total ? Math.round((d.value / total) * 100) : 0
-                  const color = UNIT_COLORS[d.name]?.hex ?? COLORS[0]
+                  const color = statusColors[d.name]?.hex ?? COLORS[0]
                   return (
                     <Card key={d.name}>
                       <div className="flex justify-between mb-2">

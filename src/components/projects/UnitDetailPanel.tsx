@@ -2,6 +2,7 @@
 
 import { ArrowRight, Maximize2, Plus, X } from 'lucide-react'
 import { Button, ButtonLink } from '@/components/ui'
+import { useTheme } from '@/lib/client/theme'
 import { formatRupees } from '@/lib/format'
 import { typicalFloorPlanFile } from '@/lib/floor-plan'
 import { isUnsold, unitStatusLabel } from '@/lib/status'
@@ -39,7 +40,8 @@ const Row = ({ label, children }: { label: string; children: React.ReactNode }) 
 /** Floor plan, details, sale link or "create quote", and past inquiries for the unit picked in the building or table. */
 export default function UnitDetailPanel(p: Props) {
   const { unit } = p
-  const style = { ...tint(unit.status), ...(p.height ? { '--bv-panel-h': `${p.height}px` } : {}) } as React.CSSProperties
+  const theme = useTheme()
+  const style = { ...tint(unit.status, theme), ...(p.height ? { '--bv-panel-h': `${p.height}px` } : {}) } as React.CSSProperties
 
   return (
     <aside className="bv-panel" style={style} aria-label={`Unit ${unit.unitNumber}`}>

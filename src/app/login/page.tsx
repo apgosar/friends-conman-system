@@ -5,7 +5,7 @@ import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { buildTitle, versionLabel } from '@/lib/version'
 import { ERROR_KINDS } from '@/lib/errors'
-import { Alert, Button, TextField } from '@/components/ui'
+import { Alert, Button, TextField, ThemeSwitch } from '@/components/ui'
 import AppLogo from '@/components/layout/AppLogo'
 
 export default function LoginPage() {
@@ -54,6 +54,7 @@ export default function LoginPage() {
             {loading ? 'Signing in…' : 'Sign In'}
           </Button>
         </form>
+        <div className="auth-theme"><ThemeSwitch /></div>
         <div title={buildTitle()} className="mt-5 text-center text-xs text-muted">{versionLabel()}</div>
       </div>
     </div>

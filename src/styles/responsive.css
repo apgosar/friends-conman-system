@@ -226,6 +226,7 @@
   .nav-item { min-height: var(--tap-target); }
   .page-btn { width: 40px; height: 40px; }
   .tab { min-height: 40px; }
+  .theme-switch-btn { width: var(--tap-target); height: var(--tap-target); }
   .badge.pill-filter, button.badge { min-height: 36px; padding-inline: 12px; }
 }
 

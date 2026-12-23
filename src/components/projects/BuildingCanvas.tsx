@@ -4,7 +4,8 @@ import { User } from 'lucide-react'
 import { useMemo, type Ref } from 'react'
 import { UNIT_COLOR_LEGEND, unitStatusLabel } from '@/lib/status'
 import { categoryLabel } from '@/lib/building-structure'
-import { getStatusColor, tint, type UnitData, type WingData } from './building-model'
+import { useTheme } from '@/lib/client/theme'
+import { statusName, tint, type UnitData, type WingData } from './building-model'
 import { TW, computeLayout, drawOverlay, drawScene, hitTest } from './building-draw'
 import IsoStage, { type IsoScene } from './IsoStage'
 import { Button } from '@/components/ui'
@@ -73,18 +74,19 @@ interface Props {
 }
 
 export default function BuildingCanvas({ wing, title, filterStatus, filterType, selectedUnitId, onSelect, onClearFilters, outerRef }: Props) {
-  const layout = useMemo(() => computeLayout(wing, filterStatus, filterType), [wing, filterStatus, filterType])
+  const theme = useTheme()
+  const layout = useMemo(() => computeLayout(wing, filterStatus, filterType, theme), [wing, filterStatus, filterType, theme])
   const scene = useMemo<IsoScene>(() => ({
     empty: layout.empty,
     logicalW: layout.logicalW,
     logicalH: layout.logicalH,
-    drawBase: (ctx) => drawScene(ctx, layout),
-    drawOverlay: (ctx, s) => drawOverlay(ctx, layout, s),
+    drawBase: (ctx) => drawScene(ctx, layout, theme),
+    drawOverlay: (ctx, s) => drawOverlay(ctx, layout, s, theme),
     hitTest: (x, y) => hitTest(layout, x, y)?.unit.id ?? null,
     nav: layout.nav.map((row) => row.map((t) => t.unit.id)),
     navPos: layout.navPos,
     box: (id) => { const t = layout.tileById.get(id); return t ? { left: t.x, right: t.x + TW, top: t.y - 34, bottom: t.y + 62 } : null },
-  }), [layout])
+  }), [layout, theme])
 
   const floors = wing.floors.filter((f) => f.units.length > 0).length
   const unitCount = wing.floors.reduce((s, f) => s + f.units.length, 0)
@@ -108,13 +110,13 @@ export default function BuildingCanvas({ wing, title, filterStatus, filterType, 
         const u = unitOf(id)?.unit
         if (!u) return null
         return {
-          style: tint(u.status),
+          style: tint(u.status, theme),
           body: (
             <>
               <div className="bv-tooltip-unit">{u.unitNumber}</div>
               <div className="bv-tooltip-line">{u.configuration} · {u.carpetAreaSqft} sqft</div>
               <div className="bv-tooltip-muted">
-                {u.buyerName || u.bookedByName ? <><User /> {u.buyerName ?? u.bookedByName}</> : getStatusColor(u.status).label}
+                {u.buyerName || u.bookedByName ? <><User /> {u.buyerName ?? u.bookedByName}</> : statusName(u.status)}
               </div>
               {u.openInquiries > 0 && (
                 <div className="bv-tooltip-inquiry">{u.openInquiries} open inquir{u.openInquiries === 1 ? 'y' : 'ies'}{u.quoteExpiring ? ' · quote expiring' : ''}</div>
@@ -137,7 +139,7 @@ export default function BuildingCanvas({ wing, title, filterStatus, filterType, 
           <div className="bv-legend">
             {UNIT_COLOR_LEGEND.map((group) => (
               <div key={group.label} className="bv-legend-item">
-                <span className="bv-swatch" style={tint(group.statuses[0])} />
+                <span className="bv-swatch" style={tint(group.statuses[0], theme)} />
                 <span>{group.label}</span>
               </div>
             ))}
