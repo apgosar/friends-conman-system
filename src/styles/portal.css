@@ -34,7 +34,7 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
-  flex: 1 1 0;
+  flex: 1 1 140px; /* on the narrowest phones the buttons go under the name instead of squeezing it */
 }
 
 .portal-topbar-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
@@ -57,6 +57,9 @@
 }
 
 .portal-brand-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
@@ -114,6 +117,22 @@
 
 .portal-price-notes { margin-top: auto; padding-top: var(--space-4); font-size: var(--text-sm); color: var(--text-muted); display: grid; gap: var(--space-1); }
 .portal-building-count { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 700; margin-bottom: var(--space-3); }
+
+.portal-updates { list-style: none; padding: 0; margin: 0; }
+.portal-updates li + li { border-top: 1px solid var(--border-color); }
+.portal-update {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--tap-target);
+  padding: var(--space-3) 0; background: none; border: none; cursor: pointer; text-align: left;
+  font: inherit; font-size: var(--text-base); color: var(--text-primary);
+}
+.portal-update .lucide { width: 18px; height: 18px; flex: none; color: var(--text-muted); }
+.portal-update:hover .portal-update-text { color: var(--color-primary); }
+.portal-update:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+.portal-update-text { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.portal-update-date { display: block; font-size: var(--text-sm); color: var(--text-muted); }
+
+.portal-office { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.portal-office-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 
 /* ── Admin elevation alignment box (Edit Project -> Building render) ─────── */
 
@@ -353,5 +372,7 @@
 
 @media (max-width: 700px) {
   .portal-signout-text { display: none; }
+  .portal-office-actions { width: 100%; }
+  .portal-office-actions .btn { flex: 1 1 0; }
   .portal-home-grid { grid-template-columns: minmax(0, 1fr); }
 }

@@ -98,6 +98,8 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | Sale ledger (Statement of Account from booking: demands, grouped receipts, TDS, interest, waivers, A4 PDF and 1-click WhatsApp share via `LEDGER_TEMPLATE`) | `buildSaleLedger`, `ledgerWhatsappRecipients`; `loadSaleForLedger`, `renderSaleLedgerPdf`; `GET /api/documents/preview/ledger`, `POST /api/sales/[id]/ledger/share` | `src/lib/ledger.ts`, `src/lib/ledger-pdf.ts`, `src/app/(admin)/sales/[id]/ledger/page.tsx` |
 | Company letterhead for quotations and ledgers (accepts DOCX, PDF, PNG or JPG; DOCX converted once to vector PDF and composited underneath every page with `pdf-lib`) | `prepareLetterheadUpload`, `loadLetterhead`, `applyPdfLetterhead` | `src/lib/letterhead.ts`, `src/app/api/companies/[id]/letterhead/route.ts` |
 | The Customer Portal's landing page figures: what to pay now (worked out stage by stage, so an advance never hides a due amount), days left or late, and the price split into paid, due now and later (always adding up in whole rupees) | `portalHomeSummary`, `stageAmounts`, `dueInWords` | `src/lib/portal/home-summary.ts`, shown by `src/components/portal/PortalHome.tsx` |
+| The Customer Portal's latest updates, and whether the expected completion month is shown | `portalUpdates`, `completionToShow` | `src/lib/portal/updates.ts` |
+| Tap to call or WhatsApp a saved contact number | `phoneLinks`, `whatsappLink` | `src/lib/phone.ts` |
 | A status in a buyer's words (Customer Portal only; office screens keep `sale` / `schedule`) | `<StatusBadge kind="buyerSchedule">`, `<StatusBadge kind="buyerSale">` | `BUYER_SCHEDULE_STATUS`, `BUYER_SALE_STATUS` in `src/lib/status.ts` |
 | Customer Portal (`/portal`: isolated `neev_portal_session` cookie + WhatsApp OTP via `PORTAL_OTP_TEMPLATE`, ownership-checked PDFs/files, 1-click WhatsApp + native PDF share, and dual 2D Proposed Render / 3D Isometric Tower construction progress) | `signPortalToken`, `verifyPortalToken`; `getPortalContext`, `portalRoute`; `requestPortalOtp`, `verifyPortalOtp`; `computeConstructionProgress`; `shareFileFromApi` | `src/lib/portal/`, `src/lib/construction-progress.ts`, `src/app/portal/`, `src/app/api/portal/` |
 | How many times a buyer has paid (one per receipt that stands; reversed payments and TDS credits left out) | `RECEIVED_PAYMENTS`, `receiptCount` | `src/lib/payments/receipt-count.ts` |
@@ -244,7 +246,7 @@ Other shared vocabularies: roles (`src/lib/roles.ts`), inquiry sources and lost 
 
 ### 4.4 Formatting
 
-`src/lib/format.ts` is the only place that formats: `formatDate` (dd/mm/yyyy), `formatDateTime`, `formatDateShort`, `formatMonthYear`, `formatNumber`, `formatMoney`, `formatRupees`, `formatCurrency` (Indian digit grouping), `formatRupeesCompact` (₹1.20 Cr on headline cards, with the exact amount on hover), `numberToWords`. Do not call `toLocaleString`, `toLocaleDateString` or `Intl.*` anywhere else (a test enforces this). Chart axes use `formatRupeesCompact` too.
+`src/lib/format.ts` is the only place that formats: `formatDate` (dd/mm/yyyy), `formatDateTime`, `formatDateShort`, `formatMonthYear`, `formatMonthYearLong`, `formatNumber`, `formatMoney`, `formatRupees`, `formatCurrency` (Indian digit grouping), `formatRupeesCompact` (₹1.20 Cr on headline cards, with the exact amount on hover), `numberToWords`. Do not call `toLocaleString`, `toLocaleDateString` or `Intl.*` anywhere else (a test enforces this). Chart axes use `formatRupeesCompact` too.
 
 ---
 

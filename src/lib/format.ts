@@ -55,6 +55,9 @@ export const formatDateTime = (date: DateInput): string => asDate(date).toLocale
 /** Oct 26 */
 export const formatMonthYear = (date: DateInput): string => asDate(date).toLocaleString(LOCALE, { month: 'short', year: '2-digit' })
 
+/** October 2026: a month a buyer reads ("Oct 26" could be taken for a day) */
+export const formatMonthYearLong = (date: DateInput): string => asDate(date).toLocaleString(LOCALE, { month: 'long', year: 'numeric' })
+
 /** 17 Oct 2026, 03:45 pm: build stamps and log headers */
 export const formatDateTimeLong = (date: DateInput): string =>
   asDate(date).toLocaleString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })

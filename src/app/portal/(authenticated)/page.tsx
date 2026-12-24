@@ -8,12 +8,13 @@ import { buildSaleLedger } from '@/lib/ledger'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { typicalFloorPlanFile } from '@/lib/floor-plan'
 import { isOfflineCharge } from '@/lib/payment-plans'
-import { formatPhoneList } from '@/lib/phone'
+import { formatPhoneList, phoneLinks } from '@/lib/phone'
 import { maskedAadhaar, maskedPan } from '@/lib/pii'
 import { plain } from '@/lib/plain'
 import { getPortalContext, loadPortalSaleForPhone } from '@/lib/portal/auth'
 import { portalHomeSummary, stageAmounts } from '@/lib/portal/home-summary'
 import { portalTabOf } from '@/lib/portal/tabs'
+import { completionToShow, portalUpdates } from '@/lib/portal/updates'
 import { isTdsPayment } from '@/lib/status'
 import { templateLabel } from '@/lib/template-constants'
 
@@ -139,7 +140,16 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
     (a, b) => new Date(b.paymentDate).getTime() - new Date(a.paymentDate).getTime(),
   )
 
-  const contactNumbers = formatPhoneList(sale.project.contactNumbers ?? sale.project.company.contactNumbers)
+  const savedContacts = sale.project.contactNumbers ?? sale.project.company.contactNumbers
+  const contactNumbers = formatPhoneList(savedContacts)
+  const updates = portalUpdates({
+    saleStatus: sale.status,
+    bookingDate: sale.bookingDate,
+    receipts,
+    demands: sale.paymentSchedules,
+    milestones: progress.timeline,
+    documents: sale.documents.map((d) => ({ id: d.id, type: d.type, label: templateLabel(d.type, d.template?.name ?? ''), createdAt: d.createdAt, hasFile: Boolean(d.pdfUrl), template: d.template })),
+  })
   const projectAddress = sale.project.city && !sale.project.address.toLowerCase().includes(sale.project.city.toLowerCase())
     ? `${sale.project.address}, ${sale.project.city}`
     : sale.project.address
@@ -164,6 +174,8 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
       address: projectAddress,
       city: sale.project.city,
       contactNumbers,
+      contacts: phoneLinks(savedContacts),
+      expectedCompletion: completionToShow(sale.project, sale.possessionDate),
       companyName: sale.project.company.name,
       hasElevationImage: Boolean(sale.project.elevationImageUrl),
       elevationPlinthPercent: sale.project.elevationPlinthPercent,
@@ -217,6 +229,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
         sale={plain(portalSale)}
         buyerName={owned.buyerName}
         home={plain(home)}
+        updates={updates}
         ledger={plain(ledger)}
         progress={plain(progress)}
         initialTab={initialTab}

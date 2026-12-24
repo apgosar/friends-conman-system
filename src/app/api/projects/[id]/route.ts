@@ -72,7 +72,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
         ...(carParkingCharges !== undefined && { carParkingCharges: parseFloat(carParkingCharges) }),
         ...(typeof carParkingIncluded === 'boolean' && { carParkingIncluded }),
         ...(launchDate && { launchDate: new Date(launchDate) }),
-        ...(expectedCompletion && { expectedCompletion: new Date(expectedCompletion) }),
+        ...(expectedCompletion !== undefined && { expectedCompletion: expectedCompletion ? new Date(expectedCompletion) : null }), // empty = take it off (it is shown to buyers)
       },
     })
 

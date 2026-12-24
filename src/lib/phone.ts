@@ -67,6 +67,18 @@ export function whatsappDigits(stored: string): string {
   return digits.length === 10 ? `91${digits}` : digits
 }
 
+export interface PhoneLink { label: string; tel: string; /** For whatsappLink */ digits: string }
+
+/** Every number of a stored list as something to tap: its label, a call link, and its digits for WhatsApp. */
+export const phoneLinks = (stored: string | null | undefined): PhoneLink[] =>
+  (stored ?? '').split(',').map((n) => n.trim()).filter(Boolean).map((n) => {
+    const digits = whatsappDigits(n)
+    return { label: formatPhone(n), tel: `tel:+${digits}`, digits }
+  })
+
+/** Opens a WhatsApp chat with this number, the message already written (the person still presses send). */
+export const whatsappLink = (digits: string, text: string): string => `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
+
 /** What a mobile field shows for the value held by the form: the "+91 " prefix when empty, or for a bare Indian number. */
 export function phoneFieldValue(value: string | null | undefined): string {
   if (!value) return DEFAULT_COUNTRY_PREFIX

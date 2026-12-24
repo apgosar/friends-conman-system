@@ -1,12 +1,14 @@
 'use client'
 
-import { Building2, ChevronDown, ChevronUp, CircleCheck } from 'lucide-react'
+import { Building2, ChevronDown, ChevronRight, ChevronUp, CircleCheck, FileText, type LucideIcon, Phone, Receipt } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { Badge, Button, Card, CardHeader, cn, Figure, SplitBar, StatusBadge, StepBar } from '@/components/ui'
+import { Badge, Button, ButtonLink, Card, CardHeader, cn, Figure, SplitBar, StatusBadge, StepBar, WhatsAppLogo } from '@/components/ui'
 import type { ConstructionProgressSummary } from '@/lib/construction-progress'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrency, formatDate, formatMonthYearLong } from '@/lib/format'
+import { whatsappLink } from '@/lib/phone'
 import { dueInWords, type PortalHomeSummary } from '@/lib/portal/home-summary'
 import type { PortalTab } from '@/lib/portal/tabs'
+import type { PortalUpdate, PortalUpdateKind } from '@/lib/portal/updates'
 import { BUYER_SALE_STATUS, SALE_LIFECYCLE } from '@/lib/status'
 import type { PortalDashboardProps } from './PortalDashboard'
 
@@ -20,23 +22,27 @@ const whole = (n: number) => formatCurrency(n, 0)
 
 interface PortalHomeProps {
   sale: PortalSale
+  buyerName: string
   home: PortalHomeSummary
+  updates: PortalUpdate[]
   progress: ConstructionProgressSummary
   onOpen: (tab: PortalTab) => void
 }
 
 /**
  * The Customer Portal's landing page. It answers, in this order: what do I pay now and by when, how much of my home have
- * I paid for, how is my building doing. Every figure comes from portalHomeSummary, so the parts always add up.
+ * I paid for, how is my building doing, what is new, whom do I ask. Every figure comes from portalHomeSummary, so the parts always add up.
  */
-export default function PortalHome({ sale, home, progress, onOpen }: PortalHomeProps) {
+export default function PortalHome({ sale, buyerName, home, updates, progress, onOpen }: PortalHomeProps) {
   return (
     <div className="stack">
       <div className="portal-home-grid">
         {home.situation !== 'NONE' && <PayNowCard home={home} onOpen={onOpen} />}
         {home.situation !== 'NONE' && <PriceCard home={home} />}
         <BuildingCard sale={sale} progress={progress} onOpen={onOpen} />
+        <UpdatesCard updates={updates} onOpen={onOpen} />
       </div>
+      <OfficeCard sale={sale} buyerName={buyerName} />
       <BookingDetails sale={sale} />
     </div>
   )
@@ -136,7 +142,9 @@ function BuildingCard({ sale, progress, onOpen }: { sale: PortalSale; progress: 
             {lastDone && <Row label="Last done">{lastDone.name}</Row>}
             {progress.nextStageLabel && <Row label="Next">{progress.nextStageLabel}</Row>}
             <Row label={`Your floor (${sale.unit.floorLabel})`}>{progress.buyerFloorConstructed ? 'Slab done' : 'Not reached yet'}</Row>
+            {sale.project.expectedCompletion && <Row label="Expected completion">{formatMonthYearLong(sale.project.expectedCompletion)}</Row>}
           </div>
+          {sale.project.expectedCompletion && <p className="text-sm text-muted mb-4">The completion month is an estimate and may change</p>}
         </>
       )}
       <Button onClick={() => onOpen('construction')}><Building2 aria-hidden="true" /> See your building</Button>
@@ -147,6 +155,74 @@ function BuildingCard({ sale, progress, onOpen }: { sale: PortalSale; progress: 
 const Row = ({ label, children }: { label: ReactNode; children: ReactNode }) => (
   <div className="kv-row"><span className="kv-label">{label}</span><span className="kv-value">{children}</span></div>
 )
+
+const UPDATE: Record<PortalUpdateKind, { icon: LucideIcon; text: (u: PortalUpdate) => string }> = {
+  PAYMENT: { icon: CircleCheck, text: (u) => `We received ${whole(u.amount ?? 0)} for ${u.subject}` },
+  TDS: { icon: CircleCheck, text: (u) => `TDS of ${whole(u.amount ?? 0)} added for ${u.subject}` },
+  REQUEST: { icon: Receipt, text: (u) => `Payment asked for: ${u.subject}` },
+  STAGE: { icon: Building2, text: (u) => `Building stage done: ${u.subject}` },
+  DOCUMENT: { icon: FileText, text: (u) => `New document: ${u.subject}` },
+}
+
+function UpdatesCard({ updates, onOpen }: { updates: PortalUpdate[]; onOpen: (tab: PortalTab) => void }) {
+  return (
+    <Card>
+      <div className="portal-card-label">Latest updates</div>
+      {updates.length === 0 ? (
+        <p className="text-muted">Your payments, building stages and documents will be listed here</p>
+      ) : (
+        <ul className="portal-updates">
+          {updates.map((u) => {
+            const { icon: Icon, text } = UPDATE[u.kind]
+            return (
+              <li key={u.id}>
+                <button type="button" className="portal-update" onClick={() => onOpen(u.tab)}>
+                  <Icon aria-hidden="true" />
+                  <span className="portal-update-text">
+                    {text(u)}
+                    <span className="portal-update-date">{formatDate(u.date)}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+/** Who to ask, and one tap to reach them. The WhatsApp message says which flat it is about, so the office need not ask. */
+function OfficeCard({ sale, buyerName }: { sale: PortalSale; buyerName: string }) {
+  const { project, unit } = sale
+  const main = project.contacts[0]
+  return (
+    <Card>
+      <div className="portal-office">
+        <div className="min-w-0">
+          <div className="portal-card-label">Need help?</div>
+          <div className="font-medium">{project.companyName}</div>
+          <div className="text-sm text-muted">{project.address}</div>
+          {project.contactNumbers && <div className="text-sm text-secondary mt-1">{project.contactNumbers}</div>}
+        </div>
+        {main && (
+          <div className="portal-office-actions">
+            <ButtonLink href={main.tel} aria-label={`Call the office on ${main.label}`}><Phone aria-hidden="true" /> Call</ButtonLink>
+            <ButtonLink
+              href={whatsappLink(main.digits, `Hello, I am ${buyerName}. This is about Flat ${unit.unitNumber}, ${project.name} (booking ${sale.saleNumber}).`)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`WhatsApp the office on ${main.label}`}
+            >
+              <WhatsAppLogo /> WhatsApp
+            </ButtonLink>
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
 
 /** Everything a buyer looks up now and then, closed until asked for: the flat, the booking, the applicants. */
 function BookingDetails({ sale }: { sale: PortalSale }) {
@@ -197,12 +273,6 @@ function BookingDetails({ sale }: { sale: PortalSale }) {
                     <div className="text-sm text-muted">PAN: {b.maskedPan ?? 'Not given'} · Aadhaar: {b.maskedAadhaar ?? 'Not given'}</div>
                   </div>
                 ))}
-                <div className="detail-tile">
-                  <div className="label-caps mb-1">Developer office</div>
-                  <div className="font-medium">{project.companyName}</div>
-                  <div className="text-sm text-muted">{project.address}</div>
-                  {project.contactNumbers && <div className="text-sm text-secondary mt-1">{project.contactNumbers}</div>}
-                </div>
               </div>
             </div>
           </div>

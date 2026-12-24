@@ -21,7 +21,9 @@ import type { SaleLedger } from '@/lib/ledger'
 import { fromPaise, toPaise } from '@/lib/money'
 import { isOfflineCharge } from '@/lib/payment-plans'
 import { dueInWords, type PortalHomeSummary, type StageAmounts } from '@/lib/portal/home-summary'
+import type { PhoneLink } from '@/lib/phone'
 import type { PortalTab } from '@/lib/portal/tabs'
+import type { PortalUpdate } from '@/lib/portal/updates'
 import { OFFLINE_CHARGE_BUYER_NOTE, OFFLINE_CHARGE_BUYER_STATEMENT_NOTE, offlinePaid } from '@/lib/sale-summary'
 import { paymentKindLabel, paymentModeLabel, possessionReady, POSSESSION_NOT_READY } from '@/lib/status'
 import ConstructionProgress from './ConstructionProgress'
@@ -50,6 +52,9 @@ export interface PortalDashboardProps {
       address: string
       city: string
       contactNumbers: string
+      contacts: PhoneLink[]
+      /** Null when there is nothing to show (see completionToShow) */
+      expectedCompletion: string | null
       companyName: string
       hasElevationImage: boolean
       elevationPlinthPercent: number
@@ -109,6 +114,7 @@ export interface PortalDashboardProps {
   }
   buyerName: string
   home: PortalHomeSummary
+  updates: PortalUpdate[]
   ledger: SaleLedger
   progress: ConstructionProgressSummary
   towerFloors: PortalTowerFloor[]
@@ -116,7 +122,7 @@ export interface PortalDashboardProps {
   initialTab?: PortalTab
 }
 
-export default function PortalDashboard({ sale, buyerName, home, ledger, progress, towerFloors, initialTab = 'overview' }: PortalDashboardProps) {
+export default function PortalDashboard({ sale, buyerName, home, updates, ledger, progress, towerFloors, initialTab = 'overview' }: PortalDashboardProps) {
   const [tab, setTabState] = useState<PortalTab>(initialTab)
   // A new section starts at its top (on a phone the bar is tapped at the bottom of a long page), and the address keeps
   // it, so a refresh or a shared link opens the same section
@@ -174,14 +180,14 @@ export default function PortalDashboard({ sale, buyerName, home, ledger, progres
                 </Badge>
               ),
             },
-            { id: 'ledger', icon: <Layers aria-hidden="true" />, label: 'Statement' },
+            { id: 'ledger', icon: <Layers aria-hidden="true" />, label: 'Statement', shortLabel: 'Account' },
             { id: 'documents', icon: <FileText aria-hidden="true" />, label: 'Documents', shortLabel: 'Papers' },
           ]}
         />
       </div>
 
       {/* ── HOME TAB ───────────────────────────────────────────────────────── */}
-      {tab === 'overview' && <PortalHome sale={sale} home={home} progress={progress} onOpen={setTab} />}
+      {tab === 'overview' && <PortalHome sale={sale} buyerName={buyerName} home={home} updates={updates} progress={progress} onOpen={setTab} />}
 
       {/* ── CONSTRUCTION TAB ───────────────────────────────────────────────── */}
       {tab === 'construction' && (
