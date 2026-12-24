@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import PortalDashboard from '@/components/portal/PortalDashboard'
 import PortalShell from '@/components/portal/PortalShell'
-import { bankDetailsOf } from '@/lib/bank-details'
+import { accountsByKind } from '@/lib/bank-accounts'
 import { floorLabel, wingTitle } from '@/lib/building-structure'
 import { computeConstructionProgress } from '@/lib/construction-progress'
 import { getOverdueBucket, interestPolicyOf, standingOfSchedule } from '@/lib/interest'
@@ -17,7 +17,7 @@ import { portalHomeSummary, stageAmounts } from '@/lib/portal/home-summary'
 import { PORTAL_SIGN_IN_AGAIN } from '@/lib/portal/session'
 import { portalTabOf } from '@/lib/portal/tabs'
 import { completionToShow, portalUpdates } from '@/lib/portal/updates'
-import { isTdsPayment } from '@/lib/status'
+import { isTdsPayment, type PaymentKind } from '@/lib/status'
 import { templateLabel } from '@/lib/template-constants'
 
 export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
@@ -149,6 +149,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
     bookingDate: sale.bookingDate,
     receipts,
     demands: sale.paymentSchedules,
+    proofs: sale.paymentProofs,
     milestones: progress.timeline,
     documents: sale.documents.map((d) => ({ id: d.id, type: d.type, label: templateLabel(d.type, d.template?.name ?? ''), createdAt: d.createdAt, hasFile: Boolean(d.pdfUrl), template: d.template })),
   })
@@ -177,7 +178,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
       city: sale.project.city,
       contactNumbers,
       contacts: phoneLinks(savedContacts),
-      bank: bankDetailsOf(sale.project),
+      accounts: accountsByKind(sale.project.bankAccounts),
       expectedCompletion: completionToShow(sale.project, sale.possessionDate),
       companyName: sale.project.company.name,
       hasElevationImage: Boolean(sale.project.elevationImageUrl),
@@ -207,6 +208,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
     })),
     schedules,
     receipts,
+    proofs: sale.paymentProofs.map((p) => ({ id: p.id, kind: p.kind as PaymentKind, status: p.status, reason: p.reason, receiptNumber: p.receiptNumber, sentOn: p.createdAt.toISOString() })),
     documents: sale.documents.map((d) => ({
       id: d.id,
       type: d.type,

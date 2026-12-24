@@ -106,6 +106,7 @@ export async function loadPortalSaleForPhone(saleId: string, phoneDigits: string
             },
           },
           parkingFields: { orderBy: { sequence: 'asc' } },
+          bankAccounts: { orderBy: { sequence: 'asc' } },
           milestones: { orderBy: { sequence: 'asc' } },
           paymentPlans: { include: { items: { select: { milestoneId: true, sequence: true } } } },
         },
@@ -156,6 +157,7 @@ export async function loadPortalSaleForPhone(saleId: string, phoneDigits: string
         },
         orderBy: SCHEDULE_ORDER,
       },
+      paymentProofs: { orderBy: { createdAt: 'desc' } },
       documents: {
         where: { deletedAt: null },
         include: { template: { select: { name: true } } },

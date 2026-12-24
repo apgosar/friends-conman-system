@@ -7,6 +7,8 @@ export interface SplitPart {
   value: ReactNode
   /** Share of the whole, 0-100 */
   percent: number
+  /** What the amount is made of, in small print under it */
+  note?: ReactNode
   tone: 'success' | 'warning' | 'danger' | 'muted'
 }
 
@@ -29,6 +31,7 @@ export function SplitBar({ parts }: { parts: SplitPart[] }) {
             <dt className="split-label"><span className={cn('split-swatch', `split-${p.tone}`)} aria-hidden="true" />{p.label}</dt>
             <dd className="split-value">{p.value}</dd>
             <dd className="split-percent">{p.percent}%</dd>
+            {p.note && <dd className="split-note">{p.note}</dd>}
           </div>
         ))}
       </dl>

@@ -13,7 +13,7 @@ export interface DeletedProject { sales: number; payments: number; files: number
  * and every sale with its buyers, payment schedule, interest, payments, receipts, documents, loans and messages.
  *
  * This is the one place financial records are really deleted, so it is Super Admin only (the route checks) and audited
- * with the counts. Stored files (agreements, templates, quote PDFs, floor plans) are removed afterwards on a best-effort basis.
+ * with the counts. Stored files (agreements, templates, quote PDFs, floor plans, payment proofs) are removed afterwards on a best-effort basis.
  */
 export async function deleteProject(projectId: string, actorId: string): Promise<DeletedProject> {
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { id: true, name: true, city: true, type: true } })
@@ -23,14 +23,15 @@ export async function deleteProject(projectId: string, actorId: string): Promise
   const saleIds = sales.map((s) => s.id)
 
   // The files to remove once the records are gone
-  const [documents, templates, unitTypes, inquiries] = await Promise.all([
+  const [documents, templates, unitTypes, inquiries, proofs] = await Promise.all([
     prisma.document.findMany({ where: { saleId: { in: saleIds } }, select: { pdfUrl: true } }),
     prisma.template.findMany({ where: { projectId }, select: { fileUrl: true } }),
     prisma.unitType.findMany({ where: { projectId }, select: { floorPlanUrl: true } }),
     prisma.inquiry.findMany({ where: { unit: { floor: { wing: { projectId } } } }, select: { id: true } }),
+    prisma.paymentProof.findMany({ where: { saleId: { in: saleIds } }, select: { fileUrl: true } }),
   ])
   const keys = [
-    ...[...documents.map((d) => d.pdfUrl), ...templates.map((t) => t.fileUrl), ...unitTypes.map((u) => u.floorPlanUrl)].map((url) => (url ? keyFromFileUrl(url) : null)),
+    ...[...documents.map((d) => d.pdfUrl), ...templates.map((t) => t.fileUrl), ...unitTypes.map((u) => u.floorPlanUrl), ...proofs.map((p) => p.fileUrl)].map((url) => (url ? keyFromFileUrl(url) : null)),
     ...inquiries.map((q) => `${QUOTE_FOLDER}/${q.id}.pdf`),
   ].filter((k): k is string => !!k)
 

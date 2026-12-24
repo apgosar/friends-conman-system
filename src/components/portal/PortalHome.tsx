@@ -1,15 +1,15 @@
 'use client'
 
-import { Building2, ChevronDown, ChevronRight, ChevronUp, CircleCheck, FileText, type LucideIcon, Phone, Receipt } from 'lucide-react'
+import { Building2, ChevronDown, ChevronRight, ChevronUp, CircleAlert, CircleCheck, FileText, type LucideIcon, Phone, Receipt, Upload } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
-import { Badge, Button, ButtonLink, Card, CardHeader, cn, Figure, SplitBar, StatusBadge, StepBar, WhatsAppLogo } from '@/components/ui'
+import { Alert, Badge, Button, ButtonLink, Card, CardHeader, cn, Figure, SplitBar, StatusBadge, StepBar, WhatsAppLogo } from '@/components/ui'
 import type { ConstructionProgressSummary } from '@/lib/construction-progress'
 import { formatCurrency, formatDate, formatMonthYearLong } from '@/lib/format'
 import { whatsappLink } from '@/lib/phone'
 import { dueInWords, type PortalHomeSummary } from '@/lib/portal/home-summary'
 import type { PortalTab } from '@/lib/portal/tabs'
 import type { PortalUpdate, PortalUpdateKind } from '@/lib/portal/updates'
-import { BUYER_SALE_STATUS, SALE_LIFECYCLE } from '@/lib/status'
+import { BUYER_SALE_STATUS, PAYMENT_KIND_LABEL, PAYMENT_KINDS, SALE_LIFECYCLE } from '@/lib/status'
 import HowToPay from './HowToPay'
 import type { PortalDashboardProps } from './PortalDashboard'
 
@@ -69,12 +69,20 @@ function PayNowCard({ sale, home, onOpen }: { sale: PortalSale; home: PortalHome
   }
 
   const more = due.length - STAGES_SHOWN
+  const checking = PAYMENT_KINDS.filter((k) => sale.proofs.some((p) => p.kind === k && p.status === 'SENT'))
   return (
     <Card className={cn('portal-pay', situation === 'OVERDUE' ? 'portal-pay-overdue' : 'portal-pay-due')}>
       <div className="portal-pay-label">Pay now</div>
       <Figure className="portal-pay-amount">{whole(payNow.rupees)}</Figure>
-      {payNow.interest > 0 && (
-        <p className="portal-pay-split">{whole(payNow.stages)} for your home + {whole(payNow.interest)} late interest</p>
+      <div className="kv-list portal-pay-kinds">
+        {PAYMENT_KINDS.filter((k) => payNow.byKind[k].exact > 0).map((k) => (
+          <Row key={k} label={<>{PAYMENT_KIND_LABEL[k]}{k === 'PRINCIPAL' && payNow.interest > 0 && <span className="portal-pay-kind-note">Includes {whole(payNow.interest)} late interest</span>}</>}>{whole(payNow.byKind[k].rupees)}</Row>
+        ))}
+      </div>
+      {checking.length > 0 && (
+        <Alert variant="info" className="mt-4">
+          You sent proof of payment for {checking.map((k) => PAYMENT_KIND_LABEL[k]).join(' and ')}. The amount goes down here once the office has checked it
+        </Alert>
       )}
       <ul className="portal-due-list">
         {due.slice(0, STAGES_SHOWN).map((d) => (
@@ -89,7 +97,7 @@ function PayNowCard({ sale, home, onOpen }: { sale: PortalSale; home: PortalHome
       </ul>
       {more > 0 && <p className="text-sm text-muted">and {more} more</p>}
       <div className="portal-pay-actions">
-        <HowToPay sale={sale} amount={payNow.exact} />
+        <HowToPay sale={sale} payNow={payNow} />
         <Button onClick={() => onOpen('payments')}>See details</Button>
       </div>
     </Card>
@@ -97,7 +105,9 @@ function PayNowCard({ sale, home, onOpen }: { sale: PortalSale; home: PortalHome
 }
 
 function PriceCard({ home }: { home: PortalHomeSummary }) {
-  const { price, offline, paidInAdvance, notInStages, situation } = home
+  const { price, payNow, offline, paidInAdvance, notInStages, situation } = home
+  // Late interest is not part of the price, so it is left out of the principal here
+  const gstDue = payNow.byKind.GST.rupees
   return (
     <Card>
       <div className="portal-card-label">Your home costs</div>
@@ -105,7 +115,7 @@ function PriceCard({ home }: { home: PortalHomeSummary }) {
       <SplitBar
         parts={[
           { label: 'Paid', value: whole(price.paid), percent: price.paidPercent, tone: 'success' },
-          { label: 'Due now', value: whole(price.dueNow), percent: price.dueNowPercent, tone: situation === 'OVERDUE' ? 'danger' : 'warning' },
+          { label: 'Due now', value: whole(price.dueNow), percent: price.dueNowPercent, tone: situation === 'OVERDUE' ? 'danger' : 'warning', note: gstDue > 0 && `Principal ${whole(price.dueNow - gstDue)} + GST ${whole(gstDue)}` },
           { label: 'Later', value: whole(price.later), percent: price.laterPercent, tone: 'muted' },
         ]}
       />
@@ -162,6 +172,8 @@ const Row = ({ label, children }: { label: ReactNode; children: ReactNode }) => 
 const UPDATE: Record<PortalUpdateKind, { icon: LucideIcon; text: (u: PortalUpdate) => string }> = {
   PAYMENT: { icon: CircleCheck, text: (u) => `We received ${whole(u.amount ?? 0)} for ${u.subject}` },
   TDS: { icon: CircleCheck, text: (u) => `TDS of ${whole(u.amount ?? 0)} added for ${u.subject}` },
+  PROOF: { icon: Upload, text: (u) => `You sent a payment proof for ${u.subject}` },
+  PROOF_REJECTED: { icon: CircleAlert, text: (u) => `Payment proof for ${u.subject} was not accepted` },
   REQUEST: { icon: Receipt, text: (u) => `Payment asked for: ${u.subject}` },
   STAGE: { icon: Building2, text: (u) => `Building stage done: ${u.subject}` },
   DOCUMENT: { icon: FileText, text: (u) => `New document: ${u.subject}` },

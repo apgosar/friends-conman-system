@@ -8,6 +8,8 @@
  *   the statement's closing balance = pay now - what was paid in advance
  * The price is the agreed one: a part of it that no stage carries yet (a booking without a full payment plan, a deleted
  * milestone) counts as still to pay later, so the page never shows a lower price or "All paid" too early.
+ * Principal (with its late interest) and GST are paid into different accounts, so what is to be paid now is also given in
+ * those two parts, which always add up to it.
  * Late interest is not part of the price. Stamp duty and registration are paid outside the app and have a line of their own.
  */
 
@@ -16,6 +18,7 @@ import { fromPaise, toPaise } from '@/lib/money'
 import { isOfflineCharge } from '@/lib/payment-plans'
 import { daysOverdue, outstandingOf } from '@/lib/receivables'
 import { partOfSchedule } from '@/lib/sale-summary'
+import type { PaymentKind } from '@/lib/status'
 
 export interface HomeScheduleInput {
   id: string
@@ -32,8 +35,8 @@ export interface HomeScheduleInput {
   payments: { amount: number; gstPaid: number; deletedAt?: unknown }[]
 }
 
-/** One stage, in rupees and paise: its price with GST, what is paid of it, and what is to be paid today. */
-export interface StageAmounts { price: number; paid: number; unpaid: number; interest: number; toPay: number }
+/** One stage, in rupees and paise: its price with GST, what is paid of it, and what is to be paid today (toPay = principal + gst + interest). */
+export interface StageAmounts { price: number; paid: number; unpaid: number; toPay: number; principal: number; gst: number; interest: number }
 
 function stagePaise(s: HomeScheduleInput) {
   const owed = outstandingOf({ ...s, payments: s.payments.filter((p) => !p.deletedAt) })
@@ -41,13 +44,13 @@ function stagePaise(s: HomeScheduleInput) {
   const unpaid = owed.principal + owed.gst
   const raised = s.status !== 'UPCOMING'
   const interest = raised ? owed.interest : 0
-  return { price, paid: price - unpaid, unpaid, interest, toPay: raised ? unpaid + interest : 0 }
+  return { price, paid: price - unpaid, unpaid, interest, toPay: raised ? unpaid + interest : 0, principal: raised ? owed.principal : 0, gst: raised ? owed.gst : 0 }
 }
 
 /** The amounts of one stage. Not for stamp duty and registration, which are paid outside the app. */
 export function stageAmounts(s: HomeScheduleInput): StageAmounts {
   const p = stagePaise(s)
-  return { price: fromPaise(p.price), paid: fromPaise(p.paid), unpaid: fromPaise(p.unpaid), interest: fromPaise(p.interest), toPay: fromPaise(p.toPay) }
+  return { price: fromPaise(p.price), paid: fromPaise(p.paid), unpaid: fromPaise(p.unpaid), toPay: fromPaise(p.toPay), principal: fromPaise(p.principal), gst: fromPaise(p.gst), interest: fromPaise(p.interest) }
 }
 
 /** A stage to pay now. `amount` is in whole rupees; the amounts of all the stages add up to `payNow.rupees`. */
@@ -75,6 +78,8 @@ export interface PortalHomeSummary {
     rupees: number
     stages: number
     interest: number
+    /** The two transfers it takes, to the paisa and in whole rupees (they add up to exact and rupees). Late interest goes with the principal. */
+    byKind: Record<PaymentKind, { exact: number; rupees: number }>
   }
   /** Most urgent first; a stage with only late interest left comes last */
   due: DueStage[]
@@ -100,11 +105,11 @@ export function portalHomeSummary(schedules: HomeScheduleInput[], asOf: Date = n
   const stages = schedules.filter((s) => !isOfflineCharge(s.description)).map((s) => ({ s, ...stagePaise(s) }))
   const offlineRows = schedules.filter((s) => isOfflineCharge(s.description) && toPaise(s.principalAmount) + toPaise(s.gstAmount) > 0)
 
-  let paid = 0, dueNow = 0, interest = 0, later = 0, advance = 0
+  let paid = 0, dueNow = 0, gst = 0, interest = 0, later = 0, advance = 0
   for (const { s, ...p } of stages) {
     paid += p.paid
     if (s.status === 'UPCOMING') { later += p.unpaid; advance += p.paid }
-    else { dueNow += p.unpaid; interest += p.interest }
+    else { dueNow += p.unpaid; gst += p.gst; interest += p.interest }
   }
   // Parking and other charges come on top of the agreement value, so they do not fill a gap in it
   const inStages = stages.reduce((a, x) => a + (partOfSchedule(x.s.description) === 'PRICE' ? x.price : 0), 0)
@@ -139,7 +144,10 @@ export function portalHomeSummary(schedules: HomeScheduleInput[], asOf: Date = n
 
   return {
     situation,
-    payNow: { exact: fromPaise(payNow), rupees: rupees(payNow), stages: rupees(dueNow), interest: rupees(payNow) - rupees(dueNow) },
+    payNow: {
+      exact: fromPaise(payNow), rupees: rupees(payNow), stages: rupees(dueNow), interest: rupees(payNow) - rupees(dueNow),
+      byKind: { PRINCIPAL: { exact: fromPaise(payNow - gst), rupees: rupees(payNow - gst) }, GST: { exact: fromPaise(gst), rupees: rupees(payNow) - rupees(payNow - gst) } },
+    },
     due,
     price: {
       total: rupees(total),

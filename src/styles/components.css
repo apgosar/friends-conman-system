@@ -866,6 +866,7 @@ tbody tr.row-overdue:hover { background: var(--color-danger-light-hover); }
 .split-swatch.split-muted { border: 1px solid var(--border-field); }
 .split-value { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .split-percent { margin: 0; text-align: right; color: var(--text-muted); }
+.split-note { margin: 0; grid-column: 1 / -1; padding-left: calc(12px + var(--space-2)); font-size: var(--text-sm); color: var(--text-muted); }
 
 /* Sandboxed HTML preview (template previews, document previews) */
 .preview-frame { width: 100%; height: min(60vh, 560px); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-paper); }

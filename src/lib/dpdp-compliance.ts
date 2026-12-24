@@ -10,7 +10,7 @@ import { logger } from '@/lib/logger'
  * DPDP Act: erasure of a buyer's personal data on request. The sale, its payments and its documents stay (the books
  * must balance and RERA records are kept); the person in them stops being identifiable:
  *   - name, e-mail, phone, address, PAN and Aadhaar on the buyer record are replaced or cleared
- *   - their KYC documents are deleted, including the stored files
+ *   - their KYC documents and the payment proofs they sent (bank slips) are deleted, including the stored files
  *   - the text of messages sent to them is removed
  *   - earlier audit entries about the buyer lose the values they recorded
  * Documents already generated for the sale (agreements, receipts) still carry the name; they are legal records.
@@ -26,7 +26,7 @@ export async function anonymizeBuyer(buyerId: string, performedByUserId: string,
   // A short code that identifies the record on screen without identifying the person
   const code = crypto.createHash('sha256').update(buyerId + (process.env.NEXTAUTH_SECRET ?? '')).digest('hex').substring(0, 12)
 
-  const kycFileUrls = await transaction(async (tx) => {
+  const { kycDocumentsDeleted, fileUrls } = await transaction(async (tx) => {
     await tx.buyer.update({
       where: { id: buyerId },
       data: { fullName: `${ANONYMIZED_PREFIX}${code}`, email: null, whatsappNumber: null, panNumber: null, aadhaarNumber: null, address: 'ANONYMIZED', receiveComms: false },
@@ -34,6 +34,8 @@ export async function anonymizeBuyer(buyerId: string, performedByUserId: string,
 
     const docs = await tx.kycDocument.findMany({ where: { buyerId }, select: { id: true, fileUrl: true } })
     await tx.kycDocument.deleteMany({ where: { buyerId } })
+    const proofs = await tx.paymentProof.findMany({ where: { buyerId }, select: { fileUrl: true } })
+    await tx.paymentProof.deleteMany({ where: { buyerId } })
 
     await tx.communicationLog.updateMany({ where: { buyerId }, data: { messageContent: '[removed: personal data erased]', attachments: Prisma.DbNull } })
 
@@ -48,21 +50,21 @@ export async function anonymizeBuyer(buyerId: string, performedByUserId: string,
         entityId: buyerId,
         entityType: 'BUYER',
         userId: performedByUserId,
-        newValues: { message: 'Personal data erased on request (DPDP Act)', reason: reason ?? null, kycDocumentsDeleted: docs.length },
+        newValues: { message: 'Personal data erased on request (DPDP Act)', reason: reason ?? null, kycDocumentsDeleted: docs.length, paymentProofsDeleted: proofs.length },
       },
     })
-    return docs.map((d) => d.fileUrl)
+    return { kycDocumentsDeleted: docs.length, fileUrls: [...docs, ...proofs].map((d) => d.fileUrl) }
   })
 
   // Files go after the database change has committed: a failure here leaves a file to clean up, never a half-erased record
   let filesNotDeleted = 0
-  for (const url of kycFileUrls) {
+  for (const url of fileUrls) {
     const key = keyFromFileUrl(url)
     if (!key) { filesNotDeleted++; continue }
     try { await deleteFile(key) } catch (err) {
       filesNotDeleted++
-      logger.error({ err, buyerId, key }, 'Could not delete a KYC file during erasure; remove it by hand')
+      logger.error({ err, buyerId, key }, 'Could not delete a file during erasure; remove it by hand')
     }
   }
-  return { success: true, code, kycDocumentsDeleted: kycFileUrls.length, filesNotDeleted }
+  return { success: true, code, kycDocumentsDeleted, filesNotDeleted }
 }

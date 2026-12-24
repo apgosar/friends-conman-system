@@ -15,6 +15,7 @@ async function seedBuyer() {
     { buyerId: buyer.id, docType: 'PAN', fileUrl: '/api/files/kyc%2Fpan.png' },
     { buyerId: buyer.id, docType: 'AADHAAR', fileUrl: '/api/files/kyc%2Faadhaar.png' },
   ] })
+  await prisma.paymentProof.create({ data: { saleId: sale.id, buyerId: buyer.id, kind: 'GST', fileUrl: '/api/files/payment-proofs%2Fslip.png' } })
   await prisma.communicationLog.create({ data: { saleId: sale.id, buyerId: buyer.id, channel: 'EMAIL', type: 'RECEIPT', messageContent: 'Dear Asha Rao, receipt', attachments: [{ label: 'Receipt', path: '/api/x' }], status: 'SENT' } })
   await prisma.auditLog.create({ data: { entityType: 'BUYER', entityId: buyer.id, action: 'AUTO_UPDATE', newValues: { fullName: 'Asha Rao', email: 'asha@example.com' } } })
   const admin = await prisma.user.create({ data: { name: 'Root', email: 'root@example.com', password: 'x', role: 'SUPER_ADMIN' } })
@@ -38,7 +39,8 @@ describeDb('erasure of personal data (DPDP)', () => {
     expect(await prisma.sale.findUnique({ where: { id: sale.id } })).not.toBeNull()
 
     expect(await prisma.kycDocument.count({ where: { buyerId: buyer.id } })).toBe(0)
-    expect(deleteFile.mock.calls.map((c) => c[0]).sort()).toEqual(['kyc/aadhaar.png', 'kyc/pan.png'])
+    expect(deleteFile.mock.calls.map((c) => c[0]).sort()).toEqual(['kyc/aadhaar.png', 'kyc/pan.png', 'payment-proofs/slip.png'])
+    expect(await prisma.paymentProof.count()).toBe(0)
 
     const log = await prisma.communicationLog.findFirstOrThrow({ where: { buyerId: buyer.id } })
     expect(log.messageContent).not.toContain('Asha')

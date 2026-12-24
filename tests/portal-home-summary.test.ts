@@ -17,6 +17,10 @@ const addsUp = (s: ReturnType<typeof portalHomeSummary>) => {
   expect(s.payNow.stages + s.payNow.interest).toBe(s.payNow.rupees)
   expect(s.price.dueNow).toBe(s.payNow.stages)
   expect(s.due.reduce((a, d) => a + d.amount, 0)).toBe(s.payNow.rupees)
+  const { PRINCIPAL, GST } = s.payNow.byKind
+  expect(PRINCIPAL.rupees + GST.rupees).toBe(s.payNow.rupees)
+  expect(Math.round((PRINCIPAL.exact + GST.exact) * 100)).toBe(Math.round(s.payNow.exact * 100))
+  expect(s.price.dueNow - GST.rupees).toBeGreaterThanOrEqual(0)
   if (s.price.total > 0) expect(s.price.paidPercent + s.price.dueNowPercent + s.price.laterPercent).toBe(100)
   for (const n of Object.values(s.price)) expect(n).toBeGreaterThanOrEqual(0)
 }
@@ -59,7 +63,7 @@ describe('portalHomeSummary', () => {
     expect(s.situation).toBe('OVERDUE')
     expect(s.due.map((d) => d.description)).toEqual(['1st Slab', '2nd Slab', 'Plinth'])
     expect(s.due.map(dueInWords)).toEqual(['12 days late', '1 day late', 'Due in 5 days'])
-    expect(s.payNow).toEqual({ exact: 316234.56, rupees: 316235, stages: 315000, interest: 1235 })
+    expect(s.payNow).toEqual({ exact: 316234.56, rupees: 316235, stages: 315000, interest: 1235, byKind: { PRINCIPAL: { exact: 301234.56, rupees: 301235 }, GST: { exact: 15000, rupees: 15000 } } })
     expect(s.price.total).toBe(315000)
   })
 
@@ -126,9 +130,23 @@ describe('portalHomeSummary', () => {
     expect(portalHomeSummary([paid], asOf, 105003)).toMatchObject({ situation: 'ALL_PAID', notInStages: 0, price: { total: 105000 } })
   })
 
+  it('splits what is due into principal, with its late interest, and GST: they go into different accounts', () => {
+    const s = portalHomeSummary([
+      stage({ status: 'OVERDUE_15', dueDate: day(-12), interestAmount: 1234.56, payments: [pay(40000)] }),
+      stage({ status: 'DUE', dueDate: day(3), payments: [pay(100000)] }), // only its GST is left
+      stage({ payments: [] }), // not asked for yet: in neither
+    ], asOf)
+    addsUp(s)
+    expect(s.payNow.byKind.PRINCIPAL.exact).toBe(61234.56)
+    expect(s.payNow.byKind.GST.exact).toBe(10000)
+    const one = stageAmounts(stage({ status: 'OVERDUE_15', dueDate: day(-12), interestAmount: 1234.56, payments: [pay(40000)] }))
+    expect(one).toMatchObject({ principal: 60000, gst: 5000, interest: 1234.56, toPay: 66234.56 })
+    expect(stageAmounts(stage({}))).toMatchObject({ principal: 0, gst: 0, interest: 0, toPay: 0 })
+  })
+
   it('a reversed payment does not count', () => {
     const s = stage({ status: 'DUE', payments: [{ ...pay(100000, 5000), deletedAt: asOf }] })
-    expect(stageAmounts(s)).toEqual({ price: 105000, paid: 0, unpaid: 105000, interest: 0, toPay: 105000 })
+    expect(stageAmounts(s)).toEqual({ price: 105000, paid: 0, unpaid: 105000, principal: 100000, gst: 5000, interest: 0, toPay: 105000 })
   })
 
   it('agrees with the statement of account: pay now less the advance is the closing balance', () => {

@@ -49,8 +49,12 @@ async function seedStress() {
     where: { id: project.id },
     data: {
       contactNumbers: '9000000001, 9000000002', expectedCompletion: new Date(Date.now() + 400 * DAY),
-      bankAccountName: 'Sea View Heights RERA Designated Collection Account of a Developer With a Long Name LLP', bankName: 'State Bank of India, Industrial Finance Branch, Nariman Point, Mumbai',
-      bankAccountNumber: '000000000000000001', bankIfsc: 'TEST0000001',
+      bankAccounts: {
+        create: [
+          { paidInto: 'PRINCIPAL', accountName: 'Sea View Heights RERA Designated Collection Account of a Developer With a Long Name LLP', bankName: 'State Bank of India, Industrial Finance Branch, Nariman Point, Mumbai', accountNumber: '000000000000000001', ifsc: 'TEST0000001', sequence: 0 },
+          { paidInto: 'GST', accountName: 'Sea View Heights GST Account', bankName: 'HDFC Bank, Fort, Mumbai', accountNumber: '000000000000000002', ifsc: 'TEST0000002', sequence: 1 },
+        ],
+      },
     },
   })
   const redevelopment = await prisma.project.findFirst({ where: { type: 'REDEVELOPMENT' } })
@@ -117,6 +121,15 @@ async function seedStress() {
       const tds = await prisma.payment.create({ data: { scheduleId: schedule.id, saleId: sale.id, amount: amount * 0.01, mode: 'TDS', paymentDate: ago(2), receiptNumber: nextReceipt() } })
       await prisma.tdsRecord.create({ data: { paymentId: tds.id, saleId: sale.id, tdsAmount: amount * 0.01, status: i % 2 ? 'PENDING' : 'CERTIFICATE_RECEIVED', form26QBAckNumber: i % 2 ? null : 'AB12345678901234' } })
     }
+
+    // Proofs of payment from the Customer Portal, one in every state (the files themselves are not there)
+    await prisma.paymentProof.createMany({
+      data: [
+        { saleId: sale.id, buyerId: sale.buyers[0].id, kind: 'PRINCIPAL', fileUrl: '/api/files/payment-proofs%2Fsample.png' },
+        { saleId: sale.id, buyerId: sale.buyers[0].id, kind: 'GST', fileUrl: '/api/files/payment-proofs%2Fsample.pdf', status: 'REJECTED', reason: 'The bank reference (UTR) cannot be read in this photo. Please send a clear screenshot from your banking app', checkedById: admin.id, checkedAt: ago(1), createdAt: ago(2) },
+        { saleId: sale.id, buyerId: sale.buyers[0].id, kind: 'PRINCIPAL', fileUrl: '/api/files/payment-proofs%2Fsample.jpg', status: 'RECORDED', receiptNumber: 'RCP-UIC-000001', checkedById: admin.id, checkedAt: ago(30), createdAt: ago(31) },
+      ],
+    })
 
     if (i % 2 === 0) {
       const loan = await prisma.loan.create({ data: { saleId: sale.id, bankName: 'State Bank of India — Retail Assets Central Processing Centre, Nariman Point', sanctionedAmount: av * 0.8, totalDisbursed: av * 0.3, status: 'DISBURSING' } })

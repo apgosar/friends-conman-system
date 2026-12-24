@@ -5,6 +5,7 @@ import { useState } from 'react'
 import {
   Alert,
   Badge,
+  ButtonLink,
   Card,
   CardHeader,
   cn,
@@ -15,7 +16,7 @@ import {
   Tabs,
   Td,
 } from '@/components/ui'
-import type { BankDetails } from '@/lib/bank-details'
+import type { AccountsByKind } from '@/lib/bank-accounts'
 import type { ConstructionProgressSummary } from '@/lib/construction-progress'
 import { formatCurrency, formatDate } from '@/lib/format'
 import type { SaleLedger } from '@/lib/ledger'
@@ -26,11 +27,12 @@ import type { PhoneLink } from '@/lib/phone'
 import type { PortalTab } from '@/lib/portal/tabs'
 import type { PortalUpdate } from '@/lib/portal/updates'
 import { OFFLINE_CHARGE_BUYER_NOTE, OFFLINE_CHARGE_BUYER_STATEMENT_NOTE, offlinePaid } from '@/lib/sale-summary'
-import { paymentKindLabel, paymentModeLabel, possessionReady, POSSESSION_NOT_READY } from '@/lib/status'
+import { PAYMENT_KIND_LABEL, type PaymentKind, paymentKindLabel, paymentModeLabel, possessionReady, POSSESSION_NOT_READY } from '@/lib/status'
 import ConstructionProgress from './ConstructionProgress'
 import HowToPay from './HowToPay'
 import PortalHome from './PortalHome'
 import PortalShareButtons from './PortalShareButtons'
+import UploadProof from './UploadProof'
 import type { PortalTowerFloor } from './portal-tower-draw'
 
 export interface PortalDashboardProps {
@@ -55,8 +57,8 @@ export interface PortalDashboardProps {
       city: string
       contactNumbers: string
       contacts: PhoneLink[]
-      /** Null until the office has filled it in completely */
-      bank: BankDetails | null
+      /** Where principal and GST are paid; null for one the office has not filled in */
+      accounts: AccountsByKind
       /** Null when there is nothing to show (see completionToShow) */
       expectedCompletion: string | null
       companyName: string
@@ -107,6 +109,8 @@ export interface PortalDashboardProps {
       interestAmount: number
       isTds: boolean
     }[]
+    /** Proofs of payment the buyers sent, newest first */
+    proofs: { id: string; kind: PaymentKind; status: string; reason: string | null; receiptNumber: string | null; sentOn: string }[]
     documents: {
       id: string
       type: string
@@ -213,7 +217,7 @@ export default function PortalDashboard({ sale, buyerName, home, updates, ledger
       {tab === 'payments' && (
         <div className="stack">
           <Card>
-            <CardHeader title="Payment stages" actions={home.payNow.exact > 0 && <HowToPay sale={sale} amount={home.payNow.exact} />} />
+            <CardHeader title="Payment stages" actions={<div className="row">{home.payNow.exact > 0 && <HowToPay sale={sale} payNow={home.payNow} />}<UploadProof sale={sale} payNow={home.payNow} /></div>} />
             {sale.schedules.length === 0 ? (
               <EmptyState>No payment stages have been added yet</EmptyState>
             ) : (
@@ -257,7 +261,13 @@ export default function PortalDashboard({ sale, buyerName, home, updates, ledger
                         </Td>
                         <Td label="To pay now" className="text-right font-semibold">
                           <div className="nowrap">{!offline && s.toPay > 0 ? formatCurrency(s.toPay) : '—'}</div>
-                          {!offline && s.interest > 0 && <div className="text-xs text-danger font-normal">{formatCurrency(s.interest)} is late interest</div>}
+                          {!offline && s.toPay > 0 && (
+                            <div className="text-xs text-muted font-normal">
+                              {s.principal > 0 && <div>Principal {formatCurrency(s.principal)}</div>}
+                              {s.gst > 0 && <div>GST {formatCurrency(s.gst)}</div>}
+                              {s.interest > 0 && <div className="text-danger">Late interest {formatCurrency(s.interest)}</div>}
+                            </div>
+                          )}
                         </Td>
                         <Td label="">
                           {canDownloadDemand ? (
@@ -282,6 +292,31 @@ export default function PortalDashboard({ sale, buyerName, home, updates, ledger
               </Table>
             )}
           </Card>
+
+          {sale.proofs.length > 0 && (
+            <Card>
+              <CardHeader title="Payment proofs you sent" />
+              <Table flush stack="tablet">
+                <thead><tr><th>Sent on</th><th>For</th><th>Status</th><th>File</th></tr></thead>
+                <tbody>
+                  {sale.proofs.map((p) => (
+                    <tr key={p.id}>
+                      <Td label="Sent on">{formatDate(p.sentOn)}</Td>
+                      <Td label="For">{PAYMENT_KIND_LABEL[p.kind]}</Td>
+                      <Td label="Status">
+                        <StatusBadge kind="buyerProof" status={p.status} />
+                        {p.reason && <div className="text-sm text-muted mt-1">{p.reason}</div>}
+                        {p.receiptNumber && <div className="text-sm text-muted mt-1">Receipt {p.receiptNumber}</div>}
+                      </Td>
+                      <Td label="">
+                        <ButtonLink href={`/api/portal/sales/${sale.id}/documents/payment-proof/${p.id}`} target="_blank" rel="noreferrer" size="sm"><Eye aria-hidden="true" /> View</ButtonLink>
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </Card>
+          )}
 
           <Card>
             <CardHeader title={`Your payments (${sale.receipts.length})`} />

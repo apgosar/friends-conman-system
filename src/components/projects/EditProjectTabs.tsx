@@ -7,7 +7,7 @@ type Tab = 'details' | 'charges' | 'interest' | 'parking' | 'elevation' | 'bank'
 
 /**
  * The edit project screen in tabs: the project's details, its other charges, interest settings, parking, proposed building render, and (for a Super Admin) the bank
- * account buyers pay into.
+ * accounts buyers pay into.
  * All stay on the page (the ones not shown are only hidden), so what was typed in one is not lost when another is opened.
  */
 export default function EditProjectTabs({
@@ -39,7 +39,7 @@ export default function EditProjectTabs({
           { id: 'interest', label: 'Interest' },
           { id: 'parking', label: 'Parking' },
           { id: 'elevation', label: 'Building render' },
-          ...(bank ? [{ id: 'bank' as const, label: 'Bank account' }] : []),
+          ...(bank ? [{ id: 'bank' as const, label: 'Bank accounts' }] : []),
         ]}
       />
       <div className="mt-4" hidden={tab !== 'details'}>{details}</div>

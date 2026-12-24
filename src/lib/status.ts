@@ -208,6 +208,23 @@ export const TDS_MODE = 'TDS'
 export const isTdsPayment = (p: { mode?: string | null }): boolean => p.mode === TDS_MODE
 export const paymentModeLabel = (mode: string) => (mode === TDS_MODE ? 'TDS adjusted' : PAYMENT_MODES.find((m) => m.value === mode)?.label ?? humanize(mode))
 
+/** Principal (with its late interest) and GST are paid into different accounts, so a payment is one or the other. */
+export const PAYMENT_KINDS = ['PRINCIPAL', 'GST'] as const
+export type PaymentKind = (typeof PAYMENT_KINDS)[number]
+export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = { PRINCIPAL: 'Principal', GST: 'GST' }
+
+/** A buyer's proof of payment: for the office, and in the buyer's words. */
+export const PAYMENT_PROOF_STATUS: Record<string, StatusStyle> = {
+  SENT:     { label: 'To check',         badge: 'badge-warning' },
+  RECORDED: { label: 'Payment recorded', badge: 'badge-success' },
+  REJECTED: { label: 'Not accepted',     badge: 'badge-danger' },
+}
+export const BUYER_PROOF_STATUS: Record<string, StatusStyle> = {
+  SENT:     { label: 'Being checked', badge: 'badge-info' },
+  RECORDED: { label: 'Received',      badge: PAYMENT_PROOF_STATUS.RECORDED.badge },
+  REJECTED: { label: 'Not accepted',  badge: PAYMENT_PROOF_STATUS.REJECTED.badge },
+}
+
 /** What a payment cleared: "Principal", "GST", "Principal and interest" or "Interest" (a TDS credit is "TDS on principal"). */
 export function paymentKindLabel(p: { mode?: string | null; amount: unknown; gstPaid?: unknown; interestPaid?: unknown }): string {
   if (isTdsPayment(p)) return 'TDS on principal'

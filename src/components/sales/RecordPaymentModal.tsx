@@ -6,7 +6,7 @@ import { Alert, Button, Modal, RadioGroupField, SelectField, TextField, Textarea
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { amountInWords, formatCurrency } from '@/lib/format'
 import { fromPaise, round2, toPaise } from '@/lib/money'
-import { PAYMENT_MODES } from '@/lib/status'
+import { PAYMENT_KIND_LABEL, PAYMENT_MODES, type PaymentKind as Kind } from '@/lib/status'
 import { isOfflineCharge } from '@/lib/payment-plans'
 import { highlightField } from '@/lib/client/forms'
 import { standingOfSchedule, type InterestOrder } from '@/lib/interest'
@@ -14,8 +14,8 @@ import { standingOfSchedule, type InterestOrder } from '@/lib/interest'
 /** The interest settings the page attaches to each demand it passes in (see interestPolicyOf in lib/interest.ts). */
 type SchedulePolicy = { enabled: boolean; ratePercent: number; graceDays: number; defaultOrder: InterestOrder }
 
-/** Principal (with its interest) and GST are paid into different accounts, so a payment is one or the other. */
-type Kind = 'PRINCIPAL' | 'GST'
+/** The buyer's proof this payment is recorded from (see PaymentProofs). */
+export interface ProofToRecord { id: string; kind: Kind; fileUrl: string }
 
 /** What is still owed on a demand (live payments only), never below zero. Interest is what is owed on `onDate`. */
 export function outstandingOf(schedule: any, onDate: Date = new Date()) {
@@ -44,8 +44,9 @@ const owedOf = (o: Owed, k: Kind) => (k === 'GST' ? o.gst : round2(o.principal +
  * (with any interest) or the GST: they go into different accounts, so each is recorded on its own. Type what was received:
  * it settles the chosen demand first, and anything more goes to the demands after it, on one receipt. The amount starts at
  * what is still owed on the chosen demand, so recording "the full amount" is just Save. The rules are checked again on the server.
+ * With a buyer's `proof` it starts on what the buyer said the payment was for, and saving it settles the proof.
  */
-export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, onClose }: { schedules: any[]; saleId: string; initialScheduleId?: string; onClose: () => void }) {
+export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proof, onClose }: { schedules: any[]; saleId: string; initialScheduleId?: string; proof?: ProofToRecord; onClose: () => void }) {
   const router = useRouter()
   const toast = useToast()
   const [paymentDate, setPaymentDate] = useState(today)
@@ -54,9 +55,11 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, onCl
     () => schedules.filter(takesPayments).map((s) => ({ schedule: s, ...outstandingOf(s, asOf) })).filter((o) => o.principal + o.gst + o.interest > 0.005),
     [schedules, asOf],
   )
+  const startingKind = (o?: Owed): Kind => (proof && o && owedOf(o, proof.kind) > 0 ? proof.kind : kindFor(o))
   // Default to the chosen demand, else the first one that has actually been raised, else the first outstanding one
-  const start = outstanding.find((o) => o.schedule.id === initialScheduleId) ?? outstanding.find((o) => o.schedule.status !== 'UPCOMING') ?? outstanding[0]
-  const startKind = kindFor(start)
+  const start = outstanding.find((o) => o.schedule.id === initialScheduleId)
+    ?? (proof && outstanding.find((o) => o.schedule.status !== 'UPCOMING' && owedOf(o, proof.kind) > 0)) ?? outstanding.find((o) => o.schedule.status !== 'UPCOMING') ?? outstanding[0]
+  const startKind = startingKind(start)
 
   const [scheduleId, setScheduleId] = useState(start?.schedule.id ?? '')
   const [kind, setKind] = useState<Kind>(startKind)
@@ -95,7 +98,7 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, onCl
   const selectSchedule = (id: string) => {
     setScheduleId(id)
     const o = outstanding.find((x) => x.schedule.id === id)
-    const k = kindFor(o)
+    const k = startingKind(o)
     setKind(k)
     fill(o, k)
     setError('')
@@ -134,6 +137,7 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, onCl
         bankName: bankName.trim(),
         remark: remark || undefined,
         paymentDate: new Date(paymentDate).toISOString(),
+        proofId: proof?.id,
       }))
       toast.success(excess.length > 0 ? `Payment recorded against ${plan.lines.length} milestones` : kind === 'GST' ? 'GST payment recorded' : 'Payment recorded')
       onClose()
@@ -158,6 +162,11 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, onCl
       }
     >
       <form id="record-payment-form" className="stack" onSubmit={submit}>
+        {proof && (
+          <Alert variant="info">
+            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]}. <a href={proof.fileUrl} target="_blank" rel="noreferrer">Open the proof</a> and enter the amount, date and reference it shows
+          </Alert>
+        )}
         <SelectField
           label="Against Demand" required value={scheduleId} onChange={(e) => selectSchedule(e.target.value)}
           hint={selected ? `Outstanding: Principal ${formatCurrency(selected.principal)} · GST ${formatCurrency(selected.gst)}${showInterest ? ` · Interest ${formatCurrency(selected.interest)}` : ''}` : undefined}

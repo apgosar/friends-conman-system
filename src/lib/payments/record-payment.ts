@@ -4,7 +4,8 @@ import { nextReceiptNumber } from '@/lib/numbering'
 import { buildCommContent, sanitizeInline } from '@/lib/comms-content'
 import { fromPaise, toPaise } from '@/lib/money'
 import { syncSaleLifecycle } from '@/lib/sale-lifecycle'
-import { statusAfterPayment } from '@/lib/status'
+import { PROOF_ALREADY_CHECKED } from '@/lib/payment-proofs'
+import { type PaymentKind, statusAfterPayment } from '@/lib/status'
 import { isOfflineCharge, SCHEDULE_ORDER } from '@/lib/payment-plans'
 import { activeSale } from '@/lib/soft-delete'
 import { formatMoney } from '@/lib/format'
@@ -29,13 +30,15 @@ export interface RecordPaymentInput {
 export interface RecordReceiptInput {
   scheduleId: string
   saleId: string
-  kind: 'PRINCIPAL' | 'GST'
+  kind: PaymentKind
   amount: number
   mode: string
   referenceNumber?: string
   bankName?: string
   remark?: string
   paymentDate: string
+  /** The buyer's proof of payment it is recorded from, which is then dealt with */
+  proofId?: string
 }
 
 export class PaymentError extends Error {
@@ -194,6 +197,11 @@ export async function recordReceipt(input: RecordReceiptInput, actorId: string) 
     for (const part of parts) {
       const { payment, description } = await applyToDemand(tx, sale, part, input, receiptNumber, actorId)
       saved.push({ id: payment.id, scheduleId: part.scheduleId, description, amount: fromPaise(part.principal + part.gst + part.interest) })
+    }
+    if (input.proofId) {
+      // Only a proof nobody has dealt with, so one proof can never become two payments
+      const { count } = await tx.paymentProof.updateMany({ where: { id: input.proofId, saleId: input.saleId, status: 'SENT' }, data: { status: 'RECORDED', receiptNumber, checkedById: actorId, checkedAt: new Date() } })
+      if (count === 0) throw new PaymentError(PROOF_ALREADY_CHECKED, 409)
     }
     await queueReceipt(tx, input.saleId, saved[0].id, toPaise(input.amount), saved.map((p) => p.description))
     await syncSaleLifecycle(input.saleId, tx)

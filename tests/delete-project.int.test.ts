@@ -55,6 +55,7 @@ describeDb('deleting a project', () => {
       await prisma.tdsRecord.create({ data: { paymentId: payment.id, saleId: sale.id, tdsAmount: 10 } })
       await prisma.communicationLog.create({ data: { saleId: sale.id, buyerId: buyer.id, channel: 'EMAIL', type: 'RECEIPT', messageContent: 'x', status: 'SENT' } })
       await prisma.document.create({ data: { saleId: sale.id, type: 'SALE_AGREEMENT', status: 'GENERATED', pdfUrl: `/api/files/documents%2F${number}.docx` } })
+      await prisma.paymentProof.create({ data: { saleId: sale.id, buyerId: buyer.id, kind: 'GST', fileUrl: `/api/files/payment-proofs%2F${number}.png` } })
       return sale
     }
     await sell(mine.project.id, mine.units[0].id, 'T-1')
@@ -74,6 +75,8 @@ describeDb('deleting a project', () => {
     expect(await prisma.project.count({ where: { id: other.project.id } })).toBe(1)
     expect(await prisma.unit.count()).toBe(1)
     expect(deleteFile).toHaveBeenCalledWith('documents/T-1.docx') // the stored agreements go too
+    expect(deleteFile).toHaveBeenCalledWith('payment-proofs/T-1.png')
+    expect(await prisma.paymentProof.count()).toBe(1)
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityType: 'project', entityId: mine.project.id, action: 'deleted' } })
     expect(audit.oldValues).toMatchObject({ name: 'Test project', sales: 2, payments: 2 })
   })

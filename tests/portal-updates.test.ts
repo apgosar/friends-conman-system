@@ -6,7 +6,7 @@ import { completionToShow, portalUpdates, type PortalUpdatesInput, UPDATES_SHOWN
 
 const asOf = new Date('2026-12-24T06:00:00Z')
 const day = (n: number) => new Date(asOf.getTime() + n * 86_400_000)
-const input = (p: Partial<PortalUpdatesInput>): PortalUpdatesInput => ({ saleStatus: 'IN_PROGRESS', bookingDate: day(-100), receipts: [], demands: [], milestones: [], documents: [], ...p })
+const input = (p: Partial<PortalUpdatesInput>): PortalUpdatesInput => ({ saleStatus: 'IN_PROGRESS', bookingDate: day(-100), receipts: [], demands: [], milestones: [], documents: [], proofs: [], ...p })
 const doc = (id: string, type: string, n: number, hasFile = true) => ({ id, type, label: type, createdAt: day(n), hasFile })
 
 describe('portalUpdates', () => {
@@ -39,6 +39,16 @@ describe('portalUpdates', () => {
     const documents = [doc('p', 'POSSESSION_LETTER', -1), doc('b', 'SALE_AGREEMENT', -2), doc('a', 'SALE_AGREEMENT', -5), doc('x', 'ALLOTMENT_LETTER', -3, false)]
     expect(portalUpdates(input({ documents }), asOf).map((u) => u.id)).toEqual(['doc:b'])
     expect(portalUpdates(input({ documents, saleStatus: 'ALL_PAID' }), asOf).map((u) => u.id)).toEqual(['doc:p', 'doc:b'])
+  })
+
+  it('tells the buyer a payment proof was sent, and when it was not accepted', () => {
+    const proofs = [
+      { id: 'a', kind: 'GST', status: 'SENT', createdAt: day(-1), checkedAt: null },
+      { id: 'b', kind: 'PRINCIPAL', status: 'REJECTED', createdAt: day(-5), checkedAt: day(-2) },
+    ]
+    const u = portalUpdates(input({ proofs }), asOf)
+    expect(u.map((x) => x.kind).slice(0, 2)).toEqual(['PROOF', 'PROOF_REJECTED'])
+    expect(u[0]).toMatchObject({ subject: 'GST', tab: 'payments' })
   })
 
   it('stops at a handful', () => {
