@@ -16,14 +16,14 @@ interface UnitOption {
 }
 
 interface PortalShellProps {
-  buyerName: string
   activeSaleId: string
   sales: UnitOption[]
   children: ReactNode
 }
 
-export default function PortalShell({ buyerName, activeSaleId, sales, children }: PortalShellProps) {
+export default function PortalShell({ activeSaleId, sales, children }: PortalShellProps) {
   const router = useRouter()
+  const active = sales.find((s) => s.saleId === activeSaleId)
   const [signingOut, setSigningOut] = useState(false)
 
   const handleSignOut = async () => {
@@ -43,33 +43,35 @@ export default function PortalShell({ buyerName, activeSaleId, sales, children }
           <div className="portal-topbar-inner">
             <div className="portal-brand">
               <AppLogo className="portal-brand-logo" />
-              <div>
-                <div className="portal-brand-title">Customer Portal</div>
-                <div className="portal-brand-sub">Welcome, {buyerName}</div>
+              <div className="min-w-0">
+                <div className="portal-brand-title">{active?.projectName ?? 'Customer Portal'}</div>
+                <div className="portal-brand-sub">Customer Portal</div>
               </div>
             </div>
 
-            <div className="portal-unit-switcher">
-              {sales.length > 1 && (
-                <>
-                  <span className="text-xs text-muted">Your Bookings:</span>
-                  {sales.map((s) => (
-                    <Button
-                      key={s.saleId}
-                      size="sm"
-                      variant={s.saleId === activeSaleId ? 'primary' : 'secondary'}
-                      onClick={() => router.push(`/portal?saleId=${encodeURIComponent(s.saleId)}`)}
-                    >
-                      {s.projectName} · {s.unitNumber}
-                    </Button>
-                  ))}
-                </>
-              )}
+            <div className="portal-topbar-actions">
               <ThemeSwitch />
-              <Button size="sm" variant="ghost" loading={signingOut} onClick={handleSignOut}>
-                <LogOut aria-hidden="true" /> Sign out
+              <Button size="sm" variant="ghost" loading={signingOut} onClick={handleSignOut} aria-label="Sign out">
+                <LogOut aria-hidden="true" /> <span className="portal-signout-text">Sign out</span>
               </Button>
             </div>
+
+            {sales.length > 1 && (
+              <div className="portal-unit-switcher">
+                <span className="text-sm text-muted">Your flats:</span>
+                {sales.map((s) => (
+                  <Button
+                    key={s.saleId}
+                    size="sm"
+                    variant={s.saleId === activeSaleId ? 'primary' : 'secondary'}
+                    aria-pressed={s.saleId === activeSaleId}
+                    onClick={() => router.push(`/portal?saleId=${encodeURIComponent(s.saleId)}`)}
+                  >
+                    {s.projectName} · {s.unitNumber}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         </header>
 

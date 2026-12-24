@@ -852,6 +852,21 @@ tbody tr.row-overdue:hover { background: var(--color-danger-light-hover); }
 .stepper-item + .stepper-item::before { content: ''; position: absolute; top: 17px; left: 0; right: calc(50% + 24px); height: 2px; background: var(--border-color); }
 .stepper-item.is-done .stepper-line, .stepper-item.is-done::before, .stepper-item.is-active::before { background: var(--color-success); }
 
+/* One whole split into its parts (ui/SplitBar): the bar, then a line per part */
+.split-bar { display: flex; gap: 2px; height: 14px; border-radius: var(--radius-full); overflow: hidden; background: var(--bg-muted); }
+.split-bar-part { flex: var(--split-share) 1 0; min-width: 4px; }
+.split-success { background: var(--color-success); }
+.split-warning { background: var(--color-warning); }
+.split-danger { background: var(--color-danger); }
+.split-muted { background: var(--bg-muted); }
+.split-list { margin: var(--space-4) 0 0; display: grid; gap: var(--space-3); }
+.split-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 3.25em; align-items: baseline; gap: var(--space-2); font-size: var(--text-base); }
+.split-label { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); }
+.split-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.split-swatch.split-muted { border: 1px solid var(--border-field); }
+.split-value { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.split-percent { margin: 0; text-align: right; color: var(--text-muted); }
+
 /* Sandboxed HTML preview (template previews, document previews) */
 .preview-frame { width: 100%; height: min(60vh, 560px); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-paper); }
 

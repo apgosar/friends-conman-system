@@ -3,14 +3,16 @@ import PortalDashboard from '@/components/portal/PortalDashboard'
 import PortalShell from '@/components/portal/PortalShell'
 import { floorLabel, wingTitle } from '@/lib/building-structure'
 import { computeConstructionProgress } from '@/lib/construction-progress'
-import { interestPolicyOf, standingOfSchedule } from '@/lib/interest'
+import { getOverdueBucket, interestPolicyOf, standingOfSchedule } from '@/lib/interest'
 import { buildSaleLedger } from '@/lib/ledger'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { typicalFloorPlanFile } from '@/lib/floor-plan'
+import { isOfflineCharge } from '@/lib/payment-plans'
 import { formatPhoneList } from '@/lib/phone'
 import { maskedAadhaar, maskedPan } from '@/lib/pii'
 import { plain } from '@/lib/plain'
 import { getPortalContext, loadPortalSaleForPhone } from '@/lib/portal/auth'
+import { portalHomeSummary, stageAmounts } from '@/lib/portal/home-summary'
 import { portalTabOf } from '@/lib/portal/tabs'
 import { isTdsPayment } from '@/lib/status'
 import { templateLabel } from '@/lib/template-constants'
@@ -25,7 +27,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
 
   const loaded = await loadPortalSaleForPhone(activeSaleSummary.saleId, ctx.phone)
   if (!loaded) redirect('/portal/login')
-  const { sale, allSales } = loaded
+  const { sale, owned, allSales } = loaded
 
   const ledger = buildSaleLedger(sale)
   const ownFloorPlan = sale.unit.unitType?.floorPlanUrl ?? sale.unit.floor.floorPlanUrl
@@ -57,24 +59,31 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
     : [[sale.parkingPodiumLevel, sale.parkingFloor, sale.parkingNumber].filter(Boolean).join(' · ') || `${sale.carParkingCount} car ${sale.carParkingCount === 1 ? 'park' : 'parks'}`]
 
   const policy = interestPolicyOf(sale.project)
-  const schedules = sale.paymentSchedules.map((s) => {
-    const live = s.payments.filter((p) => !p.deletedAt)
-    const standing = standingOfSchedule(s, policy)
-    return {
-      id: s.id,
-      description: s.description,
-      principalAmount: Number(s.principalAmount),
-      gstAmount: Number(s.gstAmount ?? 0),
-      interestAmount: standing.outstanding,
-      dueDate: s.dueDate ? s.dueDate.toISOString() : null,
-      autoRaise: s.autoRaise,
-      raiseOn: s.raiseOn ? s.raiseOn.toISOString() : null,
-      status: s.status,
-      paidPrincipal: live.reduce((a, p) => a + Number(p.amount), 0),
-      paidGst: live.reduce((a, p) => a + Number(p.gstPaid ?? 0), 0),
-      paidInterest: live.reduce((a, p) => a + Number(p.interestPaid ?? 0), 0),
-    }
-  })
+  const stages = sale.paymentSchedules.map((s) => ({
+    id: s.id,
+    description: s.description,
+    status: s.status,
+    principalAmount: Number(s.principalAmount),
+    gstAmount: Number(s.gstAmount ?? 0),
+    interestAmount: standingOfSchedule(s, policy).outstanding,
+    dueDate: s.dueDate,
+    demandGeneratedDate: s.demandGeneratedDate,
+    autoRaise: s.autoRaise,
+    raiseOn: s.raiseOn,
+    payments: s.payments.map((p) => ({ amount: Number(p.amount), gstPaid: Number(p.gstPaid ?? 0), deletedAt: p.deletedAt })),
+  }))
+  const home = portalHomeSummary(stages)
+  const schedules = stages.map((s) => ({
+    id: s.id,
+    description: s.description,
+    // Worked out for today: the stored status is only brought up to date once a day
+    status: isOfflineCharge(s.description) ? s.status : getOverdueBucket(s.dueDate, s.demandGeneratedDate, s.status),
+    gstAmount: s.gstAmount,
+    dueDate: s.dueDate ? s.dueDate.toISOString() : null,
+    autoRaise: s.autoRaise,
+    raiseOn: s.raiseOn ? s.raiseOn.toISOString() : null,
+    ...stageAmounts(s),
+  }))
 
   // Group live receipts by receiptNumber (and list TDS credits individually)
   const receiptMap = new Map<string, {
@@ -195,7 +204,6 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
 
   return (
     <PortalShell
-      buyerName={ctx.buyerName}
       activeSaleId={sale.id}
       sales={allSales.map((s) => ({
         saleId: s.saleId,
@@ -207,6 +215,8 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
     >
       <PortalDashboard
         sale={plain(portalSale)}
+        buyerName={owned.buyerName}
+        home={plain(home)}
         ledger={plain(ledger)}
         progress={plain(progress)}
         initialTab={initialTab}

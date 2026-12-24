@@ -34,7 +34,10 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  flex: 1 1 0;
 }
+
+.portal-topbar-actions { display: flex; align-items: center; gap: var(--space-2); flex: none; }
 
 .portal-brand-logo {
   width: 34px;
@@ -48,6 +51,9 @@
   font-size: var(--text-base);
   color: var(--text-primary);
   line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .portal-brand-sub {
@@ -63,12 +69,51 @@
   flex: 1;
 }
 
+/* The buyer's other flats: a row of their own under the bar */
 .portal-unit-switcher {
+  flex: 1 0 100%;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+
+/* ── Landing page (PortalHome) ───────────────────────────────────────────── */
+
+.portal-hello { margin-bottom: var(--space-5); }
+.portal-hello-name {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+.portal-hello-flat { font-size: var(--text-md); color: var(--text-secondary); margin-top: var(--space-1); }
+
+/* The amount to pay is the first card on every screen, the price beside it (under it on a phone) */
+.portal-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; }
+.portal-home-grid > .card { display: flex; flex-direction: column; }
+.portal-home-grid > .card > .btn { margin-top: auto; align-self: flex-start; }
+
+.portal-card-label { font-size: var(--text-md); font-weight: 600; color: var(--text-secondary); margin-bottom: var(--space-2); }
+
+.portal-pay { border-width: 2px; }
+.portal-pay-due { border-color: var(--color-warning); }
+.portal-pay-overdue { border-color: var(--color-danger); }
+.portal-pay-clear { border-color: var(--color-success); }
+.portal-pay-label { font-size: var(--text-md); font-weight: 700; color: var(--color-warning); margin-bottom: var(--space-2); }
+.portal-pay-overdue .portal-pay-label { color: var(--color-danger); }
+.portal-pay-title { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-display); font-size: var(--text-xl); font-weight: 700; color: var(--color-success); }
+.portal-pay-title .lucide { width: 24px; height: 24px; flex: none; }
+.portal-pay-split, .portal-pay-next { color: var(--text-secondary); font-size: var(--text-base); margin-top: var(--space-2); }
+.portal-pay-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: auto; padding-top: var(--space-5); }
+
+.portal-due-list { list-style: none; padding: 0; margin: var(--space-4) 0 0; }
+.portal-due { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--border-color); }
+.portal-due .badge { flex: none; }
+
+.portal-price-notes { margin-top: auto; padding-top: var(--space-4); font-size: var(--text-sm); color: var(--text-muted); display: grid; gap: var(--space-1); }
+.portal-building-count { font-family: var(--font-display); font-size: var(--text-xl); font-weight: 700; margin-bottom: var(--space-3); }
 
 /* ── Admin elevation alignment box (Edit Project -> Building render) ─────── */
 
@@ -301,4 +346,12 @@
 @media (max-width: 768px) {
   .portal-topbar { padding: var(--space-3) var(--space-4); }
   .portal-container { padding: var(--space-4); }
+  .portal-hello { margin-bottom: var(--space-4); }
+  .portal-hello-name { font-size: var(--text-xl); }
+  .portal-pay-actions .btn { flex: 1 1 auto; }
+}
+
+@media (max-width: 700px) {
+  .portal-signout-text { display: none; }
+  .portal-home-grid { grid-template-columns: minmax(0, 1fr); }
 }
