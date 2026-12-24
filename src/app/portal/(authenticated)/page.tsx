@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import PortalDashboard from '@/components/portal/PortalDashboard'
 import PortalShell from '@/components/portal/PortalShell'
+import { bankDetailsOf } from '@/lib/bank-details'
 import { floorLabel, wingTitle } from '@/lib/building-structure'
 import { computeConstructionProgress } from '@/lib/construction-progress'
 import { getOverdueBucket, interestPolicyOf, standingOfSchedule } from '@/lib/interest'
@@ -176,6 +177,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
       city: sale.project.city,
       contactNumbers,
       contacts: phoneLinks(savedContacts),
+      bank: bankDetailsOf(sale.project),
       expectedCompletion: completionToShow(sale.project, sale.possessionDate),
       companyName: sale.project.company.name,
       hasElevationImage: Boolean(sale.project.elevationImageUrl),

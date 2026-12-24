@@ -134,6 +134,11 @@
 .portal-office { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
 .portal-office-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 
+.portal-copy-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-color); }
+.portal-copy-row:last-child { border-bottom: none; }
+.portal-copy-row .btn { flex: none; }
+.portal-copy-value { font-size: var(--text-md); font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+
 /* ── Admin elevation alignment box (Edit Project -> Building render) ─────── */
 
 .portal-calib-box {

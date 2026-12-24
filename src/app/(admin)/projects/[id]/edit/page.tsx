@@ -1,4 +1,7 @@
 import { prisma } from '@/lib/db'
+import { auth } from '@/lib/auth'
+import { can } from '@/lib/authz'
+import { bankDetailsOf, NO_BANK_DETAILS } from '@/lib/bank-details'
 import { notFound } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
 import EditProjectForm from '@/components/projects/EditProjectForm'
@@ -8,6 +11,7 @@ import { PageHeader } from '@/components/ui'
 import OtherChargesPanel from '@/components/projects/OtherChargesPanel'
 import InterestPanel from '@/components/projects/InterestPanel'
 import ParkingFieldsPanel from '@/components/projects/ParkingFieldsPanel'
+import BankDetailsPanel from '@/components/projects/BankDetailsPanel'
 import ElevationPanel from '@/components/projects/ElevationPanel'
 import { plain } from '@/lib/plain'
 
@@ -18,6 +22,8 @@ export default async function EditProjectPage(props: PageProps<'/projects/[id]/e
   const charges = await prisma.projectCharge.findMany({ where: { projectId: id }, orderBy: { sequence: 'asc' } })
   const parkingFields = await prisma.parkingField.findMany({ where: { projectId: id }, orderBy: { sequence: 'asc' } })
   const companies = await prisma.company.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, contactNumbers: true } })
+
+  const canEditBank = can((await auth())?.user?.role, 'superadmin')
 
   return (
     <>
@@ -39,6 +45,7 @@ export default async function EditProjectPage(props: PageProps<'/projects/[id]/e
               initial={charges.map((c) => ({ name: c.name, amountType: c.amountType as 'FIXED' | 'PER_SQFT' | 'AS_DETERMINED', amount: c.amountType === 'AS_DETERMINED' ? '' : String(c.amount), appliesTo: c.appliesTo as 'BOTH' | 'RESIDENTIAL' | 'COMMERCIAL' }))}
             />
           }
+          bank={canEditBank ? <BankDetailsPanel projectId={id} initial={bankDetailsOf(project) ?? NO_BANK_DETAILS} /> : undefined}
           elevation={
             <ElevationPanel
               projectId={id}

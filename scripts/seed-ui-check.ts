@@ -44,6 +44,15 @@ async function seedUsers() {
 async function seedStress() {
   const project = await prisma.project.findFirst({ where: { name: 'Sea View Heights' } })
   if (!project) throw new Error('Run the demo seed (npx tsx prisma/seed.ts) first: the stress data is added to its project')
+  // What the Customer Portal's landing page shows when the office has filled everything in (made-up numbers)
+  await prisma.project.update({
+    where: { id: project.id },
+    data: {
+      contactNumbers: '9000000001, 9000000002', expectedCompletion: new Date(Date.now() + 400 * DAY),
+      bankAccountName: 'Sea View Heights RERA Designated Collection Account of a Developer With a Long Name LLP', bankName: 'State Bank of India, Industrial Finance Branch, Nariman Point, Mumbai',
+      bankAccountNumber: '000000000000000001', bankIfsc: 'TEST0000001',
+    },
+  })
   const redevelopment = await prisma.project.findFirst({ where: { type: 'REDEVELOPMENT' } })
   if (redevelopment) await prisma.project.update({ where: { id: redevelopment.id }, data: { name: 'Shree Siddhivinayak Krupa Co-operative Housing Society Ltd (Redevelopment Phase II)' } })
   const admin = await prisma.user.findFirstOrThrow({ where: { role: 'SUPER_ADMIN' } })

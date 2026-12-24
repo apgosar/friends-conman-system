@@ -10,6 +10,7 @@ import { dueInWords, type PortalHomeSummary } from '@/lib/portal/home-summary'
 import type { PortalTab } from '@/lib/portal/tabs'
 import type { PortalUpdate, PortalUpdateKind } from '@/lib/portal/updates'
 import { BUYER_SALE_STATUS, SALE_LIFECYCLE } from '@/lib/status'
+import HowToPay from './HowToPay'
 import type { PortalDashboardProps } from './PortalDashboard'
 
 type PortalSale = PortalDashboardProps['sale']
@@ -37,7 +38,7 @@ export default function PortalHome({ sale, buyerName, home, updates, progress, o
   return (
     <div className="stack">
       <div className="portal-home-grid">
-        {home.situation !== 'NONE' && <PayNowCard home={home} onOpen={onOpen} />}
+        {home.situation !== 'NONE' && <PayNowCard sale={sale} home={home} onOpen={onOpen} />}
         {home.situation !== 'NONE' && <PriceCard home={home} />}
         <BuildingCard sale={sale} progress={progress} onOpen={onOpen} />
         <UpdatesCard updates={updates} onOpen={onOpen} />
@@ -48,7 +49,7 @@ export default function PortalHome({ sale, buyerName, home, updates, progress, o
   )
 }
 
-function PayNowCard({ home, onOpen }: { home: PortalHomeSummary; onOpen: (tab: PortalTab) => void }) {
+function PayNowCard({ sale, home, onOpen }: { sale: PortalSale; home: PortalHomeSummary; onOpen: (tab: PortalTab) => void }) {
   const { situation, payNow, due, next } = home
 
   if (payNow.exact <= 0) {
@@ -88,6 +89,7 @@ function PayNowCard({ home, onOpen }: { home: PortalHomeSummary; onOpen: (tab: P
       </ul>
       {more > 0 && <p className="text-sm text-muted">and {more} more</p>}
       <div className="portal-pay-actions">
+        <HowToPay sale={sale} amount={payNow.exact} />
         <Button onClick={() => onOpen('payments')}>See details</Button>
       </div>
     </Card>

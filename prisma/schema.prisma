@@ -107,6 +107,11 @@ model Project {
   elevationImageUrl      String?
   elevationPlinthPercent Float     @default(85)
   elevationRoofPercent   Float     @default(10)
+  /// The account buyers pay into, shown under How to pay in the Customer Portal (all four are filled in, or none; see lib/bank-details.ts)
+  bankAccountName        String?
+  bankName               String?
+  bankAccountNumber      String?
+  bankIfsc               String?
   createdAt              DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 

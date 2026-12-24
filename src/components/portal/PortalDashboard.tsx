@@ -15,6 +15,7 @@ import {
   Tabs,
   Td,
 } from '@/components/ui'
+import type { BankDetails } from '@/lib/bank-details'
 import type { ConstructionProgressSummary } from '@/lib/construction-progress'
 import { formatCurrency, formatDate } from '@/lib/format'
 import type { SaleLedger } from '@/lib/ledger'
@@ -27,6 +28,7 @@ import type { PortalUpdate } from '@/lib/portal/updates'
 import { OFFLINE_CHARGE_BUYER_NOTE, OFFLINE_CHARGE_BUYER_STATEMENT_NOTE, offlinePaid } from '@/lib/sale-summary'
 import { paymentKindLabel, paymentModeLabel, possessionReady, POSSESSION_NOT_READY } from '@/lib/status'
 import ConstructionProgress from './ConstructionProgress'
+import HowToPay from './HowToPay'
 import PortalHome from './PortalHome'
 import PortalShareButtons from './PortalShareButtons'
 import type { PortalTowerFloor } from './portal-tower-draw'
@@ -53,6 +55,8 @@ export interface PortalDashboardProps {
       city: string
       contactNumbers: string
       contacts: PhoneLink[]
+      /** Null until the office has filled it in completely */
+      bank: BankDetails | null
       /** Null when there is nothing to show (see completionToShow) */
       expectedCompletion: string | null
       companyName: string
@@ -209,7 +213,7 @@ export default function PortalDashboard({ sale, buyerName, home, updates, ledger
       {tab === 'payments' && (
         <div className="stack">
           <Card>
-            <CardHeader title="Payment stages" />
+            <CardHeader title="Payment stages" actions={home.payNow.exact > 0 && <HowToPay sale={sale} amount={home.payNow.exact} />} />
             {sale.schedules.length === 0 ? (
               <EmptyState>No payment stages have been added yet</EmptyState>
             ) : (
@@ -251,8 +255,8 @@ export default function PortalDashboard({ sale, buyerName, home, updates, ledger
                         <Td label="Paid" className="text-right nowrap text-success font-medium">
                           {paid > 0 ? formatCurrency(paid) : '—'}
                         </Td>
-                        <Td label="To pay now" className="text-right nowrap font-semibold">
-                          {!offline && s.toPay > 0 ? formatCurrency(s.toPay) : '—'}
+                        <Td label="To pay now" className="text-right font-semibold">
+                          <div className="nowrap">{!offline && s.toPay > 0 ? formatCurrency(s.toPay) : '—'}</div>
                           {!offline && s.interest > 0 && <div className="text-xs text-danger font-normal">{formatCurrency(s.interest)} is late interest</div>}
                         </Td>
                         <Td label="">
