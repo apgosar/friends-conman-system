@@ -13,6 +13,7 @@ import { maskedAadhaar, maskedPan } from '@/lib/pii'
 import { plain } from '@/lib/plain'
 import { getPortalContext, loadPortalSaleForPhone } from '@/lib/portal/auth'
 import { portalHomeSummary, stageAmounts } from '@/lib/portal/home-summary'
+import { PORTAL_SIGN_IN_AGAIN } from '@/lib/portal/session'
 import { portalTabOf } from '@/lib/portal/tabs'
 import { completionToShow, portalUpdates } from '@/lib/portal/updates'
 import { isTdsPayment } from '@/lib/status'
@@ -20,14 +21,14 @@ import { templateLabel } from '@/lib/template-constants'
 
 export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
   const ctx = await getPortalContext()
-  if (!ctx) redirect('/portal/login')
+  if (!ctx) redirect(PORTAL_SIGN_IN_AGAIN)
 
   const searchParams = await props.searchParams
   const requestedSaleId = typeof searchParams?.saleId === 'string' ? searchParams.saleId : ctx.sales[0].saleId
   const activeSaleSummary = ctx.sales.find((s) => s.saleId === requestedSaleId) ?? ctx.sales[0]
 
   const loaded = await loadPortalSaleForPhone(activeSaleSummary.saleId, ctx.phone)
-  if (!loaded) redirect('/portal/login')
+  if (!loaded) redirect(PORTAL_SIGN_IN_AGAIN)
   const { sale, owned, allSales } = loaded
 
   const ledger = buildSaleLedger(sale)

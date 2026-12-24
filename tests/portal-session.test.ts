@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { signPortalToken, verifyPortalToken } from '@/lib/portal/session'
+import { PORTAL_SIGN_IN_AGAIN, signPortalToken, skipsPortalLogin, verifyPortalToken } from '@/lib/portal/session'
 
 describe('Customer Portal session token', () => {
   const secret = 'test-secret-for-portal-sessions-32-chars-minimum'
@@ -25,5 +25,18 @@ describe('Customer Portal session token', () => {
     const forgedPayload = Buffer.from(JSON.stringify({ phone: '919999999999', iat: 1, exp: 9999999999 })).toString('base64url')
     expect(await verifyPortalToken(`${forgedPayload}.${sig}`, { secret })).toBeNull()
     expect(await verifyPortalToken(token, { secret: 'another-secret-entirely-different-from-first' })).toBeNull()
+  })
+})
+
+describe('the login page of a signed-in buyer', () => {
+  const params = (address: string) => new URL(address, 'http://localhost').searchParams
+
+  it('is skipped, so the portal opens at once', () => {
+    expect(skipsPortalLogin('919876543210', params('/portal/login'))).toBe(true)
+    expect(skipsPortalLogin(null, params('/portal/login'))).toBe(false)
+  })
+
+  it('is shown when the session no longer opens a booking, instead of sending the buyer back and forth', () => {
+    expect(skipsPortalLogin('919876543210', params(PORTAL_SIGN_IN_AGAIN))).toBe(false)
   })
 })

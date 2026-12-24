@@ -96,6 +96,15 @@ export function portalCookieOptions(maxAge = PORTAL_SESSION_MAX_AGE_SECONDS) {
   }
 }
 
+/**
+ * Where a page sends a buyer whose session is genuine but no longer opens any booking (number changed by the office,
+ * booking cancelled). The plain login address sends a signed-in buyer back to the portal, which would loop for ever.
+ */
+export const PORTAL_SIGN_IN_AGAIN = '/portal/login?again=1'
+
+/** Whether the login page should be skipped for this visitor: they are signed in and were not just sent away. */
+export const skipsPortalLogin = (phone: string | null, params: URLSearchParams): boolean => phone !== null && !params.has('again')
+
 type CookieReader = { cookies: { get(name: string): { value: string } | undefined } }
 
 export async function readPortalPhoneFromRequest(req: CookieReader): Promise<string | null> {
