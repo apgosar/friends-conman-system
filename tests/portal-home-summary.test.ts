@@ -107,6 +107,25 @@ describe('portalHomeSummary', () => {
     expect(portalHomeSummary([stamp('DUE')], asOf).payNow.exact).toBe(0)
   })
 
+  it('counts a part of the agreed price that no stage carries as still to pay, and never says all paid too early', () => {
+    const paid = stage({ status: 'PAID', payments: [pay(100000, 5000)] })
+    const s = portalHomeSummary([paid], asOf, 315000)
+    addsUp(s)
+    expect(s.situation).toBe('CLEAR')
+    expect(s.price).toMatchObject({ total: 315000, paid: 105000, later: 210000 })
+    expect(s.notInStages).toBe(210000)
+    expect(s.next).toBeNull()
+    // Parking is on top of the agreement value: it does not fill the gap, and it is part of the total
+    const parking = portalHomeSummary([paid, stage({ description: 'Car Parking', principalAmount: 50000, gstAmount: 0 })], asOf, 315000)
+    addsUp(parking)
+    expect(parking).toMatchObject({ notInStages: 210000, price: { total: 365000 } })
+    // A stage that only has parking in its name is a stage of the price
+    expect(portalHomeSummary([stage({ description: 'On Podium Parking Slab' })], asOf, 105000).notInStages).toBe(0)
+    // No stages at all, and amounts that miss by rounding only
+    expect(portalHomeSummary([], asOf, 315000)).toMatchObject({ situation: 'CLEAR', price: { total: 315000, later: 315000 } })
+    expect(portalHomeSummary([paid], asOf, 105003)).toMatchObject({ situation: 'ALL_PAID', notInStages: 0, price: { total: 105000 } })
+  })
+
   it('a reversed payment does not count', () => {
     const s = stage({ status: 'DUE', payments: [{ ...pay(100000, 5000), deletedAt: asOf }] })
     expect(stageAmounts(s)).toEqual({ price: 105000, paid: 0, unpaid: 105000, interest: 0, toPay: 105000 })

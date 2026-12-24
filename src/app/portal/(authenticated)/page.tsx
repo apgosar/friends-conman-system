@@ -74,7 +74,7 @@ export default async function CustomerPortalPage(props: PageProps<'/portal'>) {
     raiseOn: s.raiseOn,
     payments: s.payments.map((p) => ({ amount: Number(p.amount), gstPaid: Number(p.gstPaid ?? 0), deletedAt: p.deletedAt })),
   }))
-  const home = portalHomeSummary(stages)
+  const home = portalHomeSummary(stages, new Date(), sale.saleType === 'REDEVELOPMENT' ? 0 : Number(sale.agreementValue) + Number(sale.gstAmount))
   const schedules = stages.map((s) => ({
     id: s.id,
     description: s.description,

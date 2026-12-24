@@ -6,6 +6,8 @@
  * an amount that is due today:
  *   pay now = what is unpaid on the stages already asked for + the late interest owed on them
  *   the statement's closing balance = pay now - what was paid in advance
+ * The price is the agreed one: a part of it that no stage carries yet (a booking without a full payment plan, a deleted
+ * milestone) counts as still to pay later, so the page never shows a lower price or "All paid" too early.
  * Late interest is not part of the price. Stamp duty and registration are paid outside the app and have a line of their own.
  */
 
@@ -13,6 +15,7 @@ import { dayOf } from '@/lib/interest'
 import { fromPaise, toPaise } from '@/lib/money'
 import { isOfflineCharge } from '@/lib/payment-plans'
 import { daysOverdue, outstandingOf } from '@/lib/receivables'
+import { partOfSchedule } from '@/lib/sale-summary'
 
 export interface HomeScheduleInput {
   id: string
@@ -79,6 +82,8 @@ export interface PortalHomeSummary {
   price: { total: number; paid: number; dueNow: number; later: number; paidPercent: number; dueNowPercent: number; laterPercent: number }
   /** Paid for stages not asked for yet (included in price.paid), in whole rupees */
   paidInAdvance: number
+  /** The part of the agreed price that is not in any stage yet (included in price.later), in whole rupees */
+  notInStages: number
   /** The next stage to come, with what is left to pay of it; `on` is the day it will be asked for, when it has one */
   next: { description: string; amount: number; on: string | null } | null
   /** Stamp duty and registration, when the sale has them */
@@ -87,7 +92,11 @@ export interface PortalHomeSummary {
 
 const rupees = (paise: number) => Math.round(paise / 100)
 
-export function portalHomeSummary(schedules: HomeScheduleInput[], asOf: Date = new Date()): PortalHomeSummary {
+/** Stage amounts and their GST are rounded one by one, so they may miss the agreed price by a few rupees: not a gap. */
+const ROUNDING_SLACK_PAISE = 100_00
+
+/** `agreedPrice`: agreement value + GST in rupees; 0 for a booking that is not paid for (a redevelopment tenant). */
+export function portalHomeSummary(schedules: HomeScheduleInput[], asOf: Date = new Date(), agreedPrice = 0): PortalHomeSummary {
   const stages = schedules.filter((s) => !isOfflineCharge(s.description)).map((s) => ({ s, ...stagePaise(s) }))
   const offlineRows = schedules.filter((s) => isOfflineCharge(s.description) && toPaise(s.principalAmount) + toPaise(s.gstAmount) > 0)
 
@@ -97,6 +106,11 @@ export function portalHomeSummary(schedules: HomeScheduleInput[], asOf: Date = n
     if (s.status === 'UPCOMING') { later += p.unpaid; advance += p.paid }
     else { dueNow += p.unpaid; interest += p.interest }
   }
+  // Parking and other charges come on top of the agreement value, so they do not fill a gap in it
+  const inStages = stages.reduce((a, x) => a + (partOfSchedule(x.s.description) === 'PRICE' ? x.price : 0), 0)
+  const gap = toPaise(agreedPrice) - inStages
+  const notInStages = gap > ROUNDING_SLACK_PAISE ? gap : 0
+  later += notInStages
   const total = paid + dueNow + later
   const payNow = dueNow + interest
 
@@ -137,6 +151,7 @@ export function portalHomeSummary(schedules: HomeScheduleInput[], asOf: Date = n
       laterPercent: total > 0 ? 100 - percent(paid + dueNow) : 0,
     },
     paidInAdvance: rupees(advance),
+    notInStages: rupees(notInStages),
     next: nextStage ? { description: nextStage.s.description, amount: rupees(nextStage.unpaid), on: nextOn && dayOf(nextOn) >= today ? nextOn.toISOString() : null } : null,
     offline: offlineRows.length > 0
       ? { amount: rupees(offlineRows.reduce((a, s) => a + toPaise(s.principalAmount) + toPaise(s.gstAmount), 0)), paid: offlineRows.every((s) => s.status === 'PAID') }

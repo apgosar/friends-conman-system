@@ -95,7 +95,7 @@ function PayNowCard({ home, onOpen }: { home: PortalHomeSummary; onOpen: (tab: P
 }
 
 function PriceCard({ home }: { home: PortalHomeSummary }) {
-  const { price, offline, paidInAdvance, situation } = home
+  const { price, offline, paidInAdvance, notInStages, situation } = home
   return (
     <Card>
       <div className="portal-card-label">Your home costs</div>
@@ -109,6 +109,7 @@ function PriceCard({ home }: { home: PortalHomeSummary }) {
       />
       <div className="portal-price-notes">
         <p>Includes GST{price.later > 0 && '. You pay the rest as each stage of the building is done'}</p>
+        {notInStages > 0 && <p>{whole(notInStages)} of this is not in a payment stage yet. The office will tell you when to pay it</p>}
         {paidInAdvance > 0 && <p>Paid includes {whole(paidInAdvance)} you paid in advance</p>}
         {offline && (
           <p>Stamp duty and registration ({whole(offline.amount)}) {offline.paid ? 'are paid' : 'are separate, paid at the registration office'}</p>
@@ -251,8 +252,8 @@ function BookingDetails({ sale }: { sale: PortalSale }) {
                 {unit.builtupAreaSqft && <Row label="Built-up area">{unit.builtupAreaSqft} sq ft</Row>}
                 {sale.carParkingCount > 0 && <Row label="Car parking">{sale.parkingLines.join(', ')}</Row>}
                 <Row label="Booking number">{sale.saleNumber}</Row>
-                <Row label="Price before GST (agreement value)">{formatCurrency(sale.agreementValue)}</Row>
-                <Row label="GST">{formatCurrency(sale.gstAmount)}</Row>
+                <Row label="Price before GST (agreement value)"><span className="nowrap">{formatCurrency(sale.agreementValue)}</span></Row>
+                <Row label="GST"><span className="nowrap">{formatCurrency(sale.gstAmount)}</span></Row>
                 <Row label="Booked on">{formatDate(sale.bookingDate)}</Row>
                 <Row label="Agreement signed on">{sale.agreementDate ? formatDate(sale.agreementDate) : 'Not yet'}</Row>
                 <Row label="Keys handed over on">{sale.possessionDate ? formatDate(sale.possessionDate) : 'Not yet'}</Row>
