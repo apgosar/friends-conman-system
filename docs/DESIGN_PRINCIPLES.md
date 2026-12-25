@@ -145,7 +145,7 @@ If the thing you need is not in this table, search `src/lib` and `src/components
 
 | Component | What it is for | Notes |
 |---|---|---|
-| `Button`, `ButtonLink` | Every button and button-styled link | Variants `primary` `secondary` `ghost` `danger` `success`; sizes `xs`–`lg`; `loading` shows a spinner and blocks clicks; `type` defaults to `"button"` so it never submits a form by accident |
+| `Button`, `ButtonLink` | Every button and button-styled link | Variants `primary` `secondary` `ghost` `danger` `success`; sizes `xs`–`lg`; `loading` shows a spinner and blocks clicks; `type` defaults to `"button"` so it never submits a form by accident. A `ButtonLink` to a file (`/api/…`) is a plain link, so the file is not downloaded before someone asks for it |
 | `TextField`, `SelectField`, `TextareaField`, `CheckboxField` | A labelled form control | Connects label, hint and error for screen readers; `error` marks the field invalid. `type="password"` gets the eye button that shows or hides it (`PasswordInput`) |
 | `Input`, `Select`, `Textarea` | A bare control | For use inside tables and toolbars |
 | `Modal` | Every dialog | Portal, focus trap, Escape to close, scroll lock, becomes a bottom sheet on a phone. Put actions in `footer`; submit a form from the footer with `form="id"` |

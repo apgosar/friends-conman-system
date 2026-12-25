@@ -40,8 +40,12 @@ export interface ButtonLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEle
   children: ReactNode
 }
 
-/** A link that looks like a Button (navigation, not an action). */
+/**
+ * A link that looks like a Button (navigation, not an action). A file (anything under /api/) gets a plain link: next/link loads
+ * its target in advance, which would download every file on a page before anyone asks for one.
+ */
 export function ButtonLink({ href, variant = 'secondary', size = 'md', block, className, children, ...rest }: ButtonLinkProps) {
+  if (href.startsWith('/api/')) return <a href={href} className={classes(variant, size, { block, className })} {...rest}>{children}</a>
   return (
     <Link href={href} className={classes(variant, size, { block, className })} {...rest}>
       {children}
