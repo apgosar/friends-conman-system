@@ -79,6 +79,10 @@
 
 /* ── Phone / tablet portrait: drawer ── */
 @media (max-width: 768px) {
+  /* a file above its form: it stays under the dialog's title while the fields scroll behind it */
+  .viewer-split { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .viewer-split > .file-viewer { top: calc(-1 * var(--space-4)); z-index: 5; height: 36dvh; min-height: 200px; }
+
   .admin-content { padding: var(--space-4); }
   .admin-main { margin-left: 0; }
 

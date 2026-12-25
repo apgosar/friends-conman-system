@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Alert, Button, Modal, RadioGroupField, SelectField, TextField, TextareaField, useToast } from '@/components/ui'
+import { Alert, Button, FileViewer, Modal, RadioGroupField, SelectField, TextField, TextareaField, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { amountInWords, formatCurrency, formatDate } from '@/lib/format'
 import { fromPaise, round2, toPaise } from '@/lib/money'
@@ -46,7 +46,8 @@ const owedOf = (o: Owed, k: Kind) => (k === 'GST' ? o.gst : round2(o.principal +
  * it settles the chosen demand first, and anything more goes to the demands after it, on one receipt. The amount starts at
  * what is still owed on the chosen demand, so recording "the full amount" is just Save. The rules are checked again on the server.
  * With a buyer's `proof` it starts on what the buyer said the payment was for, the amount the portal asked them to pay and the
- * day they sent it, so only the bank name and the reference number are left to type; saving it settles the proof.
+ * day they sent it, with the proof itself shown beside the form, so only the bank name and the reference number are left to
+ * type; saving it settles the proof.
  */
 export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proof, onClose }: { schedules: any[]; saleId: string; initialScheduleId?: string; proof?: ProofToRecord; onClose: () => void }) {
   const router = useRouter()
@@ -166,6 +167,7 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
       title="Record Payment"
       onClose={onClose}
       dismissible={!loading}
+      size={proof ? 'xl' : 'md'}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -173,15 +175,17 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
         </>
       }
     >
+      <div className={proof ? 'viewer-split' : undefined}>
+      {proof && <FileViewer url={proof.fileUrl} title="Payment proof" />}
       <form id="record-payment-form" className="stack" onSubmit={submit}>
         {proof && startDue && (
           <Alert variant="info">
-            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]} on {formatDate(proof.sentOn)}. The amount they were asked to pay and that date are filled in. <a href={proof.fileUrl} target="_blank" rel="noreferrer">Open the proof</a>, check them and the payment mode, then enter the bank name and reference number
+            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]} on {formatDate(proof.sentOn)}. The amount they were asked to pay and that date are filled in. Check them and the payment mode against the proof, then enter the bank name and reference number
           </Alert>
         )}
         {proof && !startDue && (
           <Alert variant="warning">
-            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]}, but no {PAYMENT_KIND_LABEL[proof.kind]} is due. <a href={proof.fileUrl} target="_blank" rel="noreferrer">Open the proof</a> and check whether this payment is recorded already. If it was paid in advance, enter the amount it shows
+            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]}, but no {PAYMENT_KIND_LABEL[proof.kind]} is due. Check whether this payment is recorded already. If it was paid in advance, enter the amount it shows
           </Alert>
         )}
         <SelectField
@@ -243,6 +247,7 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
 
         {error && <Alert variant="danger">{error}</Alert>}
       </form>
+      </div>
     </Modal>
   )
 }

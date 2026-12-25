@@ -155,6 +155,7 @@ If the thing you need is not in this table, search `src/lib` and `src/components
 | `Card`, `CardHeader` | A panel and its title row | `Card flush` has no padding (for a table that fills the card) |
 | `PageHeader` | Page title, subtitle, actions, optional badges (`eyebrow`) | Stacks on a phone |
 | `StatCard` | Headline number | `grid grid-stats`: two across on a tablet, one per row on a phone (≤ 480 px) |
+| `FileViewer` | An uploaded picture or PDF beside the form filled in from it (`.viewer-split` puts the two side by side) | A picture can be enlarged; what the browser cannot show leaves a link. A PDF is framed only from an address `next.config.ts` allows (payment proofs) |
 | `SplitBar` | One whole split into its parts (price: paid, due now, later) | The bar plus a line per part with its amount and share, so it never relies on colour alone |
 | `Figure` | A big amount or count outside a `StatCard` | Sized to fit its box; wraps at the commas rather than leaving the card. Never put a large figure in a fixed font size |
 | `Table`, `Td`, `EmptyRow`, `EmptyState` | Tables | `Table stack` + `Td label="Column"` turns rows into cards on a phone; `stack="narrow"` also when the table's own box is under 500 px (a half-width card); `stack="tablet"` also up to 1100 px, cards two or three across (a table with many columns of long figures, the Customer Portal's); `label=""` for action cells; `Td lead` for the cell that heads the card (a milestone, a receipt number). In a card, a cell's lines stay one under the other beside its name and a long reference wraps |

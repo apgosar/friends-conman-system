@@ -442,6 +442,18 @@ tfoot td {
 
 .modal-body { padding: var(--space-6); overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 
+/* A file beside the form that is filled in from it (FileViewer). The file stays in view while the form scrolls; on a phone it is above it */
+.viewer-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.viewer-split > .file-viewer { position: sticky; top: 0; height: calc(90dvh - 200px); min-height: 280px; } /* the dialog without its header, footer and padding */
+.file-viewer { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-surface); }
+.file-viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-bottom: 1px solid var(--border-color); font-size: var(--text-sm); }
+.file-viewer-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; }
+/* as wide as the box and scrolled down, so a tall phone screenshot can be read without enlarging it */
+.file-viewer-scroll img { display: block; margin: auto; max-width: 100%; }
+.file-viewer-scroll img.is-enlarged { width: 180%; max-width: none; }
+.file-viewer-frame { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: var(--bg-paper); }
+.file-viewer-note { margin: auto; padding: var(--space-4); text-align: center; color: var(--text-secondary); }
+
 .modal-footer {
   padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--border-color);
