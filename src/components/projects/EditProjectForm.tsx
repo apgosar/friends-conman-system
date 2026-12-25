@@ -56,11 +56,10 @@ export default function EditProjectForm({ project, companies }: { project: any; 
       // A greyed-out box is not part of the form: keep the charge that is saved
       carParkingCharges: parkingIncluded ? Number(project.carParkingCharges ?? 500000) : Number(form.get('carParkingCharges')),
       carParkingIncluded: parkingIncluded,
+      expectedCompletion: form.get('expectedCompletion') || null,
     }
     const launchDate = form.get('launchDate')
-    const expectedCompletion = form.get('expectedCompletion')
     if (launchDate) data.launchDate = launchDate
-    if (expectedCompletion) data.expectedCompletion = expectedCompletion
 
     try {
       await fetchJson(`/api/projects/${project.id}`, jsonRequest('PATCH', data))
@@ -89,7 +88,7 @@ export default function EditProjectForm({ project, companies }: { project: any; 
             <TextField label="City" name="city" required defaultValue={project.city} />
             <TextField label="State" name="state" defaultValue={project.state} />
             <TextField label="Launch Date" name="launchDate" type="date" defaultValue={project.launchDate ? new Date(project.launchDate).toISOString().split('T')[0] : ''} />
-            <TextField label="Expected Completion" name="expectedCompletion" type="date" defaultValue={project.expectedCompletion ? new Date(project.expectedCompletion).toISOString().split('T')[0] : ''} />
+            <TextField label="Expected Completion" name="expectedCompletion" type="date" hint="Buyers see the month in the Customer Portal. Leave empty to hide it" defaultValue={project.expectedCompletion ? new Date(project.expectedCompletion).toISOString().split('T')[0] : ''} />
           </div>
 
           <TextareaField label="Project Address" wrapperClassName="mb-4" name="address" required rows={2} defaultValue={project.address} />

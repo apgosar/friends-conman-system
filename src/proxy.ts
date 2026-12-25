@@ -4,7 +4,7 @@ import { deploymentConfig } from '@/lib/deployment-config'
 import { getLicenseStatus, isBlocked } from '@/lib/license/verify'
 import { isInternalRequest } from '@/lib/internal-auth'
 import { canAccessPath, FALLBACK_PATH } from '@/lib/authz'
-import { readPortalPhoneFromRequest } from '@/lib/portal/session'
+import { readPortalPhoneFromRequest, skipsPortalLogin } from '@/lib/portal/session'
 
 export default auth(async (req) => {
   const { pathname } = req.nextUrl
@@ -35,7 +35,7 @@ export default auth(async (req) => {
   // Customer Portal (/portal/* and /api/portal/*): guarded by its own isolated session cookie, never staff NextAuth
   if (pathname === '/portal/login') {
     const portalPhone = await readPortalPhoneFromRequest(req)
-    if (portalPhone) return NextResponse.redirect(new URL('/portal', req.url))
+    if (skipsPortalLogin(portalPhone, req.nextUrl.searchParams)) return NextResponse.redirect(new URL('/portal', req.url))
     return NextResponse.next()
   }
   if (pathname === '/portal' || pathname.startsWith('/portal/') || pathname.startsWith('/api/portal/')) {

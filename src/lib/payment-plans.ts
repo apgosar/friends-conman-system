@@ -104,6 +104,18 @@ export const isStandaloneCharge = (description: string): boolean => /stamp duty|
  */
 export const isOfflineCharge = (description: string): boolean => /stamp duty|registration/i.test(description)
 
+/**
+ * The demands one payment settles, in turn: the chosen one, then those after it that have been asked for, and only then the
+ * ones still to come, as an advance. So a buyer who pays all that is due never has a part of it land on a later stage.
+ * `schedules` are in the sale's order (SCHEDULE_ORDER). Used by the Record Payment screen and by the server.
+ */
+export function settlementOrder<T extends { id: string; description: string; status: string }>(schedules: T[], startId: string): T[] {
+  const start = schedules.findIndex((s) => s.id === startId)
+  if (start < 0) return []
+  const after = schedules.slice(start + 1)
+  return [schedules[start], ...after.filter((s) => s.status !== 'UPCOMING'), ...after.filter((s) => s.status === 'UPCOMING')].filter((s) => !isOfflineCharge(s.description))
+}
+
 /** Days to pay a demand (a milestone demand, stamp duty, registration): what a new project starts with; each project sets its own (Edit project). */
 export const DEMAND_DUE_DAYS = 14
 /** Days to pay the booking amount after the sale is created: what a new project starts with; each project sets its own. */

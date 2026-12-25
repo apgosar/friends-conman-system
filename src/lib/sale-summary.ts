@@ -30,6 +30,10 @@ export const OFFLINE_CHARGE_NOTE = 'Collected outside Neev CMS at the registrati
 /** The same, short, under the row in a table (the full note is in the row's details). */
 export const OFFLINE_CHARGE_SHORT_NOTE = 'Paid outside Neev CMS, at registration'
 
+/** The same, to a buyer (Customer Portal). */
+export const OFFLINE_CHARGE_BUYER_NOTE = 'Paid at the registration office, not to the developer'
+export const OFFLINE_CHARGE_BUYER_STATEMENT_NOTE = 'Stamp duty and registration are paid at the registration office, not to the developer. They are shown as charged and paid on the same day, so your balance does not change'
+
 /** The same, as a sentence under a statement of account (screen, PDF, Customer Portal). */
 export const OFFLINE_CHARGE_STATEMENT_NOTE = 'Stamp duty and registration are collected outside Neev CMS at the registration office. They are shown as charged and paid on the day the agreement was registered, so the balance does not change'
 

@@ -1,5 +1,6 @@
 import { ChevronRight, Eye } from 'lucide-react'
 import { prisma } from '@/lib/db'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
 import { formatDate, formatCurrency, formatNumber } from '@/lib/format'
@@ -88,6 +89,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const interestPaid = sale.paymentSchedules
     .flatMap((s) => s.payments.filter((p) => !p.deletedAt && !isTdsPayment(p)))
     .reduce((a, p) => a + Number(p.interestPaid ?? 0), 0)
+  const proofsToCheck = can(session?.user?.role, 'staff') ? await prisma.paymentProof.count({ where: { saleId: id, status: 'SENT' } }) : 0
   const schedulesForScreen = withInterestPolicy(plain(sale.paymentSchedules), sale.project)
   // The rate this sale was actually charged at (the project's rate may have changed since)
   const gstRateLabel = Number(sale.agreementValue) > 0 ? `${formatNumber((Number(sale.gstAmount) / Number(sale.agreementValue)) * 100)}%` : '—'
@@ -265,6 +267,11 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
               </div>
             }
           />
+          {proofsToCheck > 0 && (
+            <Alert variant="info" className="mb-4">
+              {proofsToCheck === 1 ? 'A buyer sent a payment proof to check.' : `The buyers sent ${proofsToCheck} payment proofs to check.`} <Link href={`/sales/${id}/payments`}>Check and record</Link>
+            </Alert>
+          )}
           <PaymentScheduleTable schedules={schedulesForScreen} canWaive={canEditSale} canReverse={isSuperAdmin} />
         </Card>
 

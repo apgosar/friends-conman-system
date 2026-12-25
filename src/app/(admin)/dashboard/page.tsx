@@ -1,6 +1,8 @@
 import { CircleCheck, FileClock, IndianRupee, Percent } from 'lucide-react'
 import Link from 'next/link'
 import { prisma } from '@/lib/db'
+import { auth } from '@/lib/auth'
+import { can } from '@/lib/authz'
 import { OUTSTANDING_SCHEDULE_STATUSES, TDS_MODE } from '@/lib/status'
 import { formatCurrency, formatRupeesCompact } from '@/lib/format'
 import TopNav from '@/components/layout/TopNav'
@@ -10,7 +12,7 @@ import UpcomingDues from '@/components/dashboard/UpcomingDues'
 import { activeSale } from '@/lib/soft-delete'
 import { agingBucket, daysOverdue, outstandingOf, OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { fromPaise } from '@/lib/money'
-import { Badge, Card, Figure, StatCard, cn } from '@/components/ui'
+import { Alert, Badge, Card, Figure, StatCard, cn } from '@/components/ui'
 
 async function getDashboardData() {
   const now = new Date()
@@ -113,6 +115,7 @@ async function getDashboardData() {
 
 export default async function DashboardPage() {
   const { stats, recentPayments, upcomingDues } = await getDashboardData()
+  const proofsToCheck = can((await auth())?.user?.role, 'staff') ? await prisma.paymentProof.count({ where: { status: 'SENT', sale: activeSale } }) : 0
 
   const agingData = [
     { label: 'Current', amount: stats.current, tone: 'ok' as const },
@@ -125,6 +128,11 @@ export default async function DashboardPage() {
     <>
       <TopNav title="Dashboard" subtitle="Financial overview & receivables" />
       <div className="admin-content">
+        {proofsToCheck > 0 && (
+          <Alert variant="info" className="mb-6">
+            {proofsToCheck === 1 ? 'A buyer sent a payment proof to check.' : `Buyers sent ${proofsToCheck} payment proofs to check.`} <Link href="/payments">Open Payments</Link>
+          </Alert>
+        )}
 
         <div className="grid grid-stats gap-4 mb-6">
           <StatCard label="Total Outstanding" value={formatRupeesCompact(stats.totalOutstanding)} exact={formatCurrency(stats.totalOutstanding)} note="All unpaid demands" icon={<IndianRupee />} accent="linear-gradient(90deg, var(--color-primary), var(--color-secondary))" />

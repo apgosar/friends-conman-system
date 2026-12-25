@@ -4,8 +4,9 @@ import { nextReceiptNumber } from '@/lib/numbering'
 import { buildCommContent, sanitizeInline } from '@/lib/comms-content'
 import { fromPaise, toPaise } from '@/lib/money'
 import { syncSaleLifecycle } from '@/lib/sale-lifecycle'
-import { statusAfterPayment } from '@/lib/status'
-import { isOfflineCharge, SCHEDULE_ORDER } from '@/lib/payment-plans'
+import { PROOF_ALREADY_CHECKED } from '@/lib/payment-proofs'
+import { type PaymentKind, statusAfterPayment } from '@/lib/status'
+import { isOfflineCharge, SCHEDULE_ORDER, settlementOrder } from '@/lib/payment-plans'
 import { activeSale } from '@/lib/soft-delete'
 import { formatMoney } from '@/lib/format'
 import { interestPolicyOf, splitPayment, standingOfSchedule } from '@/lib/interest'
@@ -29,13 +30,15 @@ export interface RecordPaymentInput {
 export interface RecordReceiptInput {
   scheduleId: string
   saleId: string
-  kind: 'PRINCIPAL' | 'GST'
+  kind: PaymentKind
   amount: number
   mode: string
   referenceNumber?: string
   bankName?: string
   remark?: string
   paymentDate: string
+  /** The buyer's proof of payment it is recorded from, which is then dealt with */
+  proofId?: string
 }
 
 export class PaymentError extends Error {
@@ -147,8 +150,8 @@ export async function recordPayment(input: RecordPaymentInput, actorId: string) 
 
 /**
  * Record the money received under ONE receipt. The amount settles the chosen demand first (its interest and principal in the
- * order the project sets, or its GST), and whatever is left over goes to the next demands of the sale, in the order they
- * were set up, until it is used up. A demand that is not raised yet takes it as an advance. Returns the receipt and where
+ * order the project sets, or its GST), and whatever is left over goes to the demands after it, those asked for already
+ * before those still to come (settlementOrder), until it is used up. A demand that is not raised yet takes it as an advance. Returns the receipt and where
  * the money went. More than all that is outstanding is refused, with the most that can be recorded.
  */
 export async function recordReceipt(input: RecordReceiptInput, actorId: string) {
@@ -162,16 +165,14 @@ export async function recordReceipt(input: RecordReceiptInput, actorId: string) 
       orderBy: SCHEDULE_ORDER,
       include: { payments: { where: { deletedAt: null }, select: { amount: true, gstPaid: true, interestPaid: true, paymentDate: true } }, interestWaivers: { select: { amount: true } } },
     })
-    const start = schedules.findIndex((s) => s.id === input.scheduleId)
-    if (start === -1) throw new PaymentError('Payment schedule not found for this sale', 404)
+    if (!schedules.some((s) => s.id === input.scheduleId)) throw new PaymentError('Payment schedule not found for this sale', 404)
 
     // Work out where the money goes: this demand, then the ones after it
     let left = toPaise(input.amount)
     if (left <= 0) throw new PaymentError('Enter the amount received', 400)
     const parts: Part[] = []
-    for (const s of schedules.slice(start)) {
+    for (const s of settlementOrder(schedules, input.scheduleId)) {
       if (left <= 0) break
-      if (isOfflineCharge(s.description)) continue
       const principalDue = Math.max(0, toPaise(s.principalAmount) - s.payments.reduce((a, p) => a + toPaise(p.amount), 0))
       const gstDue = Math.max(0, toPaise(s.gstAmount) - s.payments.reduce((a, p) => a + toPaise(p.gstPaid), 0))
       const interestDue = toPaise(standingOfSchedule(s, policyOf(sale.project), paidOn).outstanding)
@@ -194,6 +195,11 @@ export async function recordReceipt(input: RecordReceiptInput, actorId: string) 
     for (const part of parts) {
       const { payment, description } = await applyToDemand(tx, sale, part, input, receiptNumber, actorId)
       saved.push({ id: payment.id, scheduleId: part.scheduleId, description, amount: fromPaise(part.principal + part.gst + part.interest) })
+    }
+    if (input.proofId) {
+      // Only a proof nobody has dealt with, so one proof can never become two payments
+      const { count } = await tx.paymentProof.updateMany({ where: { id: input.proofId, saleId: input.saleId, status: 'SENT' }, data: { status: 'RECORDED', receiptNumber, checkedById: actorId, checkedAt: new Date() } })
+      if (count === 0) throw new PaymentError(PROOF_ALREADY_CHECKED, 409)
     }
     await queueReceipt(tx, input.saleId, saved[0].id, toPaise(input.amount), saved.map((p) => p.description))
     await syncSaleLifecycle(input.saleId, tx)

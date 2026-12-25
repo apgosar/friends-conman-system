@@ -115,6 +115,7 @@ model Project {
   milestones    ConstructionMilestone[]
   paymentPlans  PaymentPlan[]
   charges       ProjectCharge[]
+  bankAccounts  ProjectBankAccount[]
   parkingFields ParkingField[]
   parkingSlots  ParkingSlot[]
   company       Company                 @relation(fields: [companyId], references: [id])
@@ -311,6 +312,7 @@ model Sale {
   buyers            Buyer[]
   paymentSchedules  PaymentSchedule[]
   payments          Payment[]
+  paymentProofs     PaymentProof[]
   documents         Document[]
   communicationLogs CommunicationLog[]
   loans             Loan[]
@@ -345,6 +347,7 @@ model Buyer {
   sale              Sale               @relation(fields: [saleId], references: [id], onDelete: Cascade)
   kycDocuments      KycDocument[]
   communicationLogs CommunicationLog[]
+  paymentProofs     PaymentProof[]
 
   @@index([saleId])
   @@map("buyers")
@@ -528,6 +531,28 @@ model Payment {
   @@map("payments")
 }
 
+/// A buyer's proof of a payment (screenshot or bank slip), sent from the Customer Portal. The office records the payment from it, or does not accept it with a reason
+model PaymentProof {
+  id            String    @id @default(cuid())
+  saleId        String
+  buyerId       String?
+  kind          String // PRINCIPAL | GST: they are paid into different accounts
+  fileUrl       String
+  status        String    @default("SENT") // SENT | RECORDED | REJECTED
+  reason        String? // why it was not accepted, shown to the buyer
+  receiptNumber String? // the receipt made from it
+  checkedById   String?
+  checkedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  sale  Sale   @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  buyer Buyer? @relation(fields: [buyerId], references: [id], onDelete: SetNull)
+
+  @@index([saleId])
+  @@index([status])
+  @@map("payment_proofs")
+}
+
 model TdsRecord {
   id                String    @id @default(cuid())
   paymentId         String    @unique
@@ -623,6 +648,24 @@ model ProjectCharge {
 
   @@index([projectId])
   @@map("project_charges")
+}
+
+/// An account buyers pay into, shown under How to pay in the Customer Portal. Principal and GST each have one account at most (see lib/bank-accounts.ts)
+model ProjectBankAccount {
+  id            String   @id @default(cuid())
+  projectId     String
+  paidInto      String // PRINCIPAL | GST | BOTH
+  accountName   String
+  bankName      String
+  accountNumber String
+  ifsc          String
+  sequence      Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_bank_accounts")
 }
 
 /// The developer company of this installation: its details appear on agreements and letters. Projects pick one.

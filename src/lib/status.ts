@@ -29,6 +29,15 @@ export const SALE_STATUS: Record<string, StatusStyle & { description: string }> 
   CANCELLED:          { label: 'Cancelled',          badge: 'badge-danger',  description: 'Sale cancelled; the unit was released.' },
 }
 
+/** The same stages in a buyer's words (Customer Portal). */
+export const BUYER_SALE_STATUS: Record<string, StatusStyle> = {
+  BOOKED:             { label: 'Booked',           badge: SALE_STATUS.BOOKED.badge },
+  AGREEMENT_DONE:     { label: 'Agreement signed', badge: SALE_STATUS.AGREEMENT_DONE.badge },
+  IN_PROGRESS:        { label: 'Paying in stages', badge: SALE_STATUS.IN_PROGRESS.badge },
+  ALL_PAID:           { label: 'Fully paid',       badge: SALE_STATUS.ALL_PAID.badge },
+  HANDOVER_COMPLETED: { label: 'Keys handed over', badge: SALE_STATUS.HANDOVER_COMPLETED.badge },
+}
+
 /** Possession documents (handover letter, NOCs) are made only for a sale that is fully paid. */
 export const possessionReady = (status: string) => status === 'ALL_PAID' || status === 'HANDOVER_COMPLETED'
 export const POSSESSION_NOT_READY = 'Possession documents can be made once every payment of the sale is received'
@@ -150,6 +159,17 @@ export const SCHEDULE_STATUS: Record<string, StatusStyle> = {
   OVERDUE_30PLUS: { label: 'Overdue (30d+)',  badge: 'badge-danger' },
   PAID:           { label: 'Paid',            badge: 'badge-success' },
 }
+/** A payment stage in a buyer's words (Customer Portal): how many days late is written beside it, so one Overdue is enough. */
+export const BUYER_SCHEDULE_STATUS: Record<string, StatusStyle> = {
+  UPCOMING:       { label: 'Not due yet', badge: SCHEDULE_STATUS.UPCOMING.badge },
+  DUE:            { label: 'To pay',      badge: SCHEDULE_STATUS.DUE.badge },
+  PARTIALLY_PAID: { label: 'Part paid',   badge: SCHEDULE_STATUS.PARTIALLY_PAID.badge },
+  OVERDUE_7:      { label: 'Overdue',     badge: 'badge-danger' },
+  OVERDUE_15:     { label: 'Overdue',     badge: 'badge-danger' },
+  OVERDUE_30:     { label: 'Overdue',     badge: 'badge-danger' },
+  OVERDUE_30PLUS: { label: 'Overdue',     badge: 'badge-danger' },
+  PAID:           { label: 'Paid',        badge: SCHEDULE_STATUS.PAID.badge },
+}
 export const OVERDUE_SCHEDULE_STATUSES = ['OVERDUE_7', 'OVERDUE_15', 'OVERDUE_30', 'OVERDUE_30PLUS']
 /** Demands that have been raised and still have money owed. */
 export const OUTSTANDING_SCHEDULE_STATUSES = ['DUE', 'PARTIALLY_PAID', ...OVERDUE_SCHEDULE_STATUSES]
@@ -187,6 +207,23 @@ export const PAYMENT_MODE_VALUES = PAYMENT_MODES.map((m) => m.value) as unknown 
 export const TDS_MODE = 'TDS'
 export const isTdsPayment = (p: { mode?: string | null }): boolean => p.mode === TDS_MODE
 export const paymentModeLabel = (mode: string) => (mode === TDS_MODE ? 'TDS adjusted' : PAYMENT_MODES.find((m) => m.value === mode)?.label ?? humanize(mode))
+
+/** Principal (with its late interest) and GST are paid into different accounts, so a payment is one or the other. */
+export const PAYMENT_KINDS = ['PRINCIPAL', 'GST'] as const
+export type PaymentKind = (typeof PAYMENT_KINDS)[number]
+export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = { PRINCIPAL: 'Principal', GST: 'GST' }
+
+/** A buyer's proof of payment: for the office, and in the buyer's words. */
+export const PAYMENT_PROOF_STATUS: Record<string, StatusStyle> = {
+  SENT:     { label: 'To check',         badge: 'badge-warning' },
+  RECORDED: { label: 'Payment recorded', badge: 'badge-success' },
+  REJECTED: { label: 'Not accepted',     badge: 'badge-danger' },
+}
+export const BUYER_PROOF_STATUS: Record<string, StatusStyle> = {
+  SENT:     { label: 'Being checked', badge: 'badge-info' },
+  RECORDED: { label: 'Received',      badge: PAYMENT_PROOF_STATUS.RECORDED.badge },
+  REJECTED: { label: 'Not accepted',  badge: PAYMENT_PROOF_STATUS.REJECTED.badge },
+}
 
 /** What a payment cleared: "Principal", "GST", "Principal and interest" or "Interest" (a TDS credit is "TDS on principal"). */
 export function paymentKindLabel(p: { mode?: string | null; amount: unknown; gstPaid?: unknown; interestPaid?: unknown }): string {

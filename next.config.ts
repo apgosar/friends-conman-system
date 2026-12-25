@@ -22,6 +22,19 @@ const buildSha = (): string => {
 
 const isProd = process.env.NODE_ENV === 'production'
 
+const contentSecurityPolicy = (frameAncestors: string) => [
+  "default-src 'self'",
+  // Next.js inlines small bootstrap scripts, so 'unsafe-inline' stays until the CSP moves to per-request nonces. eval is only for dev tooling.
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:", // fonts are self-hosted (@fontsource), nothing is loaded from Google
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://graph.facebook.com https://ocr.azapi.ai",
+  `frame-ancestors ${frameAncestors}`, // who may show it in a frame
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
 // The API is only called by this app's own pages, so there are no CORS headers: other sites' scripts cannot call it with a signed-in user's cookies.
 const nextConfig: NextConfig = {
   output: 'standalone',
@@ -58,19 +71,17 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: [
-              "default-src 'self'",
-              // Next.js inlines small bootstrap scripts, so 'unsafe-inline' stays until the CSP moves to per-request nonces. eval is only for dev tooling.
-              `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"}`,
-              "style-src 'self' 'unsafe-inline'",
-              "font-src 'self' data:", // fonts are self-hosted (@fontsource), nothing is loaded from Google
-              "img-src 'self' data: blob: https:",
-              "connect-src 'self' https://graph.facebook.com https://ocr.azapi.ai",
-              "frame-ancestors 'none'",
-              "base-uri 'self'",
-              "form-action 'self'",
-            ].join('; '),
+            value: contentSecurityPolicy("'none'"),
           },
+        ],
+      },
+      {
+        // The one thing shown in a frame: a buyer's payment proof that is a PDF, beside the Record Payment form (FileViewer).
+        // Only our own pages may frame it. The slash after the folder is %2F in the address, hence the pattern
+        source: '/api/files/payment-proofs(.*)',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy', value: contentSecurityPolicy("'self'") },
         ],
       },
     ]

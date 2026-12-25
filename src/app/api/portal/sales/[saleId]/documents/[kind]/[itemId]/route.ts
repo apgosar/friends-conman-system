@@ -24,6 +24,7 @@ const MIME_BY_EXT: Record<string, string> = {
 //   - kind === 'elevation'   (itemId = 'project')
 //   - kind === 'sale-doc'    (itemId = Document.id)
 //   - kind === 'certificate' (itemId = ConstructionMilestone.id)
+//   - kind === 'payment-proof' (itemId = PaymentProof.id)
 export const GET = portalRoute<{ saleId: string; kind: string; itemId: string }>(async ({ req, params, requireOwnedSale }) => {
   const owned = requireOwnedSale(params.saleId)
   const { kind, itemId } = params
@@ -78,6 +79,10 @@ export const GET = portalRoute<{ saleId: string; kind: string; itemId: string }>
     })
     fileUrl = milestone?.architectCertificateUrl ?? null
     downloadBase = `Architect_Certificate_${milestone?.name ?? 'Milestone'}`
+  } else if (kind === 'payment-proof') {
+    const proof = await prisma.paymentProof.findFirst({ where: { id: itemId, saleId: owned.saleId }, select: { fileUrl: true } })
+    fileUrl = proof?.fileUrl ?? null
+    downloadBase = 'Payment_Proof'
   } else {
     throw fail('notFound', 'Document not found')
   }

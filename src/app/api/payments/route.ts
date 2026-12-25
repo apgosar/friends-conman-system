@@ -8,20 +8,21 @@ import { PaymentError, recordReceipt } from '@/lib/payments/record-payment'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
 import { afterResponse } from '@/lib/after-response'
 import { logger } from '@/lib/logger'
-import { PAYMENT_MODE_VALUES } from '@/lib/status'
+import { PAYMENT_KINDS, PAYMENT_MODE_VALUES } from '@/lib/status'
 
 const amount = z.number().finite().positive('Enter the amount received').max(100_000_000_000)
 
 const PaymentSchema = z.object({
   scheduleId: z.string().min(1, 'scheduleId is required'),
   saleId: z.string().min(1, 'saleId is required'),
-  kind: z.enum(['PRINCIPAL', 'GST'], { message: 'Choose principal or GST' }),
+  kind: z.enum(PAYMENT_KINDS, { message: 'Choose principal or GST' }),
   amount, // everything received: it settles this demand first and the rest goes to the ones after it
   mode: z.enum(PAYMENT_MODE_VALUES, { message: 'Choose a payment mode' }),
   referenceNumber: z.string().trim().min(1, 'Enter the reference number').max(100),
   bankName: z.string().trim().min(1, 'Enter the bank name').max(100),
   remark: z.string().max(500).optional(),
   paymentDate: z.string().refine((v) => !isNaN(Date.parse(v)), { message: 'Invalid paymentDate' }),
+  proofId: z.string().min(1).optional(), // the buyer's proof of payment it is recorded from
 })
 
 export async function POST(req: NextRequest) {

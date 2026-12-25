@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PaymentPlanSchema, catchUpPrincipal, comboKey, comboLabel, missingCombos, orderMilestones, plansFor, requiredCombos, saleTypesOfProject, schemeOf, unitTypeOfCategory,
+  PaymentPlanSchema, catchUpPrincipal, comboKey, comboLabel, missingCombos, orderMilestones, plansFor, requiredCombos, saleTypesOfProject, schemeOf, settlementOrder, unitTypeOfCategory,
 } from '@/lib/payment-plans'
 
 const plan = (over: Record<string, unknown> = {}) => ({
@@ -129,6 +129,16 @@ describe('orderMilestones', () => {
     const out = orderMilestones(milestones, [plan(['A', 'B']), plan(['B', 'A'])])
     expect(out).toHaveLength(3)
     expect(new Set(out.map((m) => m.name))).toEqual(new Set(['A', 'B', 'Loose']))
+  })
+})
+
+describe('settlementOrder', () => {
+  const s = (id: string, status: string, description = id) => ({ id, status, description })
+  const all = [s('booking', 'DUE'), s('plinth', 'UPCOMING'), s('slab', 'OVERDUE'), s('duty', 'DUE', 'Stamp Duty'), s('brick', 'UPCOMING')]
+  it('settles what is asked for before what is still to come, the chosen demand first', () => {
+    expect(settlementOrder(all, 'booking').map((x) => x.id)).toEqual(['booking', 'slab', 'plinth', 'brick'])
+    expect(settlementOrder(all, 'plinth').map((x) => x.id)).toEqual(['plinth', 'slab', 'brick'])
+    expect(settlementOrder(all, 'nope')).toEqual([])
   })
 })
 

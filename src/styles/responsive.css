@@ -79,6 +79,15 @@
 
 /* ── Phone / tablet portrait: drawer ── */
 @media (max-width: 768px) {
+  /* a file above its form: each has its own space and the form scrolls in its part, so the file never covers a field */
+  .modal-body:has(> .viewer-split) { display: flex; overflow: hidden; }
+  .viewer-split { display: flex; flex-direction: column; align-items: stretch; flex: 1 1 auto; min-width: 0; min-height: 0; gap: var(--space-3); }
+  .viewer-split > .file-viewer { position: static; flex: 0 0 30dvh; height: auto; min-height: 0; }
+  .viewer-split > form { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 calc(-1 * var(--space-1)); padding: var(--space-2) var(--space-1); } /* room for the labels and focus rings at the edge */
+  .viewer-split > form > * { flex-shrink: 0; }
+  .modal:has(.viewer-split) .modal-footer .btn { flex: 1 1 0; width: auto; }
+  .modal:has(.viewer-split) .modal-footer { flex-direction: row; } /* the buttons side by side leave more room for the fields */
+
   .admin-content { padding: var(--space-4); }
   .admin-main { margin-left: 0; }
 
