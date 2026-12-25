@@ -442,7 +442,7 @@ tfoot td {
 
 .modal-body { padding: var(--space-6); overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 
-/* A file beside the form that is filled in from it (FileViewer). The file stays in view while the form scrolls; on a phone it is above it */
+/* A file beside the form that is filled in from it (FileViewer). The file stays in view while the form scrolls; on a phone it is above it (responsive.css) */
 .viewer-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
 .viewer-split > .file-viewer { position: sticky; top: 0; height: calc(90dvh - 200px); min-height: 280px; } /* the dialog without its header, footer and padding */
 .file-viewer { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-surface); }
