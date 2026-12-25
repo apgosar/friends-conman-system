@@ -98,6 +98,19 @@ describeDb('proof of payment from the Customer Portal', () => {
     expect(await prisma.payment.count()).toBe(1)
   })
 
+  it('a payment of all that is due clears the stages asked for, not one in between that is still to come', async () => {
+    const { prisma, mine } = await setup()
+    const at = (n: number) => new Date(Date.now() + n * 1000)
+    const add = (description: string, status: string, n: number) => prisma.paymentSchedule.create({ data: { saleId: mine.id, description, principalAmount: 100_000, gstAmount: 5_000, status, createdAt: at(n) } })
+    const between = await add('Later stage', 'UPCOMING', 1)
+    const due = await add('1st Slab', 'DUE', 2)
+    const { id } = await prisma.paymentProof.create({ data: { saleId: mine.id, kind: 'PRINCIPAL', fileUrl: '/x' } })
+    expect((await record(mine, 200_000, id)).status).toBe(201)
+    const paid = await prisma.payment.findMany({ select: { scheduleId: true } })
+    expect(paid.map((p) => p.scheduleId).sort()).toEqual([mine.schedule.id, due.id].sort())
+    expect(await prisma.payment.count({ where: { scheduleId: between.id } })).toBe(0)
+  })
+
   it('cannot settle another sale\'s proof', async () => {
     const { prisma, mine, other } = await setup()
     const { id } = await prisma.paymentProof.create({ data: { saleId: other.id, kind: 'PRINCIPAL', fileUrl: '/x' } })

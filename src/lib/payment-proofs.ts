@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { PAYMENT_KINDS } from '@/lib/status'
+import { dateOfDay, dayOf, standingOfSchedule, type InterestPolicy, type ScheduleForInterest } from '@/lib/interest'
+import { fromPaise } from '@/lib/money'
+import { isOfflineCharge } from '@/lib/payment-plans'
+import { outstandingOf } from '@/lib/receivables'
+import { PAYMENT_KINDS, type PaymentKind } from '@/lib/status'
 
 /**
  * Proof of payment a buyer uploads in the Customer Portal: a file, and whether it is for the principal or the GST. Nothing
@@ -22,3 +26,40 @@ export const ProofDecisionSchema = z.discriminatedUnion('status', [
 ])
 export type ProofDecision = z.infer<typeof ProofDecisionSchema>
 export const PROOF_ALREADY_CHECKED = 'Someone has already dealt with this payment proof. Refresh the page'
+
+/** A demand as the payment screens hold it (withInterestPolicy). */
+export interface ScheduleForProof extends ScheduleForInterest {
+  id: string
+  description: string
+  gstAmount: number | string
+  payments?: (NonNullable<ScheduleForInterest['payments']>[number] & { gstPaid?: number | string | null })[]
+  interestPolicy?: InterestPolicy
+}
+
+/** The day a proof was uploaded, in India, as a date field takes it (YYYY-MM-DD). */
+export const proofDay = (sentOn: string): string => dateOfDay(dayOf(new Date(sentOn))).toISOString().slice(0, 10)
+
+/**
+ * What Record Payment starts with for a buyer's proof: the amount the Customer Portal asked the buyer to transfer for this
+ * kind (everything unpaid on the stages asked for by the day of the upload; late interest goes with the principal), and the
+ * first stage it settles. A stage asked for after the upload is left out. `on` is the payment date, which late interest is
+ * counted to. Null when nothing of this kind is owed on those stages.
+ */
+export function dueForProof(kind: PaymentKind, sentOn: string, schedules: ScheduleForProof[], on: Date): { scheduleId: string; amount: number } | null {
+  const uploaded = dayOf(new Date(sentOn))
+  let scheduleId = ''
+  let total = 0
+  for (const s of schedules) {
+    if (s.status === 'UPCOMING' || isOfflineCharge(s.description)) continue
+    if (s.demandGeneratedDate && dayOf(new Date(s.demandGeneratedDate)) > uploaded) continue
+    const owed = outstandingOf({
+      principalAmount: s.principalAmount, gstAmount: s.gstAmount,
+      interestAmount: s.interestPolicy ? standingOfSchedule(s, s.interestPolicy, on).outstanding : 0,
+      payments: (s.payments ?? []).filter((p) => !p.deletedAt).map((p) => ({ amount: p.amount, gstPaid: p.gstPaid ?? 0 })),
+    })
+    const part = kind === 'GST' ? owed.gst : owed.principal + owed.interest
+    if (part > 0) scheduleId ||= s.id
+    total += part
+  }
+  return total > 0 ? { scheduleId, amount: fromPaise(total) } : null
+}

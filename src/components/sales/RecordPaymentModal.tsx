@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Alert, Button, Modal, RadioGroupField, SelectField, TextField, TextareaField, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
-import { amountInWords, formatCurrency } from '@/lib/format'
+import { amountInWords, formatCurrency, formatDate } from '@/lib/format'
 import { fromPaise, round2, toPaise } from '@/lib/money'
 import { PAYMENT_KIND_LABEL, PAYMENT_MODES, type PaymentKind as Kind } from '@/lib/status'
-import { isOfflineCharge } from '@/lib/payment-plans'
+import { isOfflineCharge, settlementOrder } from '@/lib/payment-plans'
+import { dueForProof, proofDay } from '@/lib/payment-proofs'
 import { highlightField } from '@/lib/client/forms'
 import { standingOfSchedule, type InterestOrder } from '@/lib/interest'
 
@@ -15,7 +16,7 @@ import { standingOfSchedule, type InterestOrder } from '@/lib/interest'
 type SchedulePolicy = { enabled: boolean; ratePercent: number; graceDays: number; defaultOrder: InterestOrder }
 
 /** The buyer's proof this payment is recorded from (see PaymentProofs). */
-export interface ProofToRecord { id: string; kind: Kind; fileUrl: string }
+export interface ProofToRecord { id: string; kind: Kind; fileUrl: string; sentOn: string }
 
 /** What is still owed on a demand (live payments only), never below zero. Interest is what is owed on `onDate`. */
 export function outstandingOf(schedule: any, onDate: Date = new Date()) {
@@ -44,26 +45,33 @@ const owedOf = (o: Owed, k: Kind) => (k === 'GST' ? o.gst : round2(o.principal +
  * (with any interest) or the GST: they go into different accounts, so each is recorded on its own. Type what was received:
  * it settles the chosen demand first, and anything more goes to the demands after it, on one receipt. The amount starts at
  * what is still owed on the chosen demand, so recording "the full amount" is just Save. The rules are checked again on the server.
- * With a buyer's `proof` it starts on what the buyer said the payment was for, and saving it settles the proof.
+ * With a buyer's `proof` it starts on what the buyer said the payment was for, the amount the portal asked them to pay and the
+ * day they sent it, so only the bank name and the reference number are left to type; saving it settles the proof.
  */
 export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proof, onClose }: { schedules: any[]; saleId: string; initialScheduleId?: string; proof?: ProofToRecord; onClose: () => void }) {
   const router = useRouter()
   const toast = useToast()
-  const [paymentDate, setPaymentDate] = useState(today)
+  const [paymentDate, setPaymentDate] = useState(() => (proof ? proofDay(proof.sentOn) : today()))
   const asOf = useMemo(() => new Date(paymentDate || today()), [paymentDate])
   const outstanding = useMemo(
     () => schedules.filter(takesPayments).map((s) => ({ schedule: s, ...outstandingOf(s, asOf) })).filter((o) => o.principal + o.gst + o.interest > 0.005),
     [schedules, asOf],
   )
   const startingKind = (o?: Owed): Kind => (proof && o && owedOf(o, proof.kind) > 0 ? proof.kind : kindFor(o))
+  const proofDue = (k: Kind, date: string) => (proof ? dueForProof(k, proof.sentOn, schedules, new Date(date || today())) : null)
+  const startDue = proof ? proofDue(proof.kind, paymentDate) : null
   // Default to the chosen demand, else the first one that has actually been raised, else the first outstanding one
-  const start = outstanding.find((o) => o.schedule.id === initialScheduleId)
-    ?? (proof && outstanding.find((o) => o.schedule.status !== 'UPCOMING' && owedOf(o, proof.kind) > 0)) ?? outstanding.find((o) => o.schedule.status !== 'UPCOMING') ?? outstanding[0]
+  const start = outstanding.find((o) => o.schedule.id === (startDue?.scheduleId ?? initialScheduleId))
+    ?? (proof && outstanding.find((o) => owedOf(o, proof.kind) > 0)) ?? outstanding.find((o) => o.schedule.status !== 'UPCOMING') ?? outstanding[0]
   const startKind = startingKind(start)
 
   const [scheduleId, setScheduleId] = useState(start?.schedule.id ?? '')
   const [kind, setKind] = useState<Kind>(startKind)
-  const [amount, setAmount] = useState(start ? text(owedOf(start, startKind)) : '')
+  const [amount, setAmount] = useState(() => {
+    if (proof) return startDue ? text(startDue.amount) : '' // nothing was due: a guess here could record a payment twice
+    return start ? text(owedOf(start, startKind)) : ''
+  })
+  const [filled, setFilled] = useState(amount) // the amount the form put in by itself
   const [mode, setMode] = useState('NEFT')
   const [bankName, setBankName] = useState('')
   const [referenceNumber, setReferenceNumber] = useState('')
@@ -75,15 +83,13 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
   const showInterest = !!selected && (selected.interest > 0 || !!selected.schedule.interestPolicy?.enabled)
   const hasBoth = !!selected && selected.principal + selected.interest > 0 && selected.gst > 0 // both are owed: ask which one this payment is
 
-  // Where the money goes: the chosen demand, then the ones after it in the sale's order (the same rule as the server)
+  // Where the money goes: the chosen demand, then the ones after it (settlementOrder, as on the server)
   const received = num(amount)
   const plan = useMemo(() => {
-    const from = schedules.findIndex((s) => s.id === scheduleId)
-    if (from < 0) return { lines: [] as { id: string; description: string; amount: number }[], totalOwed: 0 }
     let left = toPaise(received)
     let totalOwed = 0
     const lines: { id: string; description: string; amount: number }[] = []
-    for (const s of schedules.slice(from).filter(takesPayments)) {
+    for (const s of settlementOrder(schedules, scheduleId)) {
       const owed = toPaise(owedOf(outstandingOf(s, asOf), kind))
       totalOwed += owed
       const take = Math.min(left, owed)
@@ -94,7 +100,8 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
   const excess = plan.lines.slice(1)
   const excessTotal = round2(excess.reduce((a, l) => a + l.amount, 0))
 
-  const fill = (o: Owed | undefined, k: Kind) => setAmount(o ? text(owedOf(o, k)) : '')
+  const put = (value: string) => { setAmount(value); setFilled(value) }
+  const fill = (o: Owed | undefined, k: Kind) => put(o ? text(owedOf(o, k)) : '')
   const selectSchedule = (id: string) => {
     setScheduleId(id)
     const o = outstanding.find((x) => x.schedule.id === id)
@@ -105,12 +112,17 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
   }
   const changeKind = (k: Kind) => {
     setKind(k)
-    fill(selected, k)
+    const due = proofDue(k, paymentDate)
+    if (due) { setScheduleId(due.scheduleId); put(text(due.amount)) } else fill(selected, k)
     setError('')
   }
   const changeDate = (value: string) => {
     setPaymentDate(value)
-    // Interest owed depends on the date: refill the amount for the new date
+    // Interest owed depends on the date: refill the amount for the new date, unless someone typed the amount that was received
+    if (amount !== filled) return
+    const due = proofDue(kind, value)
+    if (proof && !due) return
+    if (due && due.scheduleId === scheduleId) return put(text(due.amount))
     fill(selected ? outstandingOf(selected.schedule, new Date(value || today())) : undefined, kind)
   }
 
@@ -162,9 +174,14 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
       }
     >
       <form id="record-payment-form" className="stack" onSubmit={submit}>
-        {proof && (
+        {proof && startDue && (
           <Alert variant="info">
-            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]}. <a href={proof.fileUrl} target="_blank" rel="noreferrer">Open the proof</a> and enter the amount, date and reference it shows
+            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]} on {formatDate(proof.sentOn)}. The amount they were asked to pay and that date are filled in. <a href={proof.fileUrl} target="_blank" rel="noreferrer">Open the proof</a>, check them and the payment mode, then enter the bank name and reference number
+          </Alert>
+        )}
+        {proof && !startDue && (
+          <Alert variant="warning">
+            The buyer sent this proof for {PAYMENT_KIND_LABEL[proof.kind]}, but no {PAYMENT_KIND_LABEL[proof.kind]} is due. <a href={proof.fileUrl} target="_blank" rel="noreferrer">Open the proof</a> and check whether this payment is recorded already. If it was paid in advance, enter the amount it shows
           </Alert>
         )}
         <SelectField
@@ -203,7 +220,7 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
         />
 
         {excess.length > 0 && (
-          <Alert variant="info" title={`Excess amount of ${formatCurrency(excessTotal)} will be recorded against the next milestone${excess.length > 1 ? 's' : ''}`}>
+          <Alert variant="info" title={proof && startDue && amount === filled ? `This amount covers ${plan.lines.length} demands that are due` : `Excess amount of ${formatCurrency(excessTotal)} will be recorded against the next milestone${excess.length > 1 ? 's' : ''}`}>
             <ul className="charge-list">
               {plan.lines.map((l, i) => <li key={l.id}><span>{l.description}{i === 0 ? ' (this demand)' : ''}</span><span className="nowrap">{formatCurrency(l.amount)}</span></li>)}
             </ul>
