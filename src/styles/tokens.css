@@ -131,10 +131,11 @@
   --chart-5: #3b82f6;
   --chart-6: #ec4899;
   --chart-7: #8b5cf6;
-  --chart-aging-1: #f59e0b;
-  --chart-aging-2: #f97316;
-  --chart-aging-3: #ef4444;
-  --chart-aging-4: #991b1b;
+  /* how late money is, from a little to very: each step darker than the one before, so the order shows without telling hues apart */
+  --chart-aging-1: #fde047;
+  --chart-aging-2: #fb923c;
+  --chart-aging-3: #f05252;
+  --chart-aging-4: #c72020;
   --chart-grid: rgba(255, 255, 255, 0.06);
 }
 
@@ -219,10 +220,10 @@
   --chart-5: #2563eb;
   --chart-6: #db2777;
   --chart-7: #7c3aed;
-  --chart-aging-1: #a16207;
-  --chart-aging-2: #c2410c;
-  --chart-aging-3: #dc2626;
-  --chart-aging-4: #7f1d1d;
+  --chart-aging-1: #d97706;
+  --chart-aging-2: #c81e1e;
+  --chart-aging-3: #8b1414;
+  --chart-aging-4: #450a0a;
   --chart-grid: rgba(24, 24, 27, 0.10);
 
   --bv-stage-bg: radial-gradient(ellipse at 50% 20%, #ffffff 0%, #e8edf4 75%);

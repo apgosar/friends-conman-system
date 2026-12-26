@@ -12,7 +12,7 @@
 
 /* ── Grids ── */
 @media (max-width: 1100px) {
-  .grid-4, .grid-3, .grid-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-4, .grid-3, .grid-stats, .grid-headline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid-4, .form-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* three and two: the last card fills the second row */
   .grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -28,6 +28,10 @@
 /* Phone: headline numbers one per row, so a crore figure (₹1,64,35,46,632.36) stays on one line at full size */
 @media (max-width: 480px) {
   .grid-stats { grid-template-columns: minmax(0, 1fr); }
+  .grid-headline { gap: var(--space-3); }
+  .grid-headline .stat-card { padding: var(--space-3); gap: var(--space-1); }
+  .grid-headline .stat-icon { display: none; }
+  .grid-headline .stat-card:has(.stat-icon) .stat-label { padding-right: 0; }
   .grid-5 { grid-template-columns: minmax(0, 1fr); }
   .grid-5 > :last-child { grid-column: auto; }
   /* Step bar (ui/StepBar): smaller dots; more than three steps (stepper-long) become a list, dots joined down the left */

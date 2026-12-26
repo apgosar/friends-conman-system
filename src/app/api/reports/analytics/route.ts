@@ -6,6 +6,7 @@ import { activeSale } from '@/lib/soft-delete'
 import { daysOverdue, outstandingAmount, OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { formatMonthYear } from '@/lib/format'
 import { fromPaise } from '@/lib/money'
+import { isOfflineCharge } from '@/lib/payment-plans'
 import { MONEY_RECEIVED, RECEIVED_PARTS, receivedPaise } from '@/lib/payments/received'
 
 export async function GET() {
@@ -103,11 +104,12 @@ export async function GET() {
     // Overdue demands: what is still owed on each
     const overdueSchedules = await prisma.paymentSchedule.findMany({
       where: { status: { in: OUTSTANDING_SCHEDULE_STATUSES }, dueDate: { lt: today }, sale: activeSale },
-      select: { principalAmount: true, gstAmount: true, interestAmount: true, dueDate: true, payments: OUTSTANDING_PAYMENTS },
+      select: { description: true, principalAmount: true, gstAmount: true, interestAmount: true, dueDate: true, payments: OUTSTANDING_PAYMENTS },
     })
 
     const aging = { '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }
     for (const s of overdueSchedules) {
+      if (isOfflineCharge(s.description)) continue // stamp duty and registration are paid outside this application
       const totalDue = outstandingAmount(s)
       const days = daysOverdue(s, today)
       if (days <= 0) continue // due today: not late yet

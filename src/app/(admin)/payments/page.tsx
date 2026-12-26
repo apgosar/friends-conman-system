@@ -5,13 +5,15 @@ import { can } from '@/lib/authz'
 import TopNav from '@/components/layout/TopNav'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { activeSale } from '@/lib/soft-delete'
-import { Badge, ButtonLink, Card, CardHeader, EmptyRow, Table, Td } from '@/components/ui'
+import { chooseProject } from '@/lib/project-choice'
+import ProjectFilter from '@/components/projects/ProjectFilter'
+import { Badge, ButtonLink, Card, CardHeader, EmptyRow, PageHeader, Table, Td } from '@/components/ui'
 import { PAYMENT_KIND_LABEL, type PaymentKind, paymentKindLabel, paymentModeLabel } from '@/lib/status'
 import { MONEY_RECEIVED, RECEIVED_PARTS, receivedOf } from '@/lib/payments/received'
 
-async function getPayments() {
+async function getPayments(projectId?: string) {
   return prisma.payment.findMany({
-    where: MONEY_RECEIVED,
+    where: { ...MONEY_RECEIVED, sale: { ...activeSale, projectId } },
     orderBy: { paymentDate: 'desc' },
     take: 100,
     include: {
@@ -29,20 +31,21 @@ async function getPayments() {
 }
 
 /** Oldest first: the buyer who has waited longest is checked first. */
-async function getProofsToCheck() {
+async function getProofsToCheck(projectId?: string) {
   return prisma.paymentProof.findMany({
-    where: { status: 'SENT', sale: activeSale },
+    where: { status: 'SENT', sale: { ...activeSale, projectId } },
     orderBy: { createdAt: 'asc' },
     include: { buyer: { select: { fullName: true } }, sale: { select: { id: true, project: { select: { name: true } }, unit: { select: { unitNumber: true } } } } },
   })
 }
 
-export default async function PaymentsPage() {
+export default async function PaymentsPage(props: PageProps<'/payments'>) {
+  const { projects, projectId } = await chooseProject((await props.searchParams).project)
   const canSeeProofs = can((await auth())?.user?.role, 'staff')
   const [payments, proofs, totals] = await Promise.all([
-    getPayments(),
-    canSeeProofs ? getProofsToCheck() : [],
-    prisma.payment.aggregate({ where: MONEY_RECEIVED, _sum: RECEIVED_PARTS, _count: true }),
+    getPayments(projectId),
+    canSeeProofs ? getProofsToCheck(projectId) : [],
+    prisma.payment.aggregate({ where: { ...MONEY_RECEIVED, sale: { ...activeSale, projectId } }, _sum: RECEIVED_PARTS, _count: true }),
   ])
   const totalCollected = receivedOf(totals._sum) // across every payment, not just the latest ones listed below
 
@@ -50,6 +53,7 @@ export default async function PaymentsPage() {
     <>
       <TopNav title="Payments" subtitle={<>{totals._count} payments · Total: <strong>{formatCurrency(totalCollected)}</strong>{totals._count > payments.length && ` · showing the latest ${payments.length}`}</>} />
       <div className="admin-content">
+        {projects.length > 1 && <PageHeader actions={<ProjectFilter projects={projects} />} />}
         {proofs.length > 0 && (
           <Card className="mb-6">
             <CardHeader title={`Payment proofs to check (${proofs.length})`} />

@@ -46,6 +46,8 @@
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid-headline { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); } /* the dashboard's four answers: two across on a tablet and on a phone, so all four are on the first screen */
+.grid-panels > :last-child:nth-child(odd) { grid-column: 1 / -1; } /* an odd one out fills its row */
 .grid-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* headline numbers: two across on a tablet, one per row on a phone (responsive.css) so large figures stay on one line */
 .grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } /* five headline numbers in one row */
 .grid-side { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } /* narrow actions column + wide content column */

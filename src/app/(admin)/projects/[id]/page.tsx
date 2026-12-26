@@ -40,6 +40,7 @@ async function getProject(id: string) {
 
 export default async function ProjectDetailPage(props: PageProps<'/projects/[id]'>) {
   const { id } = await props.params
+  const { unit } = await props.searchParams // ?unit=… opens that unit's panel
   const project = await getProject(id)
   if (!project) notFound()
   const isSuperAdmin = can((await auth())?.user?.role, 'superadmin') // building setup and deleting the project are for a Super Admin only
@@ -133,7 +134,7 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
 
         {/* Units: 3D building view (default) or table, switched with the toggle */}
         {project.wings.length > 0 ? (
-          <UnitsView projectId={id} />
+          <UnitsView projectId={id} openUnitId={typeof unit === 'string' ? unit : undefined} />
         ) : (
           <Card className="mb-6">
             <EmptyState title="This project has no building yet">

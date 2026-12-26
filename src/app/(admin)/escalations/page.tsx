@@ -3,10 +3,13 @@ import TopNav from '@/components/layout/TopNav'
 import EscalationAlerts from '@/components/dashboard/EscalationAlerts'
 import { formatCurrency } from '@/lib/format'
 import { listEscalations } from '@/lib/escalations'
-import { Badge, Card, CardHeader, EmptyState } from '@/components/ui'
+import { chooseProject } from '@/lib/project-choice'
+import ProjectFilter from '@/components/projects/ProjectFilter'
+import { Badge, Card, CardHeader, EmptyState, PageHeader } from '@/components/ui'
 
-export default async function EscalationsPage() {
-  const escalations = await listEscalations()
+export default async function EscalationsPage(props: PageProps<'/escalations'>) {
+  const { projects, projectId } = await chooseProject((await props.searchParams).project)
+  const escalations = await listEscalations(new Date(), projectId)
   const pendingApproval = escalations.filter((e) => !e.sternSent)
   const sternSent = escalations.filter((e) => e.sternSent)
 
@@ -14,6 +17,7 @@ export default async function EscalationsPage() {
     <>
       <TopNav title="Escalations" subtitle={`${pendingApproval.length} to approve · ${sternSent.length} reminded`} />
       <div className="admin-content">
+        {projects.length > 1 && <PageHeader actions={<ProjectFilter projects={projects} />} />}
         {pendingApproval.length > 0 && (
           <div className="mb-6">
             <h3 className="mb-4 text-danger"><Siren className="mr-2" />Pending Management Approval</h3>

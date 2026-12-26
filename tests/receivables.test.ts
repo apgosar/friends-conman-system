@@ -18,7 +18,7 @@ describe('daysOverdue', () => {
     expect(daysOverdue({ dueDate: null }, new Date())).toBe(0)
   })
   it('groups by the ageing limits', () => {
-    expect([0, 7, 8, 15, 16, 30, 31].map(agingBucket)).toEqual(['current', 'current', '8-15', '8-15', '16-30', '16-30', '30plus'])
+    expect([0, 1, 7, 8, 15, 16, 30, 31].map(agingBucket)).toEqual(['current', '1-7', '1-7', '8-15', '8-15', '16-30', '16-30', '30plus'])
   })
 })
 
