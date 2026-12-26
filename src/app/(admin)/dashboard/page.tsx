@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { prisma } from '@/lib/db'
 import { auth } from '@/lib/auth'
 import { can } from '@/lib/authz'
-import { OUTSTANDING_SCHEDULE_STATUSES, TDS_MODE } from '@/lib/status'
+import { OUTSTANDING_SCHEDULE_STATUSES } from '@/lib/status'
 import { formatCurrency, formatRupeesCompact } from '@/lib/format'
 import TopNav from '@/components/layout/TopNav'
 import AgingChart from '@/components/dashboard/AgingChart'
@@ -12,6 +12,7 @@ import UpcomingDues from '@/components/dashboard/UpcomingDues'
 import { activeSale } from '@/lib/soft-delete'
 import { agingBucket, daysOverdue, outstandingOf, OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { fromPaise } from '@/lib/money'
+import { MONEY_RECEIVED, RECEIVED_PARTS, receivedOf } from '@/lib/payments/received'
 import { Alert, Badge, Card, Figure, StatCard, cn } from '@/components/ui'
 
 async function getDashboardData() {
@@ -32,7 +33,7 @@ async function getDashboardData() {
       },
     }),
     prisma.payment.findMany({
-      where: { deletedAt: null, mode: { not: TDS_MODE }, sale: activeSale },
+      where: MONEY_RECEIVED,
       orderBy: { createdAt: 'desc' },
       take: 10,
       include: {
@@ -60,8 +61,8 @@ async function getDashboardData() {
 
   const [collectedThisMonth, tdsPending] = await Promise.all([
     prisma.payment.aggregate({
-      where: { paymentDate: { gte: monthStart }, deletedAt: null, mode: { not: TDS_MODE }, sale: activeSale }, // TDS credits are not money collected
-      _sum: { amount: true },
+      where: { ...MONEY_RECEIVED, paymentDate: { gte: monthStart } },
+      _sum: RECEIVED_PARTS,
     }),
     prisma.tdsRecord.count({ where: { status: { not: 'CERTIFICATE_RECEIVED' } } }),
   ])
@@ -71,7 +72,7 @@ async function getDashboardData() {
     _sum: { principalAmount: true, gstAmount: true },
   })
   const dueAmt       = Number(totalDueThisMonth._sum.principalAmount ?? 0) + Number(totalDueThisMonth._sum.gstAmount ?? 0)
-  const collectedAmt = Number(collectedThisMonth._sum.amount ?? 0)
+  const collectedAmt = receivedOf(collectedThisMonth._sum)
   const efficiency   = dueAmt > 0 ? Math.round((collectedAmt / dueAmt) * 100) : 100
 
   // Upcoming dues: next 30 days PLUS anything already overdue (so dashboard shows both)
@@ -162,7 +163,7 @@ export default async function DashboardPage() {
               receiptNumber: p.receiptNumber,
               mode: p.mode,
               paymentDate: p.paymentDate,
-              amount: Number(p.amount),
+              amount: receivedOf(p),
               unitNumber: p.sale?.unit?.unitNumber ?? null,
               buyerName: p.sale?.buyers?.[0]?.fullName ?? null,
               description: p.schedule?.description ?? null,

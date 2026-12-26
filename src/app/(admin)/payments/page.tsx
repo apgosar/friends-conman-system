@@ -6,11 +6,12 @@ import TopNav from '@/components/layout/TopNav'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { activeSale } from '@/lib/soft-delete'
 import { Badge, ButtonLink, Card, CardHeader, EmptyRow, Table, Td } from '@/components/ui'
-import { PAYMENT_KIND_LABEL, type PaymentKind, TDS_MODE, paymentModeLabel } from '@/lib/status'
+import { PAYMENT_KIND_LABEL, type PaymentKind, paymentKindLabel, paymentModeLabel } from '@/lib/status'
+import { MONEY_RECEIVED, RECEIVED_PARTS, receivedOf } from '@/lib/payments/received'
 
 async function getPayments() {
   return prisma.payment.findMany({
-    where: { deletedAt: null, mode: { not: TDS_MODE }, sale: activeSale }, // TDS credits are not money received
+    where: MONEY_RECEIVED,
     orderBy: { paymentDate: 'desc' },
     take: 100,
     include: {
@@ -41,9 +42,9 @@ export default async function PaymentsPage() {
   const [payments, proofs, totals] = await Promise.all([
     getPayments(),
     canSeeProofs ? getProofsToCheck() : [],
-    prisma.payment.aggregate({ where: { deletedAt: null, mode: { not: TDS_MODE }, sale: activeSale }, _sum: { amount: true }, _count: true }),
+    prisma.payment.aggregate({ where: MONEY_RECEIVED, _sum: RECEIVED_PARTS, _count: true }),
   ])
-  const totalCollected = Number(totals._sum.amount ?? 0) // across every payment, not just the latest ones listed below
+  const totalCollected = receivedOf(totals._sum) // across every payment, not just the latest ones listed below
 
   return (
     <>
@@ -75,13 +76,13 @@ export default async function PaymentsPage() {
             <thead>
               <tr>
                 <th>Receipt #</th><th>Project</th><th>Unit</th><th>Buyer</th>
-                <th>Description</th><th>Mode</th><th>Reference</th>
+                <th>Description</th><th>For</th><th>Mode</th><th>Reference</th>
                 <th>Date</th><th>Amount</th><th>TDS</th><th></th>
               </tr>
             </thead>
             <tbody>
               {payments.length === 0 ? (
-                <EmptyRow colSpan={11}>No payments recorded</EmptyRow>
+                <EmptyRow colSpan={12}>No payments recorded</EmptyRow>
               ) : payments.map((p) => (
                 <tr key={p.id}>
                   <Td label="Receipt #"><Badge variant="primary">{p.receiptNumber}</Badge></Td>
@@ -89,10 +90,11 @@ export default async function PaymentsPage() {
                   <Td label="Unit">{p.sale?.unit?.unitNumber}</Td>
                   <Td label="Buyer">{p.sale?.buyers?.[0]?.fullName ?? '—'}</Td>
                   <Td label="Description" className="text-secondary">{p.schedule?.description}</Td>
+                  <Td label="For">{paymentKindLabel(p)}</Td>
                   <Td label="Mode"><Badge>{paymentModeLabel(p.mode)}</Badge></Td>
                   <Td label="Reference" className="text-muted text-sm">{p.referenceNumber ?? '—'}</Td>
                   <Td label="Date" className="text-muted">{formatDate(p.paymentDate)}</Td>
-                  <Td label="Amount" className="font-bold text-success">{formatCurrency(Number(p.amount))}</Td>
+                  <Td label="Amount" className="font-bold text-success">{formatCurrency(receivedOf(p))}</Td>
                   <Td label="TDS">
                     {p.tdsRecord ? (
                       <Badge variant={p.tdsRecord.status === 'CERTIFICATE_RECEIVED' ? 'success' : p.tdsRecord.status === 'DEPOSITED' ? 'info' : 'warning'}>

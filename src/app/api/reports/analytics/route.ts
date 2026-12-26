@@ -1,10 +1,12 @@
 import { apiServerError } from '@/lib/api-error'
 import { requireRole } from '@/lib/guard'
 import { prisma } from '@/lib/db'
-import { OUTSTANDING_SCHEDULE_STATUSES, TDS_MODE, UNIT_STATUS_ORDER, isSaleable, isUnsold } from '@/lib/status'
+import { OUTSTANDING_SCHEDULE_STATUSES, UNIT_STATUS_ORDER, isSaleable, isUnsold } from '@/lib/status'
 import { activeSale } from '@/lib/soft-delete'
 import { daysOverdue, outstandingAmount, OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { formatMonthYear } from '@/lib/format'
+import { fromPaise } from '@/lib/money'
+import { MONEY_RECEIVED, RECEIVED_PARTS, receivedPaise } from '@/lib/payments/received'
 
 export async function GET() {
   const guard = await requireRole('admin')
@@ -21,7 +23,7 @@ export async function GET() {
         agreementValue: true,
         gstAmount: true,
         bookingAmount: true,
-        createdAt: true,
+        bookingDate: true,
         projectId: true,
         unitId: true,
         project: { select: { name: true, id: true } },
@@ -38,7 +40,7 @@ export async function GET() {
       monthlySales[key] = { month: label, count: 0, revenue: 0 }
     }
     for (const sale of allSales) {
-      const d = new Date(sale.createdAt)
+      const d = new Date(sale.bookingDate) // the day it was booked, not the day it was typed in
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
       if (monthlySales[key]) {
         monthlySales[key].count++
@@ -85,17 +87,17 @@ export async function GET() {
     // ─── 3. Collections & Finance ──────────────────────────────────────────────
     const today = new Date()
     const payments = await prisma.payment.findMany({
-      where: { deletedAt: null, mode: { not: TDS_MODE }, sale: activeSale }, // TDS credits are not money collected
-      select: { amount: true, paymentDate: true, mode: true }
+      where: MONEY_RECEIVED,
+      select: { ...RECEIVED_PARTS, mode: true },
     })
 
-    const totalCollected = payments.reduce((s, p) => s + p.amount, 0)
+    const totalCollected = fromPaise(payments.reduce((s, p) => s + receivedPaise(p), 0))
 
-    // Payment mode breakdown
+    // Payment mode breakdown, added up in paise
     const paymentByMode: Record<string, number> = {}
     for (const p of payments) {
       const mode = p.mode ?? 'Other'
-      paymentByMode[mode] = (paymentByMode[mode] ?? 0) + p.amount
+      paymentByMode[mode] = (paymentByMode[mode] ?? 0) + receivedPaise(p)
     }
 
     // Overdue demands: what is still owed on each
@@ -146,7 +148,7 @@ export async function GET() {
       salesByProject: Object.values(salesByProject),
       salesByConfig: Object.values(salesByConfig),
       inventoryStatus: Object.entries(inventoryStatus).filter(([, value]) => value > 0).map(([name, value]) => ({ name, value })),
-      paymentByMode: Object.entries(paymentByMode).map(([name, value]) => ({ name, value })),
+      paymentByMode: Object.entries(paymentByMode).map(([name, value]) => ({ name, value: fromPaise(value) })),
       aging: [
         { label: '0–30 days', amount: aging['0-30'], tone: 'warn' },
         { label: '31–60 days', amount: aging['31-60'], tone: 'orange' },
