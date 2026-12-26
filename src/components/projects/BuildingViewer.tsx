@@ -84,7 +84,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
     fetchJson(`/api/projects/${projectId}/building-view`)
       .then((data) => {
         applyBuilding(data)
-        // A link to one unit (from the dashboard's enquiries) opens its wing and its panel
+        // A link to one unit (from the dashboard's inquiries) opens its wing and its panel
         const wings: WingData[] = data.wings ?? []
         const wing = openUnitId ? wings.findIndex((w) => w.floors.some((f) => f.units.some((u) => u.id === openUnitId))) : -1
         const unit = wings[wing]?.floors.flatMap((f) => f.units).find((u) => u.id === openUnitId)

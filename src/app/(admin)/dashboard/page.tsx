@@ -44,7 +44,7 @@ export default async function DashboardPage(props: PageProps<'/dashboard'>) {
             {several && <PageHeader subtitle={`As of ${formatDateLong(dateOfDay(dayOf(now)))}`} actions={<ProjectFilter projects={projects} />} />}
             <Headline data={data} thisMonth={thisMonth} />
             {money && <MoneyCards money={money} projectId={projectId} />}
-            {chosen ? <BuildingCard line={chosen} /> : <ProjectsTable lines={lines} money={money} />}
+            {chosen ? <BuildingCard line={chosen} money={money} /> : <ProjectsTable lines={lines} money={money} />}
             <Panels data={data} thisMonth={thisMonth} lastMonth={dateInMonth(monthOf(now) - 1)} />
           </>
         )}

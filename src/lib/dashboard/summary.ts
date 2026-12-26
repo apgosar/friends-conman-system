@@ -212,14 +212,14 @@ export function nextStageMoney(projects: ProjectRow[], coming: ComingRow[], asOf
   }).filter((n) => n.stage || n.dated > 0).sort((a, b) => b.amount + b.dated - a.amount - a.dated)
 }
 
-// ── Enquiries ──────────────────────────────────────────────────────────────────
+// ── Inquiries ──────────────────────────────────────────────────────────────────
 
 const EXPIRING_WITHIN_DAYS = 3
 
 /** Days until a quote runs out (below zero: days since). Null for a quote with no end. */
 export const quoteDaysLeft = (validUntil: Date | null, asOf: Date): number | null => (validUntil ? dayOf(validUntil) - dayOf(asOf) : null)
 
-/** An open enquiry whose quote has run out, or is about to. */
+/** An open inquiry whose quote has run out, or is about to. */
 export const needsFollowUp = (validUntil: Date | null, asOf: Date): boolean => {
   const left = quoteDaysLeft(validUntil, asOf)
   return left !== null && left <= EXPIRING_WITHIN_DAYS

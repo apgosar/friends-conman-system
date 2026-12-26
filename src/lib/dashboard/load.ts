@@ -116,7 +116,7 @@ async function loadBookings(projectId: string | undefined, withValue: boolean, a
   }
 }
 
-async function loadEnquiries(projectId: string | undefined, asOf: Date) {
+async function loadInquiries(projectId: string | undefined, asOf: Date) {
   const open = await prisma.inquiry.findMany({
     where: { status: 'OPEN', unit: { floor: { wing: { projectId } } } },
     orderBy: { validUntil: 'desc' }, // about to run out first, then the ones that ran out most recently
@@ -148,7 +148,7 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
   const projectId = chosen?.id
   const shown = chosen ? [chosen] : projects
 
-  const [unitRows, bookings, money, enquiries, proofs, escalations, failed] = await Promise.all([
+  const [unitRows, bookings, money, inquiries, proofs, escalations, failed] = await Promise.all([
     prisma.unit.findMany({
       where: { floor: { wing: { projectId } } },
       select: {
@@ -158,19 +158,21 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
     }),
     loadBookings(projectId, access.money, asOf),
     access.money ? loadMoney(shown, projectId, asOf) : null,
-    access.staff ? loadEnquiries(projectId, asOf) : null,
+    access.staff ? loadInquiries(projectId, asOf) : null,
     access.staff ? prisma.paymentProof.count({ where: { status: 'SENT', sale: { ...activeSale, projectId } } }) : 0,
     access.admin ? listEscalations(asOf, projectId) : [],
     access.admin ? prisma.communicationLog.count({ where: { status: 'FAILED', createdAt: { gte: new Date(asOf.getTime() - RECENT_FAILURE_DAYS * 86_400_000) }, sale: { ...activeSale, projectId } } }) : 0,
   ])
 
   const units = unitRows.map((u) => ({ projectId: u.floor.wing.projectId, status: u.status, statusManual: u.statusManual, forTenant: u.sales.length > 0 }))
-  // Management approves the stern reminder; for someone who only reads, the same payments are a list to look at
-  const veryLate = access.admin ? escalations.filter((e) => !e.sternSent).length : money?.aging.find((a) => a.bucket === '30plus')?.count ?? 0
+  // Payments over 30 days late: for management the ones still waiting for its stern reminder, for someone who only reads all of them
+  const veryLate: Action = access.admin
+    ? { count: escalations.filter((e) => !e.sternSent).length, one: 'stern reminder to approve', many: 'stern reminders to approve', href: inProject('/escalations', projectId), urgent: true }
+    : { count: money?.aging.find((a) => a.bucket === '30plus')?.count ?? 0, one: 'payment over 30 days late', many: 'payments over 30 days late', href: inProject('/receivables?bucket=30plus', projectId), urgent: true }
   const actions: Action[] = [
     { count: proofs, one: 'payment proof to check', many: 'payment proofs to check', href: inProject('/payments', projectId) },
-    { count: veryLate, one: 'payment over 30 days late', many: 'payments over 30 days late', href: inProject(access.admin ? '/escalations' : '/receivables?bucket=30plus', projectId), urgent: true },
-    { count: enquiries?.toFollowUp ?? 0, one: 'enquiry to follow up', many: 'enquiries to follow up', href: '#enquiries' },
+    veryLate,
+    { count: inquiries?.toFollowUp ?? 0, one: 'inquiry to follow up', many: 'inquiries to follow up', href: '#inquiries' },
     { count: failed, one: 'message failed this week', many: 'messages failed this week', href: inProject('/communications?status=FAILED', projectId), urgent: true },
   ]
 
@@ -182,7 +184,7 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
     lines: shown.map((p): ProjectLine => ({ id: p.id, name: p.name, units: countUnits(units.filter((u) => u.projectId === p.id)), building: buildingOf(p) })),
     bookings,
     money,
-    enquiries,
+    inquiries,
     actions: actions.filter((a) => a.count > 0),
   }
 }

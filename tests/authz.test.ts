@@ -18,6 +18,16 @@ describe('who may open what', () => {
   })
 })
 
+describe('the money of the business on the dashboard', () => {
+  it('is for everyone but Sales', () => {
+    for (const role of ['SUPER_ADMIN', 'ADMIN', 'VIEWER']) expect(can(role, 'finance')).toBe(true)
+    expect(can('SALES', 'finance')).toBe(false)
+  })
+  it('does not close the dashboard itself to Sales', () => {
+    expect(canAccessPath('SALES', '/dashboard')).toBe(true)
+  })
+})
+
 describe('waiving interest', () => {
   it('is for Admin and Super Admin: Sales and Viewer cannot', () => {
     expect(can('SUPER_ADMIN', 'admin')).toBe(true)

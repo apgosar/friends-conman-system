@@ -7,8 +7,8 @@ export interface PanelRow { key: string; href?: string; title: ReactNode; sub?: 
 /** A short list on the dashboard: a few rows, each opening what it is about, and "See all" when there is a full list. */
 export default function ListPanel({ id, title, lead, rows, empty, seeAll }: { id?: string; title: string; /** One sentence above the rows, with the total */ lead?: ReactNode; rows: PanelRow[]; empty: string; seeAll?: string }) {
   return (
-    <Card id={id}>
-      <CardHeader title={title} actions={seeAll && rows.length > 0 ? <Link href={seeAll} className="link-btn" aria-label={`See all: ${title}`}>See all</Link> : undefined} />
+    <Card id={id} className={cn(id && 'anchor-target')}>
+      <CardHeader title={title} actions={seeAll && rows.length > 0 ? <Link href={seeAll} className="link-btn panel-more" aria-label={`See all: ${title}`}>See all</Link> : undefined} />
       {lead && <p className="panel-lead">{lead}</p>}
       {rows.length === 0 ? <EmptyState>{empty}</EmptyState> : (
         <ul className="panel-list">

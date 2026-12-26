@@ -12,7 +12,8 @@ A comprehensive Real Estate Construction & Sales Management platform built for m
 ### 💰 Financials & Payment Schedules
 * **Dynamic Payment Plans**: Generate customized payment schedules based on a percentage of the total Agreement Value linked to construction milestones.
 * **Payment Recording**: Securely record payments (NEFT, UPI, Cheque), automatically calculating the split between Principal and GST.
-* **Interest & Aging**: Built-in calculations for simple interest on overdue payments, along with a dashboard breaking down aging buckets (Overdue 7 days, 15 days, 30+ days).
+* **Interest & Aging**: Built-in calculations for simple interest on overdue payments, along with a breakdown of how late the money is (1–7, 8–15, 16–30 and over 30 days).
+* **Dashboard**: What is to be collected, received and sold, and what needs doing today, for all projects or one. Sales staff see units, bookings and inquiries, without the money.
 * **Automated Receipts**: Instantly generate and log PDF receipts the second a payment is recorded.
 
 ### 📄 Document Engine & Templating

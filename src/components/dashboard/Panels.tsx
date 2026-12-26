@@ -10,28 +10,28 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 /** The lists under the headline figures. Which of them there are depends on what the person may see (lib/dashboard/load.ts). */
 export default function Panels({ data, thisMonth, lastMonth }: { data: DashboardData; thisMonth: Date; lastMonth: Date }) {
-  const { money, bookings, enquiries, projectId } = data
+  const { money, bookings, inquiries, projectId } = data
   // The project is named on a row only while the page shows several
   const about = (s: SaleLabel, ...more: string[]) => [...more, ...(projectId || data.projects.length < 2 ? [] : [s.project])].join(' · ')
   const who = (s: SaleLabel) => `${s.unit} · ${s.buyer}`
 
   return (
     <div className="grid grid-2 grid-panels gap-6">
-      {money && (
+      {money && !projectId && data.projects.length > 1 && ( // for one project it is in the building card
         <ListPanel
           title="Money the next stage brings"
-          rows={money.nextStages.map((n) => ({
+          rows={money.nextStages.slice(0, 5).map((n) => ({
             key: n.projectId,
             href: `/projects/${n.projectId}`,
             title: n.project,
             sub: (
               <>
-                {n.stage && <div>Next stage: {n.stage}</div>}
-                {n.dated > 0 && <div>{formatCurrency(n.dated)} goes out by date in the next 30 days</div>}
+                {n.stage && <div>Next stage: {n.stage}{n.amount === 0 && ', no payment is tied to it'}</div>}
+                {n.dated > 0 && <div>{n.amount > 0 && `Also ${formatCurrency(n.dated)}: `}{n.amount > 0 ? 'instalments' : 'Instalments'} that go out by date in the next 30 days</div>}
               </>
             ),
-            value: formatCurrency(n.amount),
-            valueNote: n.buyers > 0 ? `from ${count(n.buyers, 'buyer', 'buyers')}` : 'nothing waits for it',
+            value: n.amount + n.dated > 0 ? formatCurrency(n.amount || n.dated) : undefined,
+            valueNote: n.buyers > 0 ? `from ${count(n.buyers, 'buyer', 'buyers')}` : undefined,
           }))}
           empty="No building has a stage ahead of it"
         />
@@ -60,7 +60,7 @@ export default function Panels({ data, thisMonth, lastMonth }: { data: Dashboard
       {money && (
         <ListPanel
           title="Late: who to call first"
-          lead={money.lateSales.total > 0 && <><Strong>{formatRupeesCompact(money.late)}</Strong> is late from {count(money.lateSales.total, 'buyer', 'buyers')}</>}
+          lead={money.lateSales.total > 0 && <><Strong>{formatRupeesCompact(money.late)}</Strong> is late, from {count(money.lateSales.total, 'buyer', 'buyers')}</>}
           rows={money.lateSales.rows.map((s) => ({
             key: s.saleId,
             href: `/sales/${s.saleId}`,
@@ -92,12 +92,12 @@ export default function Panels({ data, thisMonth, lastMonth }: { data: Dashboard
         />
       )}
 
-      {enquiries && (
+      {inquiries && (
         <ListPanel
-          id="enquiries"
-          title="Enquiries to follow up"
-          lead={enquiries.open > 0 && <><Strong>{enquiries.toFollowUp}</Strong> to follow up, of {count(enquiries.open, 'open enquiry', 'open enquiries')}</>}
-          rows={enquiries.rows.map((q) => ({
+          id="inquiries"
+          title="Inquiries to follow up"
+          lead={inquiries.open > 0 && <><Strong>{inquiries.toFollowUp}</Strong> to follow up, of {count(inquiries.open, 'open inquiry', 'open inquiries')}</>}
+          rows={inquiries.rows.map((q) => ({
             key: q.id,
             href: `/projects/${q.projectId}?unit=${q.unitId}`,
             title: `${q.unit} · ${q.customer}`,
@@ -105,7 +105,7 @@ export default function Panels({ data, thisMonth, lastMonth }: { data: Dashboard
             valueNote: quoteInWords(q.daysLeft),
             late: q.daysLeft < 0,
           }))}
-          empty={enquiries.open > 0 ? 'No quote is about to run out' : 'No open enquiries'}
+          empty={inquiries.open > 0 ? 'No quote is about to run out' : 'No open inquiries'}
         />
       )}
 

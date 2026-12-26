@@ -125,7 +125,7 @@ describe('coming up in 30 days', () => {
   })
 })
 
-describe('enquiries', () => {
+describe('inquiries', () => {
   it('are to be followed up from three days before the quote runs out', () => {
     expect([-4, -3, 0, 5].map((d) => needsFollowUp(daysAgo(d), now))).toEqual([false, true, true, true])
     expect(needsFollowUp(null, now)).toBe(false)

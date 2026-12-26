@@ -10,7 +10,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 /** The four answers at the top of the dashboard: two about money (or, for Sales, about buyers), what is sold, and what to do today. */
 export default function Headline({ data, thisMonth }: { data: DashboardData; thisMonth: Date }) {
-  const { money, bookings, enquiries, projectId } = data
+  const { money, bookings, inquiries, projectId } = data
   return (
     <div className="grid grid-headline mb-6">
       {money && <ToCollect money={money} projectId={projectId} />}
@@ -26,8 +26,8 @@ export default function Headline({ data, thisMonth }: { data: DashboardData; thi
           href={inProject('/sales', projectId)}
         />
       )}
-      {!money && enquiries && (
-        <StatCard label="Open enquiries" value={enquiries.open} note={enquiries.toFollowUp > 0 ? `${enquiries.toFollowUp} to follow up` : undefined} icon={<MessageCircleQuestion />} accent="var(--color-info)" />
+      {!money && inquiries && (
+        <StatCard label="Open inquiries" value={inquiries.open} note={inquiries.toFollowUp > 0 ? `${inquiries.toFollowUp} to follow up` : undefined} icon={<MessageCircleQuestion />} accent="var(--color-info)" />
       )}
       <NeedsAction actions={data.actions} />
     </div>
@@ -58,7 +58,7 @@ function Received({ money, projectId, thisMonth }: { money: DashboardMoney; proj
       label={`Received in ${formatMonthName(thisMonth)}`}
       value={formatRupeesCompact(money.receivedThisMonth)}
       exact={formatCurrency(money.receivedThisMonth)}
-      note={money.paidPercent !== null && `Of ${formatRupeesCompact(money.fellDueThisMonth)} that fell due this month, ${money.paidPercent}% is paid`}
+      note={money.paidPercent !== null && `Of ${formatRupeesCompact(money.fellDueThisMonth)} that fell due this month, ${money.paidPercent === 100 ? 'all' : `${money.paidPercent}%`} is paid`}
       icon={<CircleCheck />}
       accent="var(--color-success)"
       href={inProject('/payments', projectId)}

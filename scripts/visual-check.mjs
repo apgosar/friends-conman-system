@@ -14,7 +14,8 @@
 // checked without anyone adding it to a list.
 //
 //   PATHS='["/projects"]'     check only these pages (signed in) instead
-//   EXTRA_PATHS='["/receivables?bucket=30plus"]'   pages to check as well (variants a page.tsx cannot tell)
+//   EXTRA_PATHS='["/receivables?bucket=30plus"]'   pages to check as well (variants a page.tsx cannot tell); {project} in
+//                             one stands for the first project on /projects: "/dashboard?project={project}"
 //   VIEWPORTS=phone,tablet    only these sizes (small, android, phone, window, tablet, desktop)
 //   IDS=3                     how many ids to open for a page with an [id]
 //   REQUIRE_DATA=1            fail when a page with an [id] has nothing to open (use on seeded data)
@@ -70,7 +71,7 @@ async function inspect(page, W) {
     const wide = [...document.querySelectorAll('body *')].filter((el) => {
       const r = el.getBoundingClientRect()
       const cs = getComputedStyle(el)
-      return r.width > 0 && r.right > W + 2 && cs.position !== 'fixed' && cs.visibility !== 'hidden' && !el.closest('.sidebar, .table-wrapper, [data-scroll], .tabs, [data-allow-overflow]')
+      return r.width > 0 && r.right > W + 2 && cs.position !== 'fixed' && cs.visibility !== 'hidden' && !el.closest('.sidebar, .table-wrapper, [data-scroll], .tabs, [data-allow-overflow], .sr-only') // .sr-only: only read out, never seen
     })
     const top = wide.filter((el) => !wide.some((o) => o !== el && o.contains(el))).slice(0, 3) // the outermost offenders
     // Content wider than its own box (a figure running out of its card, or cut off by the card's overflow: hidden),
@@ -187,14 +188,17 @@ mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox'] })
 
 const { context: session, page: scout } = await signIn(browser)
+const cache = new Map()
 let signedIn
 if (process.env.PATHS) signedIn = JSON.parse(process.env.PATHS)
 else {
-  const cache = new Map()
   signedIn = []
   for (const r of routes.filter((r) => r.signedIn)) signedIn.push(...(await expand(scout, r.path, cache)))
 }
-signedIn.push(...JSON.parse(process.env.EXTRA_PATHS ?? '[]'))
+for (const path of JSON.parse(process.env.EXTRA_PATHS ?? '[]')) {
+  if (!path.includes('{project}')) signedIn.push(path)
+  else signedIn.push(...(await expand(scout, '/projects/[id]', cache)).slice(0, 1).map((project) => path.replace('{project}', project.split('/').pop())))
+}
 const signedOut = process.env.PATHS ? [] : routes.filter((r) => !r.signedIn && !r.buyer && !r.path.split('/').some(isDynamic)).map((r) => r.path)
 // The portal's tabs are one page, so each is opened by its ?tab= (the list is read from src/lib/portal/tabs.ts).
 const PORTAL_TABS = JSON.parse((/PORTAL_TABS = (\[[^\]]*\])/.exec(readFileSync(join(process.cwd(), 'src', 'lib', 'portal', 'tabs.ts'), 'utf8'))?.[1] ?? '[]').replace(/'/g, '"'))

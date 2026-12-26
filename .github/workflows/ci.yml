@@ -180,7 +180,7 @@ jobs:
         env:
           OUT: visual-out/data
           REQUIRE_DATA: '1'
-          EXTRA_PATHS: '["/receivables?bucket=30plus"]'
+          EXTRA_PATHS: '["/receivables?bucket=30plus", "/dashboard?project={project}"]'
 
       - name: Screenshots
         if: failure()
