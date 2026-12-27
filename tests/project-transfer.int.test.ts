@@ -1,6 +1,6 @@
 import { it, expect, beforeEach, vi } from 'vitest'
 import { describeDb, resetDb, getPrisma, seedProject, seedUser } from './helpers/db'
-import { decryptPii, isEncryptedPii } from '@/lib/pii'
+import { decryptPii, encryptPii, isEncryptedPii } from '@/lib/pii'
 
 // Storage is an in-memory map: what the app keeps as files, and what a project file brings across, can be compared exactly.
 const files = vi.hoisted(() => new Map<string, Buffer>())
@@ -74,6 +74,9 @@ async function seedRich() {
   await prisma.loanDisbursement.create({ data: { loanId: loan.id, amount: 1000000, date: new Date('2026-10-05T00:00:00.000Z') } })
   await prisma.document.create({ data: { saleId: sale.id, templateId: template.id, type: 'SALE_AGREEMENT', status: 'GENERATED', pdfUrl: put('documents/agreement.docx', 'the agreement'), partnerIds: [asha.id, ravi.id] } })
   await prisma.parkingSlot.create({ data: { projectId: project.id, uniqueKey: 'p1', values: { level: 'P1' }, type: 'Surface', saleId: sale.id } })
+  // a new sale waiting for approval travels with what it holds
+  const waiting = await prisma.saleRequest.create({ data: { projectId: project.id, unitId: u3.id, agreementValue: 5000000, form: encryptPii('{"buyers":["Waiting Buyer"]}'), createdById: waiverUser.id } })
+  await prisma.parkingSlot.create({ data: { projectId: project.id, uniqueKey: 'p2', values: { level: 'P2' }, type: 'Surface', requestId: waiting.id } })
 
   // a cancelled sale stays on the project's record
   const cancelled = await prisma.sale.create({ data: { saleNumber: 'NC-002', projectId: project.id, unitId: u2.id, agreementValue: 1, gstAmount: 0, bookingDate: new Date('2026-09-02T00:00:00.000Z'), status: 'CANCELLED', deletedAt: new Date('2026-09-03T00:00:00.000Z') } })
@@ -91,7 +94,7 @@ const comparable = (tables: Record<string, Record<string, unknown>[]>) => {
         const row = JSON.parse(JSON.stringify(r)) as Record<string, unknown> // as a file would carry it: no hidden properties of Prisma's rows
         if (name === 'project') delete row.companyId
         if (name === 'document') delete row.partnerIds
-        if (name === 'interestWaiver') delete row.createdById
+        if (name === 'interestWaiver' || name === 'saleRequest') delete row.createdById
         if (name === 'paymentSchedule') delete row.managementApprovedBy
         if (name === 'buyer') { delete row.panNumber; delete row.aadhaarNumber } // checked separately (they are in the clear in a snapshot, encrypted again here)
         return row
@@ -146,6 +149,8 @@ describeDb('moving a project to another server', () => {
     const buyers = await prisma.$queryRaw<{ panNumber: string; aadhaarNumber: string }[]>`SELECT "panNumber", "aadhaarNumber" FROM buyers`
     expect(isEncryptedPii(buyers[0].panNumber)).toBe(true)
     expect([decryptPii(buyers[0].panNumber), decryptPii(buyers[0].aadhaarNumber)]).toEqual(['ABCDE1234F', '123412341234'])
+    const request = await prisma.saleRequest.findFirstOrThrow({ where: { projectId: result.projectId }, include: { parkingSlots: true } })
+    expect([isEncryptedPii(request.form!), decryptPii(request.form!), request.parkingSlots.length, request.createdById]).toEqual([true, '{"buyers":["Waiting Buyer"]}', 1, sameEmail.id])
     const partners = await prisma.$queryRaw<{ name: string; panNumber: string }[]>`SELECT "name", "panNumber" FROM partners ORDER BY "name"`
     expect(partners.map((p) => [p.name, isEncryptedPii(p.panNumber), decryptPii(p.panNumber)])).toEqual([['Asha Shah', true, 'ABCPS1234D'], ['Ravi Mehta', true, 'ABCPM1234E']])
 
@@ -216,7 +221,7 @@ describeDb('moving a project to another server', () => {
     expect(preview.project).toMatchObject({ name: 'Neev Court', city: 'Mumbai', type: 'MIXED' })
     expect(preview.company).toEqual({ name: 'Neev Builders', onThisServer: false })
     expect(preview.conflicts).toEqual([])
-    expect(Object.fromEntries(preview.counts.map((c) => [c.label, c.value]))).toMatchObject({ Wings: 1, Units: 3, Sales: 2, Buyers: 1, Payments: 1, Documents: 1, 'Parking spaces': 1 })
+    expect(Object.fromEntries(preview.counts.map((c) => [c.label, c.value]))).toMatchObject({ Wings: 1, Units: 3, Sales: 2, Buyers: 1, Payments: 1, Documents: 1, 'Parking spaces': 2 })
     expect(preview.notes.join(' ')).toContain('will be added with its partners')
     expect(await prisma.project.count()).toBe(0)
     expect(files.size).toBe(0)

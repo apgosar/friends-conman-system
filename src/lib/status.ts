@@ -42,6 +42,15 @@ export const BUYER_SALE_STATUS: Record<string, StatusStyle> = {
 export const possessionReady = (status: string) => status === 'ALL_PAID' || status === 'HANDOVER_COMPLETED'
 export const POSSESSION_NOT_READY = 'Possession documents can be made once every payment of the sale is received'
 
+/** A new sale in a project that asks for approval (Settings), from being entered to being decided. */
+export const SALE_REQUEST_STATUS: Record<string, StatusStyle> = {
+  WAITING:   { label: 'Waiting for approval', badge: 'badge-warning' },
+  SENT_BACK: { label: 'Sent back',            badge: 'badge-orange' },
+  APPROVED:  { label: 'Approved',             badge: 'badge-success' },
+  REJECTED:  { label: 'Rejected',             badge: 'badge-danger' },
+  WITHDRAWN: { label: 'Withdrawn',            badge: 'badge-muted' },
+}
+
 // ── Unit status = Available / Inquiry Received, or the sale lifecycle ──────────
 
 export const UNIT_STATUS_ORDER = ['AVAILABLE', 'INQUIRY_RECEIVED', ...SALE_LIFECYCLE, 'NOT_FOR_SALE'] as const
@@ -279,9 +288,10 @@ export const KYC_STATUS: Record<string, StatusStyle> = {
   REJECTED: { label: 'Rejected', badge: 'badge-danger' },
 }
 
-/** Where a parking space stands: free to sell, sold in the app, or allotted outside it. */
+/** Where a parking space stands: free to sell, on hold, sold in the app, or allotted outside it. */
 export const PARKING_STATUS: Record<string, StatusStyle> = {
   AVAILABLE: { label: 'Available', badge: 'badge-success' },
+  HELD:      { label: 'On hold',   badge: 'badge-orange' }, // kept for a new sale that waits for approval
   SOLD:      { label: 'Sold',      badge: 'badge-info' },
   ALLOTTED:  { label: 'Allotted',  badge: 'badge-warning' },
 }
@@ -290,11 +300,13 @@ export const PARKING_STATUS: Record<string, StatusStyle> = {
 const PARKING_COLORS: Record<Theme, Record<string, BlockColor>> = {
   dark: {
     AVAILABLE: onDark({ fill: '#0f3d24', stroke: '#22c55e', top: '#4ade80' }),
+    HELD:      onDark({ fill: '#4a2512', stroke: '#ea580c', top: '#fb923c' }),
     SOLD:      onDark({ fill: '#1e3a5f', stroke: '#3b82f6', top: '#60a5fa' }),
     ALLOTTED:  onDark({ fill: '#4a3410', stroke: '#d97706', top: '#f59e0b' }),
   },
   light: {
     AVAILABLE: { fill: '#14532d', stroke: '#15803d', top: '#22c55e', soft: '#dcfce7', ink: '#166534' },
+    HELD:      { fill: '#7c2d12', stroke: '#c2410c', top: '#fb923c', soft: '#ffedd5', ink: '#9a3412' },
     SOLD:      { fill: '#1e40af', stroke: '#2563eb', top: '#60a5fa', soft: '#dbeafe', ink: '#1e40af' },
     ALLOTTED:  { fill: '#92400e', stroke: '#d97706', top: '#f59e0b', soft: '#fef3c7', ink: '#92400e' },
   },

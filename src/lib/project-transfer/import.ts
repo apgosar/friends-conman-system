@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { prisma, transaction, type DbTransaction } from '@/lib/db'
 import { fail, plural } from '@/lib/errors'
 import { logger } from '@/lib/logger'
+import { encryptPii } from '@/lib/pii'
 import { deleteFile, uploadFile } from '@/lib/storage'
 import { latestMigration, parseBundle, type ParsedBundle } from './bundle'
 import { RECORD, gunzipJson, type PackageRecord } from './package'
@@ -189,6 +190,7 @@ export async function importProject(parsed: ParsedBundle, records: AsyncGenerato
           if (t.delegate === 'project') out.companyId = companyId
           if (t.delegate === 'document') out.partnerIds = (out.partnerIds as string[]).map((id) => partnerIds.get(id)).filter((id): id is string => !!id)
           for (const column of t.users ?? []) if (typeof out[column] === 'string' && out[column]) out[column] = people.get(out[column] as string) ?? actorId
+          for (const column of t.pii ?? []) if (typeof out[column] === 'string' && out[column]) out[column] = encryptPii(out[column] as string)
           return out
         })
         const delegate = (tx as unknown as Record<string, Creator>)[t.delegate]
