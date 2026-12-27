@@ -14,11 +14,20 @@ export const saleForDocument = {
 export const loadSaleForDocument = (saleId: string) => prisma.sale.findUnique({ where: { id: saleId }, include: saleForDocument })
 export type SaleForDocument = NonNullable<Awaited<ReturnType<typeof loadSaleForDocument>>>
 
-export const loadPaymentForReceipt = (paymentId: string) =>
-  prisma.payment.findUnique({
-    where: { id: paymentId },
+/**
+ * A payment with what its receipt needs. One that was carried over from the unit the buyer switched from has the receipt that was issued
+ * then, so the payment it came from is loaded. `onSale`: only when the payment asked for is on this sale (a buyer sees their own).
+ */
+export async function loadPaymentForReceipt(paymentId: string, onSale?: string) {
+  let asked = await prisma.payment.findUnique({ where: { id: paymentId }, select: { id: true, saleId: true, movedFromId: true } })
+  if (onSale && asked?.saleId !== onSale) return null
+  while (asked?.movedFromId) asked = await prisma.payment.findUnique({ where: { id: asked.movedFromId }, select: { id: true, saleId: true, movedFromId: true } })
+  if (!asked) return null
+  return prisma.payment.findUnique({
+    where: { id: asked.id },
     include: { schedule: { include: { milestone: true, sale: { include: saleForDocument } } } },
   })
+}
 type PaymentWithContext = NonNullable<Awaited<ReturnType<typeof loadPaymentForReceipt>>>
 export type ReceiptPayment = Omit<PaymentWithContext, 'schedule'>
 export type ReceiptSchedule = NonNullable<PaymentWithContext['schedule']>

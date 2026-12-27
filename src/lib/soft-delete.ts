@@ -12,8 +12,10 @@
  *   where: { deletedAt: null }
  */
 
+import type { Prisma } from '@prisma/client'
 import { prisma, transaction } from '@/lib/db'
 import { fail } from '@/lib/errors'
+import { freeUnitAndParking } from '@/lib/sales/free-unit'
 
 interface SoftDeleteOptions {
   userId: string
@@ -28,11 +30,14 @@ export const softDelete = {
   async sale(id: string, opts: SoftDeleteOptions) {
     const sale = await prisma.sale.findUnique({
       where: { id },
-      select: { saleNumber: true, unitId: true, status: true, deletedAt: true },
+      select: { saleNumber: true, unitId: true, status: true, deletedAt: true, closure: { select: { kind: true } }, switchedFrom: { select: { sale: { select: { saleNumber: true } } } } },
     })
 
     if (!sale) throw fail('notFound', 'Sale not found')
     if (sale.deletedAt) throw fail('conflict', 'Sale is already deleted')
+    // Deleting takes a sale's payments out of the figures, so it is only for one entered by mistake
+    if (sale.closure) throw fail('conflict', 'This sale is closed and kept on record with its payments, so it cannot be deleted')
+    if (sale.switchedFrom) throw fail('conflict', `This sale holds the payments of ${sale.switchedFrom.sale.saleNumber}, which the buyer switched from, so it cannot be deleted. Cancel it instead`)
 
     await transaction(async (tx) => {
       // Mark the sale as soft-deleted
@@ -41,23 +46,13 @@ export const softDelete = {
         data: { deletedAt: new Date(), status: 'CANCELLED' },
       })
 
-      // Its parking spaces are free to sell again
-      await tx.parkingSlot.updateMany({ where: { saleId: id }, data: { saleId: null } })
-
       // The inquiry this sale was converted from is open again, so it can be re-converted
       await tx.inquiry.updateMany({
         where: { convertedSaleId: id, status: 'CONVERTED' },
         data: { status: 'OPEN', convertedSaleId: null },
       })
 
-      // Release the unit: back to Inquiry Received if it still has open inquiries, otherwise Available
-      if (sale.unitId) {
-        const openInquiries = await tx.inquiry.count({ where: { unitId: sale.unitId, status: 'OPEN' } })
-        await tx.unit.update({
-          where: { id: sale.unitId },
-          data: { status: openInquiries > 0 ? 'INQUIRY_RECEIVED' : 'AVAILABLE', statusManual: false, bookedByName: null, bookedByMobile: null },
-        })
-      }
+      await freeUnitAndParking(tx, { id, unitId: sale.unitId })
 
       // Audit log
       await tx.auditLog.create({
@@ -151,3 +146,9 @@ export const notDeleted = { deletedAt: null } as const
  * for everything that adds up money or inventory, so cancelled bookings never show as revenue, receivables or a locked unit.
  */
 export const activeSale = { deletedAt: null, status: { not: 'CANCELLED' } } as const
+
+/**
+ * A sale whose money counts: one that stands, or one that was cancelled or switched later (lib/sales/close-sale.ts). What it brought in was
+ * received, so the months before stay as they were. A deleted sale was a mistake, and never counts.
+ */
+export const saleOnRecord = { deletedAt: null, OR: [{ status: { not: 'CANCELLED' } }, { closure: { isNot: null } }] } satisfies Prisma.SaleWhereInput

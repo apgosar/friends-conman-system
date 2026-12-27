@@ -4,7 +4,8 @@ import { fromPaise, toPaise } from '@/lib/money'
 import { isBookingName, isOfflineCharge } from '@/lib/payment-plans'
 import { OFFLINE_CHARGE_NOTE, offlinePaid } from '@/lib/sale-summary'
 import { whatsappDigits } from '@/lib/phone'
-import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
+import { refundStanding, type ClosureKind } from '@/lib/sales/closing'
+import { isTdsPayment, PAYMENT_KIND_LABEL, paymentKindLabel, paymentModeLabel, type PaymentKind } from '@/lib/status'
 
 /**
  * Statement of Account (ledger) for a sale, from booking to `asOf`.
@@ -18,12 +19,14 @@ import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
  *   - Late-payment interest accrued so far and interest waivers
  *   - Offline charges (Stamp Duty & Registration, collected outside the app): once the agreement is registered, a charge and
  *     a matching "paid outside" credit on the agreement date, so the totals match the sale page and the balance is unchanged
+ *   - Once a sale is cancelled or switched to another unit: the demands withdrawn, what is kept or moved, and each refund, which
+ *     bring the balance to zero when everything agreed has been paid back. Interest stops on that day.
  * Excluded:
  *   - Upcoming unraised milestones, and offline charges before registration (summed separately in `summary.upcomingAmount`)
  *   - Reversed (soft-deleted) payments
  */
 
-export type LedgerEntryKind = 'DEMAND' | 'PAYMENT' | 'TDS' | 'INTEREST' | 'WAIVER'
+export type LedgerEntryKind = 'DEMAND' | 'PAYMENT' | 'TDS' | 'INTEREST' | 'WAIVER' | ClosureKind | 'KEPT' | 'REFUND'
 
 export interface LedgerEntry {
   id: string
@@ -69,7 +72,24 @@ export interface LedgerSummary {
   upcomingAmount: number
   /** Stamp duty and registration counted as paid outside the app (included in totalPayments and principalPaid). */
   offlinePaid: number
+  /** Set once the sale is closed. Then totalDebits and totalCredits also hold the closing entries, and closingBalance is minus `left`. */
+  closing: LedgerClosing | null
   asOf: Date
+}
+
+export interface LedgerClosing {
+  kind: ClosureKind
+  closedOn: Date
+  /** Money the buyer paid us, without the TDS and what was paid outside the application. */
+  received: number
+  tds: number
+  /** What we keep of it (a cancelled sale). */
+  kept: number
+  /** What went to the new unit, with the TDS (a switched one). */
+  moved: number
+  refunded: number
+  /** Agreed to go back to the buyer, and not paid yet. */
+  left: number
 }
 
 export interface SaleLedger {
@@ -86,6 +106,28 @@ export interface LedgerPaymentInput {
   referenceNumber?: string | null
   receiptNumber: string
   paymentDate: Date | string
+  remark?: string | null
+  deletedAt?: unknown
+  /** Set when it came along from the unit the buyer switched from. */
+  movedFrom?: { sale: { saleNumber: string; unit: { unitNumber: string } } } | null
+}
+
+export interface LedgerClosureInput {
+  kind: string
+  closedOn: Date | string
+  refundPrincipal: number | string
+  refundGst: number | string
+  newSale?: { saleNumber: string; unit: { unitNumber: string } } | null
+}
+
+export interface LedgerRefundInput {
+  id: string
+  refundNumber: string
+  kind: string
+  amount: number | string
+  refundDate: Date | string
+  mode: string
+  referenceNumber?: string | null
   remark?: string | null
   deletedAt?: unknown
 }
@@ -118,6 +160,8 @@ export interface LedgerSaleInput {
   gstAmount: number | string
   project: ProjectInterestFields
   paymentSchedules: LedgerScheduleInput[]
+  closure?: LedgerClosureInput | null
+  refunds?: LedgerRefundInput[]
 }
 
 const KIND_ORDER: Record<LedgerEntryKind, number> = {
@@ -126,6 +170,10 @@ const KIND_ORDER: Record<LedgerEntryKind, number> = {
   WAIVER: 2,
   TDS: 3,
   PAYMENT: 4,
+  CANCELLED: 5,
+  SWITCHED: 5,
+  KEPT: 6,
+  REFUND: 7,
 }
 
 interface RawEntry {
@@ -142,10 +190,13 @@ interface RawEntry {
 }
 
 const toDate = (d: Date | string): Date => (d instanceof Date ? d : new Date(d))
+const cameFrom = (from: { sale: { saleNumber: string; unit: { unitNumber: string } } }) => `Moved from ${from.sale.unit.unitNumber} (${from.sale.saleNumber})`
 
 /** Build the complete chronological ledger and summary for a sale as of `asOf` (defaults to now). */
 export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()): SaleLedger {
   const policy = interestPolicyOf(sale.project)
+  const closedOn = sale.closure ? toDate(sale.closure.closedOn) : null
+  const interestTo = closedOn && closedOn < asOf ? closedOn : asOf // no interest after the sale was closed
   const raw: RawEntry[] = []
   let seq = 0
 
@@ -174,6 +225,7 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
     gstPaise: number
     interestPaise: number
     descriptions: string[]
+    movedFrom: LedgerPaymentInput['movedFrom']
     order: number
   }>()
 
@@ -241,13 +293,13 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
       })
 
       // 2. Late-payment interest accrued on this demand
-      const standing = standingOfSchedule(schedule, policy, asOf)
+      const standing = standingOfSchedule(schedule, policy, interestTo)
       const accruedPaise = toPaise(standing.accrued)
       if (accruedPaise > 0) {
         interestAccruedPaise += accruedPaise
         const liveForInterest = (schedule.payments ?? []).filter((p) => !p.deletedAt)
         const daily = accrualsThrough(
-          asOf,
+          interestTo,
           {
             principalAmount: Number(schedule.principalAmount),
             dueDate: schedule.dueDate ? toDate(schedule.dueDate) : null,
@@ -256,7 +308,7 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
           liveForInterest.map((p) => ({ date: toDate(p.paymentDate), principal: Number(p.amount) })),
           policy,
         )
-        const lastDay = daily.length > 0 ? dateOfDay(daily[daily.length - 1].day) : asOf
+        const lastDay = daily.length > 0 ? dateOfDay(daily[daily.length - 1].day) : interestTo
         raw.push({
           id: `interest:${schedule.id}`,
           date: lastDay,
@@ -297,6 +349,7 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
         const detailParts = ['TDS on principal']
         if (p.referenceNumber) detailParts.push(`Ref: ${p.referenceNumber}`)
         if (p.remark) detailParts.push(p.remark)
+        if (p.movedFrom) detailParts.push(cameFrom(p.movedFrom))
         raw.push({
           id: `tds:${p.id}`,
           date: toDate(p.paymentDate),
@@ -340,6 +393,7 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
             gstPaise: pGst,
             interestPaise: pInterest,
             descriptions: [schedule.description],
+            movedFrom: p.movedFrom,
             order: seq++,
           })
         }
@@ -365,6 +419,7 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
     const parts: string[] = [componentText, paymentModeLabel(g.mode)]
     if (g.referenceNumber) parts.push(`Ref: ${g.referenceNumber}`)
     if (g.remark) parts.push(g.remark)
+    if (g.movedFrom) parts.push(cameFrom(g.movedFrom))
 
     raw.push({
       id: `receipt:${g.receiptNumber || g.paymentId}`,
@@ -378,6 +433,42 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
       receiptPaymentId: g.paymentId,
       order: g.order,
     })
+  }
+
+  // The sale was closed: what was still asked for is withdrawn, and the money received is kept, moved to the new unit or paid back
+  const closure = sale.closure
+  const refunds = closure ? refundStanding(closure, sale.refunds ?? []) : null
+  const cashPaise = totalPaymentsPaise - offlinePaise
+  const withdrawnPaise = totalBilledPaise + interestAccruedPaise - offlinePaise - interestWaivedPaise
+  const staysPaise = refunds ? cashPaise - toPaise(refunds.agreed) : 0 // kept by us, or moved
+  if (closure && closedOn && refunds) {
+    const close = (id: string, kind: LedgerEntryKind, particulars: string, amounts: { debitPaise?: number; creditPaise?: number }, detail?: string) => {
+      if ((amounts.debitPaise ?? 0) > 0 || (amounts.creditPaise ?? 0) > 0) raw.push({ id, date: closedOn, kind, particulars, detail, debitPaise: 0, creditPaise: 0, ...amounts, order: seq++ })
+    }
+    const tdsText = tdsAdjustedPaise > 0 ? `Includes TDS of ${formatCurrency(fromPaise(tdsAdjustedPaise))}` : undefined
+    if (closure.kind === 'SWITCHED') {
+      const to = closure.newSale ? `${closure.newSale.unit.unitNumber} (${closure.newSale.saleNumber})` : 'another unit'
+      close('closed', 'SWITCHED', `Switched to ${to}: demands withdrawn`, { creditPaise: withdrawnPaise })
+      close('moved', 'SWITCHED', `Payments moved to ${to}`, { debitPaise: staysPaise + tdsAdjustedPaise }, tdsText)
+    } else {
+      close('closed', 'CANCELLED', 'Sale cancelled: demands withdrawn', { creditPaise: withdrawnPaise })
+      close('kept', 'KEPT', 'Kept on cancellation', { debitPaise: staysPaise })
+      close('tds', 'KEPT', 'TDS, paid to the government by the buyer', { debitPaise: tdsAdjustedPaise })
+    }
+    for (const r of sale.refunds ?? []) {
+      if (r.deletedAt) continue
+      raw.push({
+        id: `refund:${r.id}`,
+        date: toDate(r.refundDate),
+        kind: 'REFUND',
+        particulars: `Refund paid — ${PAYMENT_KIND_LABEL[r.kind as PaymentKind] ?? r.kind}`,
+        detail: [paymentModeLabel(r.mode), r.referenceNumber && `Ref: ${r.referenceNumber}`, r.remark].filter(Boolean).join(' · '),
+        reference: r.refundNumber,
+        debitPaise: toPaise(r.amount),
+        creditPaise: 0,
+        order: seq++,
+      })
+    }
   }
 
   // Sort chronologically by Indian calendar day, then by logical kind order, then original order
@@ -406,11 +497,14 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
     }
   })
 
-  const totalDebitsPaise = totalBilledPaise + interestAccruedPaise
-  const totalCreditsPaise = totalPaymentsPaise + tdsAdjustedPaise + interestWaivedPaise
-  const principalBalancePaise = principalBilledPaise - principalPaidPaise - tdsAdjustedPaise
-  const gstBalancePaise = gstBilledPaise - gstPaidPaise
-  const interestBalancePaise = interestAccruedPaise - interestPaidPaise - interestWaivedPaise
+  const refundedPaise = refunds ? toPaise(refunds.paid) : 0
+  const totalDebitsPaise = totalBilledPaise + interestAccruedPaise + (refunds ? staysPaise + tdsAdjustedPaise + refundedPaise : 0)
+  const totalCreditsPaise = totalPaymentsPaise + tdsAdjustedPaise + interestWaivedPaise + (refunds ? withdrawnPaise : 0)
+  // On a closed sale the buyer owes nothing: what is left is what goes back to them
+  const [principalLeft, gstLeft] = refunds ? refunds.lines.map((l) => -toPaise(l.left)) : []
+  const principalBalancePaise = principalLeft ?? principalBilledPaise - principalPaidPaise - tdsAdjustedPaise
+  const gstBalancePaise = gstLeft ?? gstBilledPaise - gstPaidPaise
+  const interestBalancePaise = refunds ? 0 : interestAccruedPaise - interestPaidPaise - interestWaivedPaise
 
   return {
     entries,
@@ -433,8 +527,18 @@ export function buildSaleLedger(sale: LedgerSaleInput, asOf: Date = new Date()):
       principalBalance: fromPaise(principalBalancePaise),
       gstBalance: fromPaise(gstBalancePaise),
       interestBalance: fromPaise(interestBalancePaise),
-      upcomingAmount: fromPaise(upcomingPaise),
+      upcomingAmount: refunds ? 0 : fromPaise(upcomingPaise),
       offlinePaid: fromPaise(offlinePaise),
+      closing: closure && closedOn && refunds ? {
+        kind: closure.kind as ClosureKind,
+        closedOn,
+        received: fromPaise(cashPaise),
+        tds: fromPaise(tdsAdjustedPaise),
+        kept: closure.kind === 'SWITCHED' ? 0 : fromPaise(staysPaise),
+        moved: closure.kind === 'SWITCHED' ? fromPaise(staysPaise + tdsAdjustedPaise) : 0,
+        refunded: refunds.paid,
+        left: refunds.left,
+      } : null,
       asOf,
     },
   }

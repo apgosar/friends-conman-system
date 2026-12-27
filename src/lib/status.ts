@@ -282,6 +282,11 @@ export const LEDGER_ENTRY_KIND: Record<string, StatusStyle> = {
   TDS:      { label: 'TDS',      badge: 'badge-info' },
   INTEREST: { label: 'Interest', badge: 'badge-danger' },
   WAIVER:   { label: 'Waiver',   badge: 'badge-muted' },
+  // After a sale was cancelled or switched
+  CANCELLED: { label: 'Cancelled',    badge: 'badge-muted' },
+  SWITCHED:  { label: 'Switched',     badge: 'badge-muted' },
+  KEPT:      { label: 'Not refunded', badge: 'badge-muted' },
+  REFUND:    { label: 'Refund',       badge: 'badge-info' },
 }
 
 // ── Construction milestones & KYC ──────────────────────────────────────────────

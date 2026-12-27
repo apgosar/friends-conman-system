@@ -9,11 +9,11 @@ import { chooseProject } from '@/lib/project-choice'
 import ProjectFilter from '@/components/projects/ProjectFilter'
 import { Badge, ButtonLink, Card, CardHeader, EmptyRow, PageHeader, Table, Td } from '@/components/ui'
 import { PAYMENT_KIND_LABEL, type PaymentKind, paymentKindLabel, paymentModeLabel } from '@/lib/status'
-import { MONEY_RECEIVED, RECEIVED_PARTS, receivedOf } from '@/lib/payments/received'
+import { moneyReceivedIn, RECEIVED_PARTS, receivedOf } from '@/lib/payments/received'
 
 async function getPayments(projectId?: string) {
   return prisma.payment.findMany({
-    where: { ...MONEY_RECEIVED, sale: { ...activeSale, projectId } },
+    where: moneyReceivedIn(projectId),
     orderBy: { paymentDate: 'desc' },
     take: 100,
     include: {
@@ -45,7 +45,7 @@ export default async function PaymentsPage(props: PageProps<'/payments'>) {
   const [payments, proofs, totals] = await Promise.all([
     getPayments(projectId),
     canSeeProofs ? getProofsToCheck(projectId) : [],
-    prisma.payment.aggregate({ where: { ...MONEY_RECEIVED, sale: { ...activeSale, projectId } }, _sum: RECEIVED_PARTS, _count: true }),
+    prisma.payment.aggregate({ where: moneyReceivedIn(projectId), _sum: RECEIVED_PARTS, _count: true }),
   ])
   const totalCollected = receivedOf(totals._sum) // across every payment, not just the latest ones listed below
 

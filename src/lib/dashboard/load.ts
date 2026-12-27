@@ -8,7 +8,7 @@ import { can } from '@/lib/authz'
 import { prisma } from '@/lib/db'
 import { listEscalations } from '@/lib/escalations'
 import { sumRupees } from '@/lib/money'
-import { byReceipt, MONEY_RECEIVED, RECEIVED_PARTS } from '@/lib/payments/received'
+import { byReceipt, moneyReceivedIn, RECEIVED_PARTS } from '@/lib/payments/received'
 import { OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { activeSale } from '@/lib/soft-delete'
 import { OUTSTANDING_SCHEDULE_STATUSES, paymentKindLabel } from '@/lib/status'
@@ -57,10 +57,10 @@ async function loadMoney(projects: Parameters<typeof nextStageMoney>[0], project
       select: DEMAND,
     }),
     prisma.paymentSchedule.findMany({ where: { sale, status: 'UPCOMING' }, select: { ...DEMAND, milestoneId: true, autoRaise: true, raiseOn: true } }),
-    prisma.payment.findMany({ where: { ...MONEY_RECEIVED, sale, paymentDate: { gte: from } }, select: { ...RECEIVED_PARTS, paymentDate: true, sale: { select: { projectId: true } } } }),
+    prisma.payment.findMany({ where: { ...moneyReceivedIn(projectId), paymentDate: { gte: from } }, select: { ...RECEIVED_PARTS, paymentDate: true, sale: { select: { projectId: true } } } }),
     // More than are listed, because one receipt can be several payments
     prisma.payment.findMany({
-      where: { ...MONEY_RECEIVED, sale },
+      where: moneyReceivedIn(projectId),
       orderBy: { createdAt: 'desc' },
       take: LIST * 10,
       select: { ...RECEIVED_PARTS, id: true, saleId: true, receiptNumber: true, paymentDate: true, mode: true, sale: { select: SALE_LABEL } },

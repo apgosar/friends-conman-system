@@ -8,7 +8,7 @@ import { syncSaleLifecycle } from '@/lib/sale-lifecycle'
  * Take a milestone back from Completed (Super Admin only), for one marked complete by mistake. Its demands go back to "not yet
  * raised" and the certificate is cleared, so completing it again asks for the certificate again. Refused once any payment has
  * been recorded against one of its demands: that money was paid against a raised demand, so delete those payments first.
- * Demand letters already sent cannot be taken back.
+ * Demand letters already sent cannot be taken back. Sales that were cancelled or switched stay as they ended.
  */
 export async function POST(_req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const guard = await requireRole('superadmin')
@@ -19,7 +19,7 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
     const result = await transaction(async (tx) => {
       const milestone = await tx.constructionMilestone.findUnique({
         where: { id },
-        include: { paymentSchedules: { include: { payments: { where: { deletedAt: null }, select: { id: true } }, sale: { select: { deletedAt: true } } } } },
+        include: { paymentSchedules: { where: { sale: { closure: null } }, include: { payments: { where: { deletedAt: null }, select: { id: true } }, sale: { select: { deletedAt: true } } } } },
       })
       if (!milestone) return { error: apiError('notFound', 'Milestone not found') }
       if (milestone.status !== 'COMPLETED') return { error: apiError('conflict', 'This milestone is not marked complete') }

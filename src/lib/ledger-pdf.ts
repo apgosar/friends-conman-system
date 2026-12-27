@@ -11,6 +11,8 @@ import { formatPhoneList } from '@/lib/phone'
 import { QUOTE_EDGE_MM } from '@/lib/quote-layout'
 import { LEDGER_ENTRY_KIND } from '@/lib/status'
 
+const MOVED_FROM = { select: { sale: { select: { saleNumber: true, unit: { select: { unitNumber: true } } } } } } as const
+
 /** Load a sale with all relations required to build its ledger, render its PDF, or share it on WhatsApp. */
 export async function loadSaleForLedger(saleId: string) {
   return prisma.sale.findUnique({
@@ -41,11 +43,13 @@ export async function loadSaleForLedger(saleId: string) {
       paymentSchedules: {
         include: {
           milestone: true,
-          payments: true,
+          payments: { include: { movedFrom: MOVED_FROM } },
           interestWaivers: true,
         },
         orderBy: SCHEDULE_ORDER,
       },
+      closure: { include: { newSale: { select: { id: true, saleNumber: true, unit: { select: { unitNumber: true } } } } } },
+      refunds: { orderBy: [{ refundDate: 'asc' }, { createdAt: 'asc' }] },
     },
   })
 }

@@ -9,8 +9,9 @@ import { type PaymentKind, statusAfterPayment } from '@/lib/status'
 import { isOfflineCharge, SCHEDULE_ORDER, settlementOrder } from '@/lib/payment-plans'
 import { activeSale } from '@/lib/soft-delete'
 import { formatMoney } from '@/lib/format'
-import { interestPolicyOf, splitPayment, standingOfSchedule } from '@/lib/interest'
+import { interestPolicyOf, standingOfSchedule } from '@/lib/interest'
 import { policyOf, syncAccruals } from '@/lib/interest-ledger'
+import { spread, type DemandPart } from './spread'
 
 export interface RecordPaymentInput {
   scheduleId: string
@@ -50,14 +51,13 @@ export class PaymentError extends Error {
 const rupees = (paise: number) => formatMoney(fromPaise(paise))
 
 type Common = Pick<RecordPaymentInput, 'mode' | 'referenceNumber' | 'bankName' | 'remark' | 'paymentDate'>
-type Part = { scheduleId: string; principal: number; gst: number; interest: number } // paise
 
 /**
  * Put one part of a receipt against one demand, inside the caller's transaction: validate against what is still outstanding
  * (under a lock on the demand, so two clerks entering the same payment cannot both pass), save the payment under the
  * receipt number, and update the demand. All arithmetic is in integer paise.
  */
-async function applyToDemand(tx: DbTransaction, sale: { id: string; projectId: string; saleNumber: string; project: { interestEnabled: boolean; interestRatePercent: number; interestGraceDays: number } }, part: Part, common: Common, receiptNumber: string, actorId: string) {
+async function applyToDemand(tx: DbTransaction, sale: { id: string; projectId: string; saleNumber: string; project: { interestEnabled: boolean; interestRatePercent: number; interestGraceDays: number } }, part: DemandPart, common: Common, receiptNumber: string, actorId: string) {
   await tx.$queryRaw`SELECT id FROM payment_schedules WHERE id = ${part.scheduleId} FOR UPDATE`
   const schedule = await tx.paymentSchedule.findFirst({
     where: { id: part.scheduleId, saleId: sale.id },
@@ -140,7 +140,7 @@ export async function recordPayment(input: RecordPaymentInput, actorId: string) 
   return transaction(async (tx) => {
     const sale = await loadSale(tx, input.saleId)
     const receiptNumber = await nextReceiptNumber(tx, sale.project.name)
-    const part: Part = { scheduleId: input.scheduleId, principal: toPaise(input.amount), gst: toPaise(input.gstPaid), interest: toPaise(input.interestPaid ?? 0) }
+    const part: DemandPart = { scheduleId: input.scheduleId, principal: toPaise(input.amount), gst: toPaise(input.gstPaid), interest: toPaise(input.interestPaid ?? 0) }
     const { payment, description } = await applyToDemand(tx, sale, part, input, receiptNumber, actorId)
     await queueReceipt(tx, input.saleId, payment.id, part.principal + part.gst + part.interest, [description])
     await syncSaleLifecycle(input.saleId, tx)
@@ -168,23 +168,14 @@ export async function recordReceipt(input: RecordReceiptInput, actorId: string) 
     if (!schedules.some((s) => s.id === input.scheduleId)) throw new PaymentError('Payment schedule not found for this sale', 404)
 
     // Work out where the money goes: this demand, then the ones after it
-    let left = toPaise(input.amount)
-    if (left <= 0) throw new PaymentError('Enter the amount received', 400)
-    const parts: Part[] = []
-    for (const s of settlementOrder(schedules, input.scheduleId)) {
-      if (left <= 0) break
-      const principalDue = Math.max(0, toPaise(s.principalAmount) - s.payments.reduce((a, p) => a + toPaise(p.amount), 0))
-      const gstDue = Math.max(0, toPaise(s.gstAmount) - s.payments.reduce((a, p) => a + toPaise(p.gstPaid), 0))
-      const interestDue = toPaise(standingOfSchedule(s, policyOf(sale.project), paidOn).outstanding)
-      if (input.kind === 'GST') {
-        const take = Math.min(left, gstDue)
-        if (take > 0) { parts.push({ scheduleId: s.id, principal: 0, gst: take, interest: 0 }); left -= take }
-      } else {
-        const split = splitPayment(fromPaise(left), { interest: fromPaise(interestDue), gst: 0, principal: fromPaise(principalDue) }, order)
-        const [interest, principal] = [toPaise(split.interest), toPaise(split.principal)]
-        if (interest + principal > 0) { parts.push({ scheduleId: s.id, principal, gst: 0, interest }); left -= interest + principal }
-      }
-    }
+    if (toPaise(input.amount) <= 0) throw new PaymentError('Enter the amount received', 400)
+    const owed = settlementOrder(schedules, input.scheduleId).map((s): DemandPart => ({
+      scheduleId: s.id,
+      principal: Math.max(0, toPaise(s.principalAmount) - s.payments.reduce((a, p) => a + toPaise(p.amount), 0)),
+      gst: Math.max(0, toPaise(s.gstAmount) - s.payments.reduce((a, p) => a + toPaise(p.gstPaid), 0)),
+      interest: toPaise(standingOfSchedule(s, policyOf(sale.project), paidOn).outstanding),
+    }))
+    const { parts, left } = spread(owed, input.kind, toPaise(input.amount), order)
     if (left > 0) {
       const used = toPaise(input.amount) - left
       throw new PaymentError(`The amount is more than the ₹${rupees(used)} outstanding on this demand and the ones after it. The most that can be recorded is ₹${rupees(used)}`, 400)

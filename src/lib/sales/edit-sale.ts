@@ -84,6 +84,7 @@ export async function updateSale(saleId: string, input: SaleEditInput, actorId: 
     // 1. The unit: another one of the same project that is still free. The old one goes back on sale.
     let unit = sale.unit
     if (input.unitId !== sale.unitId) {
+      if (sale.paymentSchedules.some((s) => live(s.payments).length > 0)) throw fail('conflict', 'Payments have been recorded for this sale. To move the buyer to another unit with their payments, use Switch Unit on the sale page')
       await tx.$queryRaw`SELECT id FROM units WHERE id = ${input.unitId} FOR UPDATE`
       const next = await tx.unit.findUnique({ where: { id: input.unitId }, include: { floor: { include: { wing: true } } } })
       if (!next) throw fail('notFound', 'Unit not found')

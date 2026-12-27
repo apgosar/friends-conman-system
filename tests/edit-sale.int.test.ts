@@ -78,6 +78,9 @@ describeDb('editing a sale', () => {
   it('moves the sale to another free unit of the project, and puts the old one back on sale', async () => {
     const s = await setup()
     const { updateSale } = await import('@/lib/sales/edit-sale')
+    // with a payment on it the buyer is switched instead, which moves the payment too
+    await expect(updateSale(s.sale.id, edit(s, { unitId: s.units[1].id }), actorId)).rejects.toThrow(/Switch Unit/)
+    await s.prisma.payment.updateMany({ data: { deletedAt: new Date() } })
     await updateSale(s.sale.id, edit(s, { unitId: s.units[1].id }), actorId)
     expect((await s.prisma.sale.findUniqueOrThrow({ where: { id: s.sale.id } })).unitId).toBe(s.units[1].id)
     expect((await s.prisma.unit.findUniqueOrThrow({ where: { id: s.units[0].id } })).status).toBe('AVAILABLE')
