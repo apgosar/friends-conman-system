@@ -1,7 +1,7 @@
 import type { DbTransaction } from '@/lib/db'
 
 /**
- * Sale and receipt numbers: PREFIX-001, RCP-PREFIX-0001.
+ * Sale, receipt and refund numbers: PREFIX-001, RCP-PREFIX-0001, RFD-PREFIX-0001.
  *
  * The next number comes from a counter row (number_sequences) that is incremented INSIDE the transaction that creates
  * the record. Two requests at the same moment queue on that row, so they can never get the same number, and a
@@ -50,4 +50,14 @@ export async function nextReceiptNumber(tx: Tx, projectName: string): Promise<st
     return rows[0]?.max ?? 0
   })
   return `RCP-${prefix}-${String(n).padStart(4, '0')}`
+}
+
+export async function nextRefundNumber(tx: Tx, projectName: string): Promise<string> {
+  const prefix = projectPrefix(projectName)
+  const n = await nextValue(tx, `refund:${prefix}`, async () => {
+    const rows = await tx.$queryRaw<{ max: number | null }[]>`
+      SELECT MAX(substring("refundNumber" from '[0-9]+$')::int) AS max FROM refunds WHERE "refundNumber" ~ ${`^RFD-${prefix}-[0-9]+$`}`
+    return rows[0]?.max ?? 0
+  })
+  return `RFD-${prefix}-${String(n).padStart(4, '0')}`
 }

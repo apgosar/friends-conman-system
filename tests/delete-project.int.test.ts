@@ -53,6 +53,13 @@ describeDb('deleting a project', () => {
       const schedule = await prisma.paymentSchedule.create({ data: { saleId: sale.id, description: 'Booking', principalAmount: 1000, gstAmount: 0, status: 'PAID' } })
       const payment = await prisma.payment.create({ data: { scheduleId: schedule.id, saleId: sale.id, amount: 1000, mode: 'NEFT', paymentDate: new Date(), receiptNumber: `RCP-${number}` } })
       await prisma.tdsRecord.create({ data: { paymentId: payment.id, saleId: sale.id, tdsAmount: 10 } })
+      // the buyer came from another unit: that sale is closed, its payment was carried over, and something was paid back
+      const old = await prisma.sale.create({ data: { saleNumber: `${number}-OLD`, projectId, unitId, agreementValue: 1000, gstAmount: 0, bookingDate: new Date(), status: 'CANCELLED' } })
+      const oldDemand = await prisma.paymentSchedule.create({ data: { saleId: old.id, description: 'Booking', principalAmount: 1000, gstAmount: 0, status: 'PAID' } })
+      const original = await prisma.payment.create({ data: { scheduleId: oldDemand.id, saleId: old.id, amount: 1000, mode: 'NEFT', paymentDate: new Date(), receiptNumber: `RCP-${number}` } })
+      await prisma.payment.update({ where: { id: payment.id }, data: { movedFromId: original.id } })
+      await prisma.saleClosure.create({ data: { saleId: old.id, kind: 'SWITCHED', closedOn: new Date(), reason: 'Bigger flat', newSaleId: sale.id, closedById: user.id } })
+      await prisma.refund.create({ data: { saleId: old.id, refundNumber: `RFD-${number}`, kind: 'PRINCIPAL', amount: 5, refundDate: new Date(), mode: 'NEFT', recordedById: user.id } })
       await prisma.communicationLog.create({ data: { saleId: sale.id, buyerId: buyer.id, channel: 'EMAIL', type: 'RECEIPT', messageContent: 'x', status: 'SENT' } })
       await prisma.document.create({ data: { saleId: sale.id, type: 'SALE_AGREEMENT', status: 'GENERATED', pdfUrl: `/api/files/documents%2F${number}.docx` } })
       await prisma.paymentProof.create({ data: { saleId: sale.id, buyerId: buyer.id, kind: 'GST', fileUrl: `/api/files/payment-proofs%2F${number}.png` } })
@@ -63,12 +70,14 @@ describeDb('deleting a project', () => {
     const kept = await sell(other.project.id, other.units[0].id, 'R-1')
     await prisma.sale.update({ where: { saleNumber: 'T-2' }, data: { status: 'CANCELLED', deletedAt: new Date() } }) // a cancelled sale goes too
 
-    await expect(deleteProject(mine.project.id, user.id)).resolves.toMatchObject({ sales: 2, payments: 2 })
+    await expect(deleteProject(mine.project.id, user.id)).resolves.toMatchObject({ sales: 4, payments: 4 })
 
     expect(await prisma.project.count({ where: { id: mine.project.id } })).toBe(0)
-    expect(await prisma.sale.findMany({ select: { id: true } })).toEqual([{ id: kept.id }]) // the other project's sale stays
-    expect(await prisma.payment.count()).toBe(1)
-    expect(await prisma.paymentSchedule.count()).toBe(1)
+    expect((await prisma.sale.findMany({ orderBy: { saleNumber: 'asc' } })).map((s) => s.saleNumber)).toEqual([kept.saleNumber, `${kept.saleNumber}-OLD`]) // the other project's sales stay
+    expect(await prisma.payment.count()).toBe(2)
+    expect(await prisma.paymentSchedule.count()).toBe(2)
+    expect(await prisma.refund.count()).toBe(1)
+    expect(await prisma.saleClosure.count()).toBe(1)
     expect(await prisma.buyer.count()).toBe(1)
     expect(await prisma.communicationLog.count()).toBe(1)
     expect(await prisma.document.count()).toBe(1)
@@ -78,7 +87,7 @@ describeDb('deleting a project', () => {
     expect(deleteFile).toHaveBeenCalledWith('payment-proofs/T-1.png')
     expect(await prisma.paymentProof.count()).toBe(1)
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { entityType: 'project', entityId: mine.project.id, action: 'deleted' } })
-    expect(audit.oldValues).toMatchObject({ name: 'Test project', sales: 2, payments: 2 })
+    expect(audit.oldValues).toMatchObject({ name: 'Test project', sales: 4, payments: 4 })
   })
 
   it('says so when the project does not exist', async () => {

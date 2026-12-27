@@ -80,6 +80,13 @@ async function seedRich() {
 
   // a cancelled sale stays on the project's record
   const cancelled = await prisma.sale.create({ data: { saleNumber: 'NC-002', projectId: project.id, unitId: u2.id, agreementValue: 1, gstAmount: 0, bookingDate: new Date('2026-09-02T00:00:00.000Z'), status: 'CANCELLED', deletedAt: new Date('2026-09-03T00:00:00.000Z') } })
+  // a buyer who switched units: the old sale is closed, its payment was carried to the new one, and part of it was paid back
+  const switched = await prisma.sale.create({ data: { saleNumber: 'NC-003', projectId: project.id, unitId: u2.id, agreementValue: 2000000, gstAmount: 0, bookingDate: new Date('2026-09-04T00:00:00.000Z'), status: 'CANCELLED' } })
+  const oldDemand = await prisma.paymentSchedule.create({ data: { saleId: switched.id, description: 'Booking', principalAmount: 300000, status: 'PAID' } })
+  const original = await prisma.payment.create({ data: { scheduleId: oldDemand.id, saleId: switched.id, amount: 300000, mode: 'NEFT', paymentDate: new Date('2026-09-05T00:00:00.000Z'), receiptNumber: 'RCP-NC-0003' } })
+  await prisma.payment.create({ data: { scheduleId: schedule.id, saleId: sale.id, amount: 290000, mode: 'NEFT', paymentDate: new Date('2026-09-05T00:00:00.000Z'), receiptNumber: 'RCP-NC-0003', movedFromId: original.id } })
+  await prisma.saleClosure.create({ data: { saleId: switched.id, kind: 'SWITCHED', closedOn: new Date('2026-10-01T00:00:00.000Z'), reason: 'Bigger flat', refundPrincipal: 10000, newSaleId: sale.id, closedById: waiverUser.id } })
+  await prisma.refund.create({ data: { saleId: switched.id, refundNumber: 'RFD-NC-0007', kind: 'PRINCIPAL', amount: 10000, refundDate: new Date('2026-10-03T00:00:00.000Z'), mode: 'NEFT', recordedById: waiverUser.id } })
   // messages are not carried: a queued one would be sent again
   await prisma.communicationLog.create({ data: { saleId: cancelled.id, channel: 'EMAIL', type: 'DEMAND', status: 'QUEUED' } })
   return { project, company, waiverUser, asha, ravi }
@@ -95,6 +102,8 @@ const comparable = (tables: Record<string, Record<string, unknown>[]>) => {
         if (name === 'project') delete row.companyId
         if (name === 'document') delete row.partnerIds
         if (name === 'interestWaiver' || name === 'saleRequest') delete row.createdById
+        if (name === 'saleClosure') delete row.closedById
+        if (name === 'refund') delete row.recordedById
         if (name === 'paymentSchedule') delete row.managementApprovedBy
         if (name === 'buyer') { delete row.panNumber; delete row.aadhaarNumber } // checked separately (they are in the clear in a snapshot, encrypted again here)
         return row
@@ -166,13 +175,13 @@ describeDb('moving a project to another server', () => {
 
     // numbering carries on after the imported numbers
     const counters = Object.fromEntries((await prisma.numberSequence.findMany()).map((c) => [c.key, c.value]))
-    expect(counters).toMatchObject({ 'sale:NC': 2, 'receipt:NC': 4 })
+    expect(counters).toMatchObject({ 'sale:NC': 3, 'receipt:NC': 4, 'refund:NC': 7 })
 
     // one summary entry, not a copy of the data per table
     expect(await prisma.auditLog.count({ where: { entityType: 'SALE' } })).toBe(0)
     const entry = await prisma.auditLog.findFirstOrThrow({ where: { action: 'imported' } })
     expect(entry).toMatchObject({ userId: importer.id, projectId: project.id, entityId: project.id })
-    expect(entry.newValues).toMatchObject({ name: 'Neev Court', created: { sale: 2, buyer: 1, payment: 1 } })
+    expect(entry.newValues).toMatchObject({ name: 'Neev Court', created: { sale: 3, buyer: 1, payment: 3, saleClosure: 1, refund: 1 } })
   })
 
   it('credits the importing Super Admin when nobody here has the e-mail of the person named in a record', async () => {
@@ -221,7 +230,7 @@ describeDb('moving a project to another server', () => {
     expect(preview.project).toMatchObject({ name: 'Neev Court', city: 'Mumbai', type: 'MIXED' })
     expect(preview.company).toEqual({ name: 'Neev Builders', onThisServer: false })
     expect(preview.conflicts).toEqual([])
-    expect(Object.fromEntries(preview.counts.map((c) => [c.label, c.value]))).toMatchObject({ Wings: 1, Units: 3, Sales: 2, Buyers: 1, Payments: 1, Documents: 1, 'Parking spaces': 2 })
+    expect(Object.fromEntries(preview.counts.map((c) => [c.label, c.value]))).toMatchObject({ Wings: 1, Units: 3, Sales: 3, Buyers: 1, Payments: 3, Documents: 1, 'Parking spaces': 2 })
     expect(preview.notes.join(' ')).toContain('will be added with its partners')
     expect(await prisma.project.count()).toBe(0)
     expect(files.size).toBe(0)

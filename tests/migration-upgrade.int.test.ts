@@ -59,6 +59,9 @@ describeDb('upgrading an existing database', () => {
     expect(() => psql('neev_upgrade_ok', request('r2', `'sealed'`))).toThrow(/sale_requests_one_open_per_unit/)
     psql('neev_upgrade_ok', `UPDATE sale_requests SET status = 'REJECTED', form = NULL WHERE id = 'r1'`)
     psql('neev_upgrade_ok', request('r2', `'sealed'`))
+    const closure = (id: string, kind: string, to: string) => `INSERT INTO sale_closures (id, "saleId", kind, "closedOn", reason, "newSaleId", "closedById") VALUES ('${id}','s1','${kind}',now(),'x',${to},'u2')`
+    expect(() => psql('neev_upgrade_ok', closure('c1', 'SWITCHED', 'NULL'))).toThrow(/sale_closures_new_sale_check/) // a switch always says where to
+    expect(() => psql('neev_upgrade_ok', `INSERT INTO refunds (id, "saleId", "refundNumber", kind, amount, "refundDate", mode, "recordedById") VALUES ('r1','s1','RFD-OP-0001','GST',0,now(),'NEFT','u2')`)).toThrow(/refunds_amount_check/)
     expect(() => psql('neev_upgrade_ok', `INSERT INTO users (id, name, email, password, role, "updatedAt") VALUES ('u3','x','x@example.com','x','GOD',now())`)).toThrow(/users_role_check/)
     expect(() => psql('neev_upgrade_ok', `INSERT INTO sales (id, "saleNumber", "projectId", "unitId", "agreementValue", "gstAmount", "bookingDate", "updatedAt") VALUES ('s2','OP-002','p1','un1',1,0,now(),now())`)).toThrow(/sales_one_active_per_unit/)
   })
