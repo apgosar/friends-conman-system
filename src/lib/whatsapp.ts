@@ -18,6 +18,8 @@ import { logger } from '@/lib/logger'
  * {{3}} unit, {{4}} payment name, {{5}} amount outstanding, {{6}} due date, {{7}} days overdue, {{8}} company, {{9}} contact
  * numbers. LEDGER_TEMPLATE: {{1}} buyer, {{2}} project, {{3}} unit, {{4}} statement date, {{5}} total billed, {{6}} total received,
  * {{7}} balance outstanding, {{8}} company, {{9}} contact numbers. All have a PDF as the header.
+ * To the staff, with no header: APPROVAL_NEEDED_TEMPLATE: {{1}} administrator, {{2}} unit, {{3}} project, {{4}} who entered the sale.
+ * APPROVAL_RESULT_TEMPLATE: {{1}} who entered it, {{2}} unit, {{3}} project, {{4}} "approved", "sent back for changes" or "rejected".
  * Note for Gupshup/Meta template wording: never place a {{variable}} at the very start or very end of a template body (even followed only by punctuation).
  */
 export const DEMAND_TEMPLATE = 'demands_and_receipts_v2'
@@ -25,6 +27,8 @@ export const QUOTATION_TEMPLATE = 'quotation_share'
 export const STERN_TEMPLATE = 'overdue_final_reminder'
 export const LEDGER_TEMPLATE = 'sale_ledger'
 export const PORTAL_OTP_TEMPLATE = 'portal_login_otp'
+export const APPROVAL_NEEDED_TEMPLATE = 'sale_approval_needed'
+export const APPROVAL_RESULT_TEMPLATE = 'sale_approval_result'
 
 /** The env var that holds the Gupshup template ID (a UUID) of each template. */
 export const TEMPLATE_ENV: Record<string, string> = {
@@ -33,10 +37,12 @@ export const TEMPLATE_ENV: Record<string, string> = {
   [STERN_TEMPLATE]: 'GUPSHUP_TEMPLATE_STERN_REMINDER',
   [LEDGER_TEMPLATE]: 'GUPSHUP_TEMPLATE_LEDGER',
   [PORTAL_OTP_TEMPLATE]: 'GUPSHUP_TEMPLATE_PORTAL_OTP',
+  [APPROVAL_NEEDED_TEMPLATE]: 'GUPSHUP_TEMPLATE_SALE_APPROVAL_NEEDED',
+  [APPROVAL_RESULT_TEMPLATE]: 'GUPSHUP_TEMPLATE_SALE_APPROVAL_RESULT',
 }
 
 /** Template IDs built into the app, used when the env var is blank. An ID is no secret: sending needs the account's API key. */
-const BUILT_IN_TEMPLATE_IDS: Record<string, string> = {
+const BUILT_IN_TEMPLATE_IDS: Record<string, string> = { // the two approval templates join once Gupshup has approved them; until then those messages are skipped
   [STERN_TEMPLATE]: 'd0aadc3f-6934-4ef9-8f7c-3fd156538f56',
   [LEDGER_TEMPLATE]: '6dd07092-0c30-4586-8bfc-9a63f1d52945',
   [PORTAL_OTP_TEMPLATE]: '72ad4eaa-54fc-41e7-8741-32e410f32c24',

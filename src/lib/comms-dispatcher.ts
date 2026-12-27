@@ -16,7 +16,7 @@ import { DEMAND_TEMPLATE, LEDGER_TEMPLATE, STERN_TEMPLATE, sendWhatsApp } from '
 import { formatPhoneList, whatsappDigits } from '@/lib/phone'
 import { internalAuthHeaders, toInternalUrl } from '@/lib/internal-auth'
 import { publishPublicCopy } from '@/lib/storage/files'
-import { escapeHtml } from '@/lib/html-escape'
+import { emailButton, escapeHtml } from '@/lib/html-escape'
 import { logger } from '@/lib/logger'
 import { getAttachments, resolveAttachmentUrl, stripAttachmentBlock, type CommAttachment } from '@/lib/comms-content'
 import { PDFDocument } from 'pdf-lib'
@@ -108,10 +108,9 @@ function formatMessageAsHtml(text: string, attachments: CommAttachment[]): strin
     const items = attachments.map((a) => {
       let href = ''
       try { href = resolveAttachmentUrl(a.path) } catch { /* shown as plain text below */ }
-      const label = escapeHtml(a.label)
       return href
-        ? `<li style="margin-bottom:8px"><a href="${escapeHtml(href)}" style="display:inline-block;padding:8px 16px;background:#0F2A4A;color:#fff;text-decoration:none;border-radius:4px;font-size:13px">${label}</a></li>`
-        : `<li style="margin-bottom:8px">${label}</li>`
+        ? `<li style="margin-bottom:8px">${emailButton(href, a.label)}</li>`
+        : `<li style="margin-bottom:8px">${escapeHtml(a.label)}</li>`
     }).join('')
     links = `<hr style="border:none;border-top:1px solid #eee;margin:24px 0"/><p style="font-weight:600;color:#666;font-size:12px;text-transform:uppercase;letter-spacing:1px;">Attachments</p><ul style="padding:0;list-style:none;margin:0">${items}</ul>`
   }

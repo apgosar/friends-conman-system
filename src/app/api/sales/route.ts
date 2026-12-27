@@ -8,6 +8,7 @@ import { fail, route } from '@/lib/route'
 import { mayEnterSale } from '@/lib/authz'
 import { createSale, SaleCreateSchema, isDuplicateActiveSale } from '@/lib/sales/create-sale'
 import { submitRequest } from '@/lib/sales/sale-request'
+import { noticeWaiting } from '@/lib/sales/approval-notice'
 
 export async function GET(req: NextRequest) {
   const guard = await requireRole('staff')
@@ -39,6 +40,7 @@ export const POST = route('staff', async ({ user, body }) => {
   if (!mayEnterSale(user.role, project?.saleApproval ?? false)) throw fail('forbidden')
   if (project?.saleApproval) {
     const request = await submitRequest(input, user.id)
+    afterResponse('Notice of a sale to approve failed', () => noticeWaiting(request.id, user.id))
     return Response.json({ success: true, data: { requestId: request.id } }, { status: 202 })
   }
   try {

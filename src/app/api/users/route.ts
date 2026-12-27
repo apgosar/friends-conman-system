@@ -2,13 +2,13 @@ import { apiError } from '@/lib/api-error'
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/db'
 import { requireRole } from '@/lib/guard'
-import { parseBody, z } from '@/lib/validate'
+import { parseBody, z, zPhone } from '@/lib/validate'
 import { ROLES } from '@/lib/roles'
 import { hashPassword, validatePassword } from '@/lib/password'
 import { createAuditLog } from '@/lib/audit'
 import { logger } from '@/lib/logger'
 
-const USER_FIELDS = { id: true, name: true, email: true, role: true, isActive: true, createdAt: true } as const
+const USER_FIELDS = { id: true, name: true, email: true, role: true, isActive: true, whatsappNumber: true, createdAt: true } as const
 
 // GET /api/users
 export async function GET() {
@@ -24,6 +24,7 @@ const CreateUserSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address').max(200),
   role: z.enum(ROLES, { message: 'Choose a valid role' }),
   password: z.string().min(1, 'Password is required'),
+  whatsappNumber: zPhone.nullish(),
 })
 
 // POST /api/users
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const user = await prisma.user.create({
-      data: { name: data.name, email: data.email, role: data.role, password: await hashPassword(data.password), passwordChangedAt: new Date() },
+      data: { name: data.name, email: data.email, role: data.role, whatsappNumber: data.whatsappNumber, password: await hashPassword(data.password), passwordChangedAt: new Date() },
       select: USER_FIELDS,
     })
     await createAuditLog({ userId: guard.user.id, entityType: 'user', entityId: user.id, action: 'created', newValues: { email: user.email, role: user.role } })

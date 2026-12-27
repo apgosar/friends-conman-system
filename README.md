@@ -9,6 +9,12 @@ A comprehensive Real Estate Construction & Sales Management platform built for m
 * **Unit Tracking**: Track the real-time status of every unit (Available, Booked, Sold, Blocked) along with carpet area, configurations, and parking spaces.
 * **Construction Milestones**: Map out construction phases (e.g., "Plinth Level", "First Slab") and link them directly to automated customer payment demands.
 
+### ✅ Sale Approval
+- **Optional, per project**: a Super Admin turns it on in Settings. Every new sale of that project then waits under **Approvals** until an administrator has checked it; Sales logins can enter sales there too.
+- **Nothing exists before approval**: no sale number, demand or message. The unit and its parking are on hold, and the buyers' details are kept encrypted.
+- **On record**: who entered it, who approved it and when, what was corrected and every note. Staff are told by email and WhatsApp.
+- **Payment first**: before a draft agreement is made with no payment recorded, the app suggests recording it, so the agreement lists it.
+
 ### 💰 Financials & Payment Schedules
 * **Dynamic Payment Plans**: Generate customized payment schedules based on a percentage of the total Agreement Value linked to construction milestones.
 * **Payment Recording**: Securely record payments (NEFT, UPI, Cheque), automatically calculating the split between Principal and GST.
