@@ -9,7 +9,10 @@ import { chooseProject } from '@/lib/project-choice'
 import ProjectFilter from '@/components/projects/ProjectFilter'
 import { Badge, ButtonLink, Card, CardHeader, EmptyRow, PageHeader, Table, Td } from '@/components/ui'
 import { PAYMENT_KIND_LABEL, type PaymentKind, paymentKindLabel, paymentModeLabel } from '@/lib/status'
-import { moneyReceivedIn, RECEIVED_PARTS, receivedOf } from '@/lib/payments/received'
+import { moneyReceivedIn, RECEIVED_PARTS, receivedOf, refundsPaidIn } from '@/lib/payments/received'
+import { refundsToPay } from '@/lib/payments/refund'
+
+const LATEST_REFUNDS = 10
 
 async function getPayments(projectId?: string) {
   return prisma.payment.findMany({
@@ -39,19 +42,30 @@ async function getProofsToCheck(projectId?: string) {
   })
 }
 
+const getRefunds = (projectId?: string) => prisma.refund.findMany({
+  where: refundsPaidIn(projectId),
+  orderBy: [{ refundDate: 'desc' }, { createdAt: 'desc' }],
+  take: LATEST_REFUNDS,
+  include: { sale: { select: { project: { select: { name: true } }, unit: { select: { unitNumber: true } }, buyers: { where: { isPrimary: true }, take: 1, select: { fullName: true } } } } },
+})
+
 export default async function PaymentsPage(props: PageProps<'/payments'>) {
   const { projects, projectId } = await chooseProject((await props.searchParams).project)
   const canSeeProofs = can((await auth())?.user?.role, 'staff')
-  const [payments, proofs, totals] = await Promise.all([
+  const [payments, proofs, totals, toRefund, refunds, refunded] = await Promise.all([
     getPayments(projectId),
     canSeeProofs ? getProofsToCheck(projectId) : [],
     prisma.payment.aggregate({ where: moneyReceivedIn(projectId), _sum: RECEIVED_PARTS, _count: true }),
+    refundsToPay(projectId),
+    getRefunds(projectId),
+    prisma.refund.aggregate({ where: refundsPaidIn(projectId), _sum: { amount: true }, _count: true }),
   ])
+  const totalRefunded = Number(refunded._sum.amount ?? 0)
   const totalCollected = receivedOf(totals._sum) // across every payment, not just the latest ones listed below
 
   return (
     <>
-      <TopNav title="Payments" subtitle={<><strong>{formatCurrency(totalCollected)}</strong> in {totals._count} {totals._count === 1 ? 'payment' : 'payments'}{totals._count > payments.length && ` · showing the latest ${payments.length}`}</>} />
+      <TopNav title="Payments" subtitle={<><strong>{formatCurrency(totalCollected)}</strong> in {totals._count} {totals._count === 1 ? 'payment' : 'payments'}{totals._count > payments.length && ` · showing the latest ${payments.length}`}{totalRefunded > 0 && <> · <strong>{formatCurrency(totalRefunded)}</strong> refunded</>}</>} />
       <div className="admin-content">
         {projects.length > 1 && <PageHeader actions={<ProjectFilter projects={projects} />} />}
         {proofs.length > 0 && (
@@ -68,6 +82,54 @@ export default async function PaymentsPage(props: PageProps<'/payments'>) {
                     <Td label="Buyer">{p.buyer?.fullName ?? '—'}</Td>
                     <Td label="For">{PAYMENT_KIND_LABEL[p.kind as PaymentKind]}</Td>
                     <Td label=""><ButtonLink href={`/sales/${p.sale.id}/payments`} size="sm">Check</ButtonLink></Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+        )}
+
+        {toRefund.length > 0 && (
+          <Card className="mb-6">
+            <CardHeader title={`Refunds to pay (${toRefund.length})`} />
+            <Table flush stack>
+              <thead><tr><th>Closed on</th><th>Project</th><th>Unit</th><th>Buyer</th><th className="text-right">To refund</th><th className="text-right">Refunded</th><th className="text-right">Still to refund</th><th></th></tr></thead>
+              <tbody>
+                {toRefund.map((r) => (
+                  <tr key={r.saleId}>
+                    <Td label="Closed on">{formatDate(r.closedOn)}</Td>
+                    <Td label="Project" className="font-medium">{r.sale.project.name}</Td>
+                    <Td label="Unit">{r.sale.unit.unitNumber}</Td>
+                    <Td label="Buyer">{r.sale.buyers[0]?.fullName ?? '—'}</Td>
+                    <Td label="To refund" className="text-right nowrap">{formatCurrency(r.standing.agreed)}</Td>
+                    <Td label="Refunded" className="text-right nowrap">{formatCurrency(r.standing.paid)}</Td>
+                    <Td label="Still to refund" className="text-right nowrap font-semibold text-danger">{formatCurrency(r.standing.left)}</Td>
+                    <Td label=""><ButtonLink href={`/sales/${r.saleId}`} size="sm">Open</ButtonLink></Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+        )}
+
+        {refunds.length > 0 && (
+          <Card className="mb-6">
+            <CardHeader title={refunded._count > refunds.length ? `Refunds paid (latest ${refunds.length} of ${refunded._count})` : `Refunds paid (${refunded._count})`} />
+            <Table flush stack>
+              <thead><tr><th>Refund #</th><th>Project</th><th>Unit</th><th>Buyer</th><th>For</th><th>Mode</th><th>Reference</th><th>Date</th><th className="text-right">Amount</th><th></th></tr></thead>
+              <tbody>
+                {refunds.map((r) => (
+                  <tr key={r.id}>
+                    <Td label="Refund #"><Badge>{r.refundNumber}</Badge></Td>
+                    <Td label="Project" className="font-medium">{r.sale.project.name}</Td>
+                    <Td label="Unit">{r.sale.unit.unitNumber}</Td>
+                    <Td label="Buyer">{r.sale.buyers[0]?.fullName ?? '—'}</Td>
+                    <Td label="For">{PAYMENT_KIND_LABEL[r.kind as PaymentKind]}</Td>
+                    <Td label="Mode"><Badge>{paymentModeLabel(r.mode)}</Badge></Td>
+                    <Td label="Reference" className="text-muted text-sm">{r.referenceNumber ?? '—'}</Td>
+                    <Td label="Date" className="text-muted">{formatDate(r.refundDate)}</Td>
+                    <Td label="Amount" className="text-right nowrap font-bold">{formatCurrency(Number(r.amount))}</Td>
+                    <Td label=""><ButtonLink href={`/sales/${r.saleId}`} variant="ghost" size="sm">View</ButtonLink></Td>
                   </tr>
                 ))}
               </tbody>

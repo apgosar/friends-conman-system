@@ -92,6 +92,20 @@ export interface LedgerClosing {
   left: number
 }
 
+/** The headline figures of a closed sale, instead of what is billed and still to come. `owed`: money that is still to go back to the buyer. */
+export function closingCards(c: LedgerClosing): { label: string; amount: number; note?: string; owed: boolean }[] {
+  const switched = c.kind === 'SWITCHED'
+  const on = formatDate(c.closedOn)
+  return [
+    { label: 'Total Received', amount: c.received, note: c.tds > 0 ? `and TDS ${formatCurrency(c.tds)}` : undefined, owed: false },
+    switched
+      ? { label: 'Moved to the New Unit', amount: c.moved, note: `on ${on}${c.tds > 0 ? ', with the TDS' : ''}`, owed: false }
+      : { label: 'Not Refunded', amount: c.kept, note: `Cancelled on ${on}`, owed: false },
+    { label: 'Refunded', amount: c.refunded, owed: false },
+    { label: 'Still to Refund', amount: c.left, owed: c.left > 0 },
+  ]
+}
+
 export interface SaleLedger {
   entries: LedgerEntry[]
   summary: LedgerSummary

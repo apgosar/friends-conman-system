@@ -6,7 +6,8 @@
  *   npx tsx prisma/seed.ts                    then the demo data, then:
  *   npx tsx scripts/seed-ui-check.ts stress   the worst case a screen has to survive: crore-scale amounts, long names,
  *                                             long emails, three co-buyers, every overdue bucket, escalations, loans,
- *                                             failed messages, open inquiries, new sales waiting for approval
+ *                                             failed messages, open inquiries, new sales waiting for approval,
+ *                                             a cancelled sale with a refund to pay, and one closed by a switch
  *                                             (these need the app's own PII_ENCRYPTION_KEY)
  *
  * It is what made the dashboard figures run out of their cards visible (they fitted the small demo amounts).
@@ -181,6 +182,35 @@ async function seedStress() {
         source: 'BROKER', sourceDetail: 'Square Yards Realty Consultants Pvt Ltd', validUntil: new Date(Date.now() + 3 * DAY),
       },
     })
+  }
+
+  // Two sales that ended, on units that were sold again since: one cancelled with a part of the refund paid, one closed by a switch.
+  // Older than the others, so that the pages opened for "a sale" are still those of one that goes on
+  const why = 'The buyer asked in writing to withdraw because the home loan was sanctioned for a much lower amount than expected, and the family decided not to go on'
+  for (const [k, unit] of sold.slice(0, 2).entries()) {
+    const switched = k === 1
+    const av = 234_567_890.12
+    const [principal, gst] = [av * 0.25, av * 0.0125]
+    const closedSale = await prisma.sale.create({
+      data: {
+        projectId: project.id, unitId: unit.id, saleNumber: `UIC-${90 + k}`, saleType: 'FRESH', agreementValue: av, gstAmount: av * 0.05, stampDuty: av * 0.06, registrationCharges: 30_000,
+        status: 'CANCELLED', bookingDate: ago(300), agreementDate: ago(280), createdAt: ago(300),
+        buyers: { create: [{ fullName: LONG_NAMES[k], isPrimary: true, sequence: 1, email: 'closed.sale.buyer.long@example-domain-for-testing.com', whatsappNumber: '9000099120', address: 'Flat 1203, Tower B, Mumbai 400063' }] },
+        paymentSchedules: { create: [
+          { description: 'Booking Amount (10%) — received on the day of booking at the site office', principalAmount: principal, gstAmount: gst, dueDate: ago(290), demandGeneratedDate: ago(299), status: 'PAID' },
+          { description: 'On completion of flooring, plumbing, electrical and internal finishing works (20%)', principalAmount: av * 0.75, gstAmount: av * 0.0375, dueDate: ago(100), demandGeneratedDate: ago(120), status: 'OVERDUE_30PLUS' },
+        ] },
+        closure: { create: {
+          kind: switched ? 'SWITCHED' : 'CANCELLED', closedOn: ago(20), reason: switched ? 'SWITCHED_UNIT' : 'LOAN_REFUSED', note: why, closedById: admin.id,
+          refundPrincipal: principal * (switched ? 0.1 : 0.9), refundGst: switched ? 0 : gst, newSaleId: switched ? saleIds.at(-1) : null,
+        } },
+        refunds: { create: [{ refundNumber: `RFD-UIC-${String(k + 1).padStart(4, '0')}`, kind: 'PRINCIPAL', amount: principal * 0.1, refundDate: ago(1), mode: 'RTGS', bankName: 'HDFC Bank Ltd, Fort Branch, Mumbai', referenceNumber: 'UTRHDFC000123456789012345', remark: 'First part of the refund, paid from the RERA designated account', recordedById: admin.id }] },
+      },
+      include: { paymentSchedules: { where: { status: 'PAID' } } },
+    })
+    for (const [amount, gstPaid] of [[principal, 0], [0, gst]]) {
+      await prisma.payment.create({ data: { scheduleId: closedSale.paymentSchedules[0].id, saleId: closedSale.id, amount, gstPaid, mode: 'NEFT', referenceNumber: 'UTRHDFC00012345678901234', bankName: 'HDFC Bank Ltd, Fort Branch, Mumbai', paymentDate: ago(280), receiptNumber: nextReceipt() } })
+    }
   }
 
   // New sales waiting for approval, on the two units left: one to check, one sent back

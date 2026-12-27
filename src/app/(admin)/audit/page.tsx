@@ -7,7 +7,7 @@ import { errorMessage, fetchJson } from '@/lib/client/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
 
 const option = (v: string) => ({ value: v, label: v === 'ALL' ? 'All' : v.replace(/_/g, ' ') })
-const ENTITY_TYPES = ['ALL', 'sale', 'payment', 'unit', 'project', 'buyer', 'communication_log'].map(option)
+const ENTITY_TYPES = ['ALL', 'sale', 'payment', 'refund', 'unit', 'project', 'buyer', 'communication_log'].map(option)
 const ACTIONS = ['ALL', 'created', 'updated', 'deleted', 'sent', 'verified'].map(option)
 
 const ACTION_VARIANT = { created: 'success', updated: 'warning', deleted: 'danger', sent: 'info', verified: 'primary' } as const

@@ -3,7 +3,7 @@
  * accounts, so each is a refund of its own, with a number. They can be paid in parts, and never come to more than was agreed.
  */
 
-import { transaction, type DbTransaction } from '@/lib/db'
+import { prisma, transaction, type DbTransaction } from '@/lib/db'
 import { fail } from '@/lib/errors'
 import { z } from '@/lib/validate'
 import { dayOf } from '@/lib/interest'
@@ -57,6 +57,19 @@ export async function recordRefund(saleId: string, input: RefundInput, actorId: 
     })
     return refund
   }, { timeout: 30_000, maxWait: 10_000 })
+}
+
+/** The closed sales of a project (all of them without an id) whose buyer still gets money back, the one that waits longest first. */
+export async function refundsToPay(projectId: string | undefined) {
+  const closures = await prisma.saleClosure.findMany({
+    where: { sale: { deletedAt: null, projectId }, OR: [{ refundPrincipal: { gt: 0 } }, { refundGst: { gt: 0 } }] },
+    orderBy: { closedOn: 'asc' },
+    select: {
+      saleId: true, closedOn: true, refundPrincipal: true, refundGst: true,
+      sale: { select: { refunds: { select: { kind: true, amount: true, deletedAt: true } }, project: { select: { name: true } }, unit: { select: { unitNumber: true } }, buyers: { where: { isPrimary: true }, take: 1, select: { fullName: true } } } },
+    },
+  })
+  return closures.map((c) => ({ saleId: c.saleId, closedOn: c.closedOn, sale: c.sale, standing: refundStanding(c, c.sale.refunds) })).filter((c) => c.standing.left > 0)
 }
 
 /** Take back a refund that was entered wrongly (Super Admin). It is kept, marked as reversed, and the amount is to be paid again. */

@@ -10,6 +10,7 @@ import { dueDateText, isOfflineCharge } from '@/lib/payment-plans'
 import { OFFLINE_CHARGE_NOTE, offlinePaid } from '@/lib/sale-summary'
 import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
 import { pdfViewUrl } from '@/lib/comms-content'
+import ReasonDialog from './ReasonDialog'
 
 type Money = { amount: unknown; gstPaid?: unknown; interestPaid?: unknown }
 type PaymentRow = Money & { id: string; mode?: string | null; receiptNumber: string; receiptTotal?: number }
@@ -64,43 +65,25 @@ function WaiveInterestDialog({ scheduleId, owed, onClose }: { scheduleId: string
 function ReversePaymentDialog({ payment, onClose, onDone }: { payment: PaymentRow; onClose: () => void; onDone: () => void }) {
   const router = useRouter()
   const toast = useToast()
-  const [reason, setReason] = useState('')
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
   const total = payment.receiptTotal ?? Number(payment.amount) + Number(payment.gstPaid ?? 0) + Number(payment.interestPaid ?? 0)
   const tds = isTdsPayment(payment)
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-    if (reason.trim().length < 3) return setError('Give the reason for reversing the payment')
-    setLoading(true)
-    try {
-      await fetchJson(`/api/payments/${payment.id}/reverse`, jsonRequest('POST', { reason }))
-      toast.success(tds ? 'TDS credit reversed' : 'Payment reversed')
-      onDone()
-      router.refresh()
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setLoading(false)
-    }
+  const reverse = async (reason: string) => {
+    await fetchJson(`/api/payments/${payment.id}/reverse`, jsonRequest('POST', { reason }))
+    toast.success(tds ? 'TDS credit reversed' : 'Payment reversed')
+    onDone()
+    router.refresh()
   }
-
   return (
-    <Modal
+    <ReasonDialog
       title={tds ? 'Reverse TDS credit' : 'Reverse payment'}
       subtitle={`${formatCurrency(total)}${tds ? '' : ` · Receipt ${payment.receiptNumber}`}`}
+      warning={<>The amount is taken back from the demand (every demand the receipt covers, when it covers more than one) and its status and interest are recalculated. The record is kept and marked as reversed. {!tds && 'A receipt that was already sent to the buyer cannot be recalled'}</>}
+      placeholder="e.g. Entered the wrong amount"
+      missing="Give the reason for reversing the payment"
+      confirmLabel="Reverse payment"
+      onConfirm={reverse}
       onClose={onClose}
-      dismissible={!loading}
-      footer={<><Button onClick={onClose} disabled={loading}>Cancel</Button><Button type="submit" form="reverse-payment-form" variant="danger" loading={loading}>Reverse payment</Button></>}
-    >
-      <form id="reverse-payment-form" className="stack" onSubmit={submit}>
-        <Alert variant="warning">The amount is taken back from the demand (every demand the receipt covers, when it covers more than one) and its status and interest are recalculated. The record is kept and marked as reversed. {!tds && 'A receipt that was already sent to the buyer cannot be recalled'}</Alert>
-        <TextField label="Reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Entered the wrong amount" />
-        {error && <Alert variant="danger">{error}</Alert>}
-      </form>
-    </Modal>
+    />
   )
 }
 
@@ -124,6 +107,7 @@ export default function PaymentDetailsModal({ schedule, onClose, allSchedules, c
   const received = principalReceived + gstReceived + interestReceived
   const interest = schedule.interestPolicy ? standingOfSchedule(schedule, schedule.interestPolicy) : null
   const showInterest = !!interest && (interest.accrued > 0 || interest.paid > 0 || interest.waived > 0)
+  const stopped = schedule.status === 'CLOSED' // the sale was closed: nothing is owed any more
   const principalBalance = Math.max(Number(schedule.principalAmount) - principalReceived, 0)
   const gstBalance = Math.max(Number(schedule.gstAmount ?? 0) - gstReceived, 0)
 
@@ -138,11 +122,11 @@ export default function PaymentDetailsModal({ schedule, onClose, allSchedules, c
         <div className="kv-row"><span className="kv-label">GST Amount</span><span className="kv-value font-medium">{formatCurrency(Number(schedule.gstAmount ?? 0))}</span></div>
         <div className="kv-row"><span className="kv-label">Principal Received</span><span className="kv-value text-success">{formatCurrency(principalReceived)}</span></div>
         <div className="kv-row"><span className="kv-label">GST Received</span><span className="kv-value text-success">{formatCurrency(gstReceived)}</span></div>
-        {showInterest && <div className="kv-row"><span className="kv-label">Interest Received</span><span className="kv-value text-success">{formatCurrency(interestReceived)}</span></div>}
+        {(showInterest || interestReceived > 0) && <div className="kv-row"><span className="kv-label">Interest Received</span><span className="kv-value text-success">{formatCurrency(interestReceived)}</span></div>}
         <div className="kv-row"><span className="kv-label">Total Received</span><span className="kv-value text-success">{formatCurrency(received)}</span></div>
-        <div className="kv-row"><span className="kv-label">Principal Balance</span><span className={principalBalance > 0 ? 'kv-value font-medium text-danger' : 'kv-value font-medium'}>{formatCurrency(principalBalance)}</span></div>
+        {!stopped && <><div className="kv-row"><span className="kv-label">Principal Balance</span><span className={principalBalance > 0 ? 'kv-value font-medium text-danger' : 'kv-value font-medium'}>{formatCurrency(principalBalance)}</span></div>
         <div className="kv-row"><span className="kv-label">GST Balance</span><span className={gstBalance > 0 ? 'kv-value font-medium text-danger' : 'kv-value font-medium'}>{formatCurrency(gstBalance)}</span></div>
-        <div className="kv-row"><span className="kv-label">Total Balance</span><span className={principalBalance + gstBalance > 0 ? 'kv-value font-bold text-danger' : 'kv-value font-bold'}>{formatCurrency(principalBalance + gstBalance)}</span></div>
+        <div className="kv-row"><span className="kv-label">Total Balance</span><span className={principalBalance + gstBalance > 0 ? 'kv-value font-bold text-danger' : 'kv-value font-bold'}>{formatCurrency(principalBalance + gstBalance)}</span></div></>}
       </div>
 
       {showInterest && interest && (
@@ -172,7 +156,7 @@ export default function PaymentDetailsModal({ schedule, onClose, allSchedules, c
                   </span>
                 </div>
                 <div className="text-muted">
-                  {paymentModeLabel(pmt.mode)}{pmt.referenceNumber ? ` · Ref: ${pmt.referenceNumber}` : ''}{isTdsPayment(pmt) ? ' · deducted by the buyer, no receipt' : ` · Receipt ${pmt.receiptNumber}`}
+                  {paymentModeLabel(pmt.mode)}{pmt.referenceNumber ? ` · Ref: ${pmt.referenceNumber}` : ''}{isTdsPayment(pmt) ? ' · deducted by the buyer, no receipt' : ` · Receipt ${pmt.receiptNumber}`}{pmt.movedFrom && ` · moved from ${pmt.movedFrom.sale.unit.unitNumber} (${pmt.movedFrom.sale.saleNumber})`}
                 </div>
                 <div className="text-muted">{paymentKindLabel(pmt)}</div>
                 {receipt.others.length > 0 && (

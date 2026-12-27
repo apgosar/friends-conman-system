@@ -43,7 +43,7 @@ export default function PaymentScheduleTable({ schedules, canWaive = false, canR
         <tbody>
           {schedules.map((s) => {
             const { principal: paid, gst: gstPaid } = paidOf(s)
-            const isOverdue = s.dueDate && new Date(s.dueDate) < new Date() && s.status !== 'PAID'
+            const isOverdue = s.dueDate && new Date(s.dueDate) < new Date() && s.status !== 'PAID' && s.status !== 'CLOSED'
 
             return (
               <tr key={s.id} className={isOverdue ? 'row-overdue cursor-pointer' : 'cursor-pointer'} onClick={() => setSelected(s)}>

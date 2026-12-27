@@ -3,7 +3,8 @@
  * screens and by the server (lib/sales/close-sale.ts, lib/payments/refund.ts), so both show and allow the same.
  */
 
-import { fromPaise, toPaise } from '@/lib/money'
+import { formatNumber } from '@/lib/format'
+import { fromPaise, round2, toPaise } from '@/lib/money'
 import { isTdsPayment, type PaymentKind } from '@/lib/status'
 
 export type ClosureKind = 'CANCELLED' | 'SWITCHED'
@@ -22,6 +23,15 @@ const REASON_LABEL: Record<string, string> = {
   [SWITCHED_UNIT]: 'Switched to another unit',
 }
 export const closureReasonLabel = (reason: string): string => REASON_LABEL[reason] ?? reason
+
+/** What the badge of a sale says. One that the buyer switched away from is stored as cancelled; its closure knows better. */
+export const shownSaleStatus = (sale: { status: string; closure?: { kind: string } | null }): string => (sale.closure?.kind === 'SWITCHED' ? 'SWITCHED' : sale.status)
+
+/** The demands of a closed sale as its screens show them: nothing is asked for any more, so what was not paid is neither due nor late. */
+export const demandsOfClosedSale = <T extends { status: string }>(demands: T[]): T[] => demands.map((d) => (d.status === 'PAID' ? d : { ...d, status: 'CLOSED' }))
+
+/** "0.8% of the price": what is kept of a sale that was cancelled, next to its price. */
+export const shareOfPrice = (amount: number, price: number): string => (price > 0 ? `${formatNumber(round2((amount / price) * 100))}% of the price` : '')
 
 export interface PaidRow { amount: unknown; gstPaid?: unknown; interestPaid?: unknown; mode: string; deletedAt?: unknown }
 

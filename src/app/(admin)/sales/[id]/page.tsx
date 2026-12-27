@@ -6,7 +6,9 @@ import TopNav from '@/components/layout/TopNav'
 import { formatDate, formatCurrency, formatNumber } from '@/lib/format'
 import { auth } from '@/lib/auth'
 import { can } from '@/lib/authz'
+import CancelSaleButton from '@/components/sales/CancelSaleButton'
 import DeleteSaleButton from '@/components/sales/DeleteSaleButton'
+import SaleClosureCard from '@/components/sales/SaleClosureCard'
 import SaleCommsSwitch from '@/components/sales/SaleCommsSwitch'
 import PaymentScheduleTable from '@/components/sales/PaymentScheduleTable'
 import RecordPaymentModal from '@/components/sales/RecordPaymentModal'
@@ -25,6 +27,8 @@ import DuplicateContactsAlert from '@/components/sales/DuplicateContactsAlert'
 import AnonymizeBuyerButton from '@/components/sales/AnonymizeBuyerButton'
 import BuyerCard from '@/components/sales/BuyerCard'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
+import { MOVED_FROM } from '@/lib/payments/move-payments'
+import { demandsOfClosedSale, paidOnSale, shownSaleStatus } from '@/lib/sales/closing'
 import { NIL_TEXT, type ChargeItem } from '@/lib/other-charges'
 import { OFFLINE_CHARGE_NOTE, partOfSchedule, salePaymentSummary, type SalePart } from '@/lib/sale-summary'
 import { floorLabel } from '@/lib/building-structure'
@@ -43,7 +47,7 @@ async function getSale(id: string) {
       unit: { include: { floor: { include: { wing: true } } } },
       buyers: { orderBy: { sequence: 'asc' } },
       paymentSchedules: {
-        include: { milestone: true, payments: true, interestWaivers: true },
+        include: { milestone: true, payments: { include: { movedFrom: MOVED_FROM } }, interestWaivers: true },
         orderBy: SCHEDULE_ORDER,
       },
       documents: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { template: { select: { name: true } } } }, // deleted ones are gone from the list, as on the Documents page
@@ -55,6 +59,9 @@ async function getSale(id: string) {
       loans: { include: { disbursements: true } },
       tenant: true,
       request: true, // the approval it came from, when the project asks for one
+      closure: { include: { newSale: { select: { id: true, saleNumber: true, unit: { select: { unitNumber: true } } } } } },
+      switchedFrom: { select: { sale: { select: { id: true, saleNumber: true, unit: { select: { unitNumber: true } } } } } }, // the sale this buyer had before
+      refunds: { orderBy: [{ refundDate: 'asc' }, { createdAt: 'asc' }] },
     },
   })
 }
@@ -67,6 +74,8 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const session = await auth()
   const isSuperAdmin = can(session?.user?.role, 'superadmin')
   const canEditSale = can(session?.user?.role, 'admin')
+  const closed = sale.status === 'CANCELLED' || !!sale.deletedAt
+  const canClose = canEditSale && !closed && !sale.possessionDate // once handed over a sale can no longer be cancelled or switched
 
   const tdsLimit = tdsLimitOf(Number(sale.agreementValue), sale.project.tdsRatePercent)
   // Where the car parks are: the spaces taken from the project's list, else what was typed when the sale was made
@@ -85,7 +94,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const detailsTotal = Number(sale.agreementValue) + Number(sale.gstAmount) + otherCharges + parkingCharges + Number(sale.stampDuty ?? 0) + Number(sale.registrationCharges ?? 0)
   // Interest on late demands, worked out today under the project's settings (not part of the sale's total)
   const interestPolicy = interestPolicyOf(sale.project)
-  const interestStandings = sale.paymentSchedules.map((s) => standingOfSchedule(s, interestPolicy))
+  const interestStandings = sale.paymentSchedules.map((s) => standingOfSchedule(s, interestPolicy, sale.closure?.closedOn)) // it stops when the sale is closed
   const interestAccrued = interestStandings.reduce((a, s) => a + s.accrued, 0)
   const interestOutstanding = interestStandings.reduce((a, s) => a + s.outstanding, 0)
   const interestWaived = interestStandings.reduce((a, s) => a + s.waived, 0)
@@ -98,7 +107,10 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
     mayOpen: canEditSale || sale.request.createdById === session?.user?.id,
   }
   const proofsToCheck = can(session?.user?.role, 'staff') ? await prisma.paymentProof.count({ where: { saleId: id, status: 'SENT' } }) : 0
-  const schedulesForScreen = withInterestPolicy(plain(sale.paymentSchedules), sale.project)
+  const closedBy = sale.closure && (await prisma.user.findUnique({ where: { id: sale.closure.closedById }, select: { name: true } }))
+  const allPayments = sale.paymentSchedules.flatMap((s) => s.payments)
+  const demands = plain(sale.paymentSchedules)
+  const schedulesForScreen = closed ? demandsOfClosedSale(demands) : withInterestPolicy(demands, sale.project)
   // The rate this sale was actually charged at (the project's rate may have changed since)
   const gstRateLabel = Number(sale.agreementValue) > 0 ? `${formatNumber((Number(sale.gstAmount) / Number(sale.agreementValue)) * 100)}%` : '—'
   // Only the newest of each kind of document (a sale agreement generated three times shows once); the Documents page keeps them all
@@ -120,7 +132,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
           eyebrow={
             <>
               <Badge variant={sale.saleType === 'FRESH' ? 'primary' : 'orange'}>{sale.saleType}</Badge>
-              <StatusBadge kind="sale" status={sale.status} />
+              <StatusBadge kind="sale" status={shownSaleStatus(sale)} />
             </>
           }
           subtitle={`${sale.project.singleWing ? '' : `${sale.unit.floor.wing.name} Wing, `}Floor ${floorLabel(sale.unit.floor.floorNumber)} · ${sale.unit.configuration} · ${sale.unit.carpetAreaSqft.toString()} sqft`}
@@ -129,19 +141,28 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
               <ButtonLink href={`/sales/${id}/documents`}>Documents</ButtonLink>
               <ButtonLink href="#payment-schedule" variant="primary">Payments</ButtonLink>
               <ButtonLink href="#communication-log">Communication</ButtonLink>
-              {canEditSale && sale.status !== 'CANCELLED' && !sale.deletedAt && <ButtonLink href={`/sales/${id}/edit`}>Edit sale</ButtonLink>}
-              {isSuperAdmin && <DeleteSaleButton saleId={id} />}
+              {canEditSale && !closed && <ButtonLink href={`/sales/${id}/edit`}>Edit Sale</ButtonLink>}
+              {canClose && <ButtonLink href={`/sales/${id}/switch`}>Switch Unit</ButtonLink>}
+              {canClose && <CancelSaleButton saleId={id} saleNumber={sale.saleNumber} unitNumber={sale.unit.unitNumber} price={Number(sale.agreementValue)} paid={paidOnSale(allPayments)} />}
+              {isSuperAdmin && !sale.closure && !sale.switchedFrom && <DeleteSaleButton saleId={id} />}
             </>
           }
         />
 
-        {canEditSale && sale.status !== 'CANCELLED' && !sale.deletedAt && !sale.agreementDate && !sale.documents.some((d) => namesPartners(d.type)) && (
+        {sale.closure && (
+          <SaleClosureCard
+            saleId={id} closure={sale.closure} refunds={sale.refunds} payments={allPayments} price={Number(sale.agreementValue)}
+            closedBy={closedBy?.name ?? null} canRecord={canEditSale} canReverse={isSuperAdmin}
+          />
+        )}
+
+        {canEditSale && !closed && !sale.agreementDate && !sale.documents.some((d) => namesPartners(d.type)) && (
           <AgreementPaymentReminder saleId={id} schedules={schedulesForScreen} />
         )}
 
         <Card className="mb-6">
-          <CardHeader title={`Buyers (${sale.buyers.length})`} actions={sale.status !== 'CANCELLED' && !sale.deletedAt ? <SaleCommsSwitch saleId={id} enabled={sale.commsEnabled} canEdit={canEditSale} /> : undefined} />
-          {!sale.commsEnabled && sale.status !== 'CANCELLED' && !sale.deletedAt && <Alert variant="info" className="mb-4">Communication is off for this sale: nothing is sent to the buyers yet. Check the details, then turn it on.</Alert>}
+          <CardHeader title={`Buyers (${sale.buyers.length})`} actions={!closed ? <SaleCommsSwitch saleId={id} enabled={sale.commsEnabled} canEdit={canEditSale} /> : undefined} />
+          {!sale.commsEnabled && !closed && <Alert variant="info" className="mb-4">Communication is off for this sale: nothing is sent to the buyers yet. Check the details, then turn it on.</Alert>}
           <DuplicateContactsAlert duplicates={duplicateContacts(sale.buyers)} canEdit={canEditSale} />
           <div className="grid grid-auto gap-4">
             {sale.buyers.map((buyer) => (
@@ -183,6 +204,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
               {detailRow('Reg. Charges', sale.registrationCharges ? formatCurrency(Number(sale.registrationCharges)) : '—')}
               {detailRow('Total', formatCurrency(detailsTotal), 'kv-row-total')}
               {sale.carParkingCount > 0 && detailRow('Parking', <>{parkingLines.map((l) => <div key={l}>{l}</div>)}</>)}
+              {sale.switchedFrom && detailRow('Switched from', <Link href={`/sales/${sale.switchedFrom.sale.id}`}>{sale.switchedFrom.sale.unit.unitNumber} ({sale.switchedFrom.sale.saleNumber})</Link>)}
               {approval && detailRow('Entered by', approval.entered?.name ?? '—')}
               {approval && detailRow('Approved by', <>{approval.checked?.name ?? '—'}{sale.request?.checkedAt && ` on ${formatDate(sale.request.checkedAt)}`}{approval.mayOpen && <> · <Link href={`/sales/approvals/${sale.request!.id}`}>What happened</Link></>}</>)}
               {detailRow('Booking Date', formatDate(sale.bookingDate))}
@@ -195,7 +217,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
             <CardHeader title="Payment Summary" />
             <Table stack="narrow" flush className="mb-3">
               <thead>
-                <tr><th>Part</th><th className="text-right">Due</th><th className="text-right">Paid</th><th className="text-right">Outstanding</th></tr>
+                <tr><th>Part</th><th className="text-right">Due</th><th className="text-right">Paid</th>{!closed && <th className="text-right">Outstanding</th>}</tr>
               </thead>
               <tbody>
                 {summary.lines.map((l) => (
@@ -203,7 +225,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
                     <Td className="font-medium">{l.label}{l.part === 'OFFLINE' && ' *'}</Td>
                     <Td label="Due" className="text-right nowrap">{formatCurrency(l.due)}</Td>
                     <Td label="Paid" className="text-right nowrap text-success">{formatCurrency(l.paid)}</Td>
-                    <Td label="Outstanding" className={`text-right nowrap ${l.outstanding > 0 ? 'text-danger' : ''}`}>{formatCurrency(l.outstanding)}</Td>
+                    {!closed && <Td label="Outstanding" className={`text-right nowrap ${l.outstanding > 0 ? 'text-danger' : ''}`}>{formatCurrency(l.outstanding)}</Td>}
                   </tr>
                 ))}
               </tbody>
@@ -212,26 +234,26 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
                   <Td>Total</Td>
                   <Td label="Due" className="text-right nowrap">{formatCurrency(summary.total.due)}</Td>
                   <Td label="Paid" className="text-right nowrap text-success">{formatCurrency(summary.total.paid)}</Td>
-                  <Td label="Outstanding" className={`text-right nowrap ${summary.total.outstanding > 0 ? 'text-danger' : 'text-success'}`}>{formatCurrency(summary.total.outstanding)}</Td>
+                  {!closed && <Td label="Outstanding" className={`text-right nowrap ${summary.total.outstanding > 0 ? 'text-danger' : 'text-success'}`}>{formatCurrency(summary.total.outstanding)}</Td>}
                 </tr>
                 {interestAccrued > 0 && (
                   <tr>
                     <Td className="font-medium">Late payment interest</Td>
                     <Td label="Due" className="text-right nowrap">{formatCurrency(interestAccrued)}</Td>
                     <Td label="Paid" className="text-right nowrap text-success">{formatCurrency(interestPaid)}</Td>
-                    <Td label="Outstanding" className={`text-right nowrap ${interestOutstanding > 0 ? 'text-danger' : ''}`}>{formatCurrency(interestOutstanding)}</Td>
+                    {!closed && <Td label="Outstanding" className={`text-right nowrap ${interestOutstanding > 0 ? 'text-danger' : ''}`}>{formatCurrency(interestOutstanding)}</Td>}
                   </tr>
                 )}
               </tfoot>
             </Table>
             <div className="kv-list mb-3">
-              {summary.notYetDue > 0 && detailRow('Not yet due', formatCurrency(summary.notYetDue))}
+              {!closed && summary.notYetDue > 0 && detailRow('Not yet due', formatCurrency(summary.notYetDue))}
               {detailRow('Sale total', formatCurrency(summary.saleTotal))}
             </div>
-            <div className="progress-bar" role="progressbar" aria-valuenow={summary.paidPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the amount due that is paid">
+            {!closed && <><div className="progress-bar" role="progressbar" aria-valuenow={summary.paidPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Share of the amount due that is paid">
               <div className="progress-fill" style={{ width: `${summary.paidPercent}%` }} />
             </div>
-            <div className="text-right text-sm text-muted mt-1">{summary.paidPercent}% of the amount due is paid</div>
+            <div className="text-right text-sm text-muted mt-1">{summary.paidPercent}% of the amount due is paid</div></>}
             {(hasOffline || summary.tdsAdjusted > 0 || interestWaived > 0) && (
               <div className="flex dir-col gap-1 text-sm text-muted mt-3">
                 {hasOffline && <div>* {OFFLINE_CHARGE_NOTE}</div>}
@@ -242,14 +264,16 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
           </Card>
         </div>
 
-        {/* Lifecycle */}
-        <SaleLifecycleCard
-          saleId={id}
-          status={sale.status}
-          agreementDate={sale.agreementDate ? sale.agreementDate.toISOString() : null}
-          possessionDate={sale.possessionDate ? sale.possessionDate.toISOString() : null}
-          canEdit={can(session?.user?.role, 'admin')}
-        />
+        {/* Lifecycle: a closed sale has none; its card at the top says how it ended */}
+        {!sale.closure && (
+          <SaleLifecycleCard
+            saleId={id}
+            status={sale.status}
+            agreementDate={sale.agreementDate ? sale.agreementDate.toISOString() : null}
+            possessionDate={sale.possessionDate ? sale.possessionDate.toISOString() : null}
+            canEdit={can(session?.user?.role, 'admin')}
+          />
+        )}
 
         {sale.tenant && (
           <Card className="mb-6">
@@ -276,8 +300,8 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
             actions={
               <div className="row">
                 <ButtonLink href={`/sales/${id}/ledger`} size="sm">View Ledger</ButtonLink>
-                <RecordTdsModal schedules={schedulesForScreen} saleId={id} tdsLimit={tdsLimit} tdsRatePercent={sale.project.tdsRatePercent ?? 1} />
-                <RecordPaymentModal schedules={schedulesForScreen} saleId={id} />
+                {!closed && <RecordTdsModal schedules={schedulesForScreen} saleId={id} tdsLimit={tdsLimit} tdsRatePercent={sale.project.tdsRatePercent ?? 1} />}
+                {!closed && <RecordPaymentModal schedules={schedulesForScreen} saleId={id} />}
               </div>
             }
           />
@@ -286,7 +310,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
               {proofsToCheck === 1 ? 'A buyer sent a payment proof to check.' : `The buyers sent ${proofsToCheck} payment proofs to check.`} <Link href={`/sales/${id}/payments`}>Check and record</Link>
             </Alert>
           )}
-          <PaymentScheduleTable schedules={schedulesForScreen} canWaive={canEditSale} canReverse={isSuperAdmin} />
+          <PaymentScheduleTable schedules={schedulesForScreen} canWaive={canEditSale && !closed} canReverse={isSuperAdmin && !closed} />
         </Card>
 
         {latestDocs.length > 0 && (

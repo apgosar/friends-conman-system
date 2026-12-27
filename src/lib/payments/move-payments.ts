@@ -6,6 +6,9 @@ import { paidOnSale } from '@/lib/sales/closing'
 import { isTdsPayment, statusAfterPayment } from '@/lib/status'
 import { spread, type DemandPart } from './spread'
 
+/** For a query of payments: the sale and unit that one carried over by a switch came from. */
+export const MOVED_FROM = { select: { sale: { select: { saleNumber: true, unit: { select: { unitNumber: true } } } } } } as const
+
 /** What was carried over, and what the new unit's price had no room for (in rupees): that goes back to the buyer. */
 export interface MovedMoney { moved: number; tds: number; leftPrincipal: number; leftGst: number }
 

@@ -101,9 +101,9 @@ export default function ReportsPage() {
       <TopNav title="Reports" subtitle="Real-time analytics across your entire portfolio" />
       <div className="admin-content">
         <PageHeader
-          actions={(['sales', 'payments', 'inventory'] as const).map((type) => (
+          actions={(['sales', 'payments', 'inventory', 'refunds'] as const).map((type) => (
             <Button key={type} size="sm" loading={exportLoading === type} disabled={!!exportLoading} onClick={() => handleExport(type)}>
-              {exportLoading === type ? 'Downloading…' : <><Download /> {{ sales: 'Sales Book', payments: 'Payment Ledger', inventory: 'Inventory List' }[type]}</>}
+              {exportLoading === type ? 'Downloading…' : <><Download /> {{ sales: 'Sales Book', payments: 'Payment Ledger', inventory: 'Inventory List', refunds: 'Cancellations and Refunds' }[type]}</>}
             </Button>
           ))}
         />
@@ -113,7 +113,7 @@ export default function ReportsPage() {
         <div className="grid grid-5 gap-4 mb-6">
           <StatCard icon={<ClipboardList />} label="Total Sales" value={String(kpis?.totalSalesCount ?? 0)} note={`${fmt(kpis?.totalSalesValue ?? 0)} total value`} accent="var(--chart-1)" />
           <StatCard icon={<Building2 />} label="Units Sold" value={`${kpis?.soldUnits ?? 0} / ${kpis?.totalUnits ?? 0}`} note={`${kpis?.totalUnits ? Math.round(((kpis.soldUnits ?? 0) / kpis.totalUnits) * 100) : 0}% sell-through`} accent="var(--chart-2)" />
-          <StatCard icon={<Banknote />} label="Total Collected" value={fmt(kpis?.totalCollected ?? 0)} accent="var(--chart-5)" />
+          <StatCard icon={<Banknote />} label="Total Collected" value={fmt(kpis?.totalCollected ?? 0)} note={kpis?.totalRefunded > 0 ? `${fmt(kpis.totalRefunded)} refunded` : undefined} accent="var(--chart-5)" />
           <StatCard icon={<Warehouse />} label="Unsold Value" value={fmt(kpis?.unsoldInventoryValue ?? 0)} note="Available inventory" accent="var(--chart-3)" />
           <StatCard icon={<ClockAlert />} label="Overdue" value={fmt(kpis?.overdueAmount ?? 0)} note="Past due schedules" accent="var(--chart-4)" />
         </div>

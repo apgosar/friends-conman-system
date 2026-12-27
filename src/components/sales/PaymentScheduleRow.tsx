@@ -25,7 +25,7 @@ export default function PaymentScheduleRow({ schedule, saleId, allSchedules, can
         <Td label="GST due">{formatCurrency(Number(schedule.gstAmount ?? 0))}</Td>
         <Td label="Received" className={received >= totalDue ? 'text-success font-semibold' : received > 0 ? 'font-semibold' : undefined}>{formatCurrency(received)}</Td>
         <Td label="">
-          {schedule.status !== 'PAID' && takesPayments(schedule) && (
+          {schedule.status !== 'PAID' && schedule.status !== 'CLOSED' && takesPayments(schedule) && (
             <Button variant="primary" size="sm" onClick={(e) => { e.stopPropagation(); setShowPay(true) }}>Record Payment</Button>
           )}
         </Td>

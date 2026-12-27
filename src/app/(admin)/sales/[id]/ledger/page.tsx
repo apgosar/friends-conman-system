@@ -8,8 +8,9 @@ import { floorLabel } from '@/lib/building-structure'
 import { pdfViewUrl } from '@/lib/comms-content'
 import { formatCurrency, formatDate, formatRupeesCompact } from '@/lib/format'
 import { OFFLINE_CHARGE_STATEMENT_NOTE } from '@/lib/sale-summary'
-import { buildSaleLedger, ledgerWhatsappRecipients } from '@/lib/ledger'
+import { buildSaleLedger, closingCards, ledgerWhatsappRecipients } from '@/lib/ledger'
 import { loadSaleForLedger } from '@/lib/ledger-pdf'
+import { shownSaleStatus } from '@/lib/sales/closing'
 
 export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledger'>) {
   const { id } = await props.params
@@ -69,7 +70,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
           eyebrow={
             <>
               <Badge variant={sale.saleType === 'FRESH' ? 'primary' : 'orange'}>{sale.saleType}</Badge>
-              <StatusBadge kind="sale" status={sale.status} />
+              <StatusBadge kind="sale" status={shownSaleStatus(sale)} />
             </>
           }
           subtitle={`${buyerNames ? `${buyerNames} · ` : ''}${unitInfo} · As of ${formatDate(summary.asOf)}`}
@@ -87,7 +88,11 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
           }
         />
 
-        <div className="grid grid-stats gap-4 mb-6">
+        {summary.closing ? (
+          <div className="grid grid-stats gap-4 mb-6">
+            {closingCards(summary.closing).map((c) => <StatCard key={c.label} label={c.label} value={formatRupeesCompact(c.amount)} exact={formatCurrency(c.amount)} note={c.note} />)}
+          </div>
+        ) : <div className="grid grid-stats gap-4 mb-6">
           <StatCard
             label="Total Billed"
             value={formatRupeesCompact(summary.totalDebits)}
@@ -112,7 +117,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
             exact={formatCurrency(summary.upcomingAmount)}
             note={`Agreement value ${formatCurrency(summary.agreementValue)}`}
           />
-        </div>
+        </div>}
 
         <Card>
           <CardHeader
