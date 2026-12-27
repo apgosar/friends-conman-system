@@ -180,7 +180,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const [gstRateChoice, setGstRateChoice] = useState<number | null>(editing?.gstRate ?? null)
   const gstRate = gstRateChoice ?? defaultGstRate
   const [stampPctInput, setStampPctInput] = useState<number | '' | null>(null) // null = the project's %
-  const [stampAmtInput, setStampAmtInput] = useState<number | '' | null>(editing ? editing.stampDuty : null) // set when a rupee amount was typed
+  // set when a rupee amount was typed. A sale waiting for approval that has the project's standard keeps following the price; any other saved amount stays
+  const standardStampDuty = !!editing?.request && round2(editing.stampDuty) === round2(percentOf(editing.agreementValue, projectPricing.stampDutyPercent))
+  const [stampAmtInput, setStampAmtInput] = useState<number | '' | null>(editing && !standardStampDuty ? editing.stampDuty : null)
   const pricing: PricingConfig = { ...projectPricing, gstRatePercent: gstRate }
   // Parking inside the agreement value adds no parking charge and no extra registration fee
   const separateParking = carParking && !parkingIncluded

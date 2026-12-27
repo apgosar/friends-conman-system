@@ -7,6 +7,8 @@ import { Badge, Card, EmptyRow, StatusBadge, Table, Tabs, Td } from '@/component
 import { formatDate, formatRupees } from '@/lib/format'
 import { listRequests, requestTabOf } from '@/lib/sales/request-view'
 
+const NOTE_LENGTH = 80 // the whole note is on the sale's own page
+
 /** New sales on their way to being approved. An administrator sees all of them; anyone else the ones they entered. */
 export default async function ApprovalsPage(props: PageProps<'/sales/approvals'>) {
   const [session, { tab: asked }] = await Promise.all([auth(), props.searchParams])
@@ -16,6 +18,7 @@ export default async function ApprovalsPage(props: PageProps<'/sales/approvals'>
   const { rows, counts } = await listRequests(user, tab)
   const admin = can(user.role, 'admin')
   const done = tab === 'done'
+  const sentBack = tab === 'sent-back'
   const empty = { waiting: admin ? 'No sales are waiting for approval' : 'None of your sales are waiting for approval', 'sent-back': 'Nothing was sent back', done: 'No sale has been decided yet' }[tab]
   const count = (n: number) => (n > 0 ? <Badge variant={tab === 'done' ? 'muted' : 'warning'} className="ml-2">{n}</Badge> : undefined)
 
@@ -23,7 +26,7 @@ export default async function ApprovalsPage(props: PageProps<'/sales/approvals'>
     <>
       <TopNav title="Approvals" subtitle={admin ? 'New sales to check before they are made' : 'The new sales you entered'} />
       <div className="admin-content">
-        <Tabs
+        <div className="mb-4"><Tabs
           label="Approvals"
           active={tab}
           items={[
@@ -31,11 +34,11 @@ export default async function ApprovalsPage(props: PageProps<'/sales/approvals'>
             { id: 'sent-back', label: 'Sent back', href: '/sales/approvals?tab=sent-back', badge: count(counts['sent-back']) },
             { id: 'done', label: 'Done', href: '/sales/approvals?tab=done' },
           ]}
-        />
+        /></div>
         <Card flush>
           <Table flush stack>
             <thead>
-              <tr><th>Unit</th><th>Project</th><th>Buyer</th><th>Price</th><th>Entered by</th><th>Entered on</th><th>Status</th>{done && <th>Result</th>}{tab === 'sent-back' && <th>To fix</th>}</tr>
+              <tr><th>Unit</th><th>Project</th><th>Buyer</th><th>Price</th><th>Entered by</th><th>Entered on</th>{done && <th>Status</th>}{done && <th>Result</th>}{sentBack && <th>To fix</th>}</tr>
             </thead>
             <tbody>
               {rows.length === 0 ? <EmptyRow colSpan={8}>{empty}</EmptyRow> : rows.map((r) => (
@@ -46,9 +49,9 @@ export default async function ApprovalsPage(props: PageProps<'/sales/approvals'>
                   <Td label="Price" className="font-semibold nowrap">{formatRupees(r.agreementValue)}</Td>
                   <Td label="Entered by">{r.enteredBy}</Td>
                   <Td label="Entered on" className="text-muted nowrap">{formatDate(r.enteredOn)}</Td>
-                  <Td label="Status"><StatusBadge kind="saleRequest" status={r.status} /></Td>
+                  {done && <Td label="Status"><StatusBadge kind="saleRequest" status={r.status} /></Td>}
                   {done && <Td label="Result">{r.saleNumber ? <Badge>{r.saleNumber}</Badge> : r.note ?? '—'}</Td>}
-                  {tab === 'sent-back' && <Td label="To fix">{r.note ?? '—'}</Td>}
+                  {sentBack && <Td label="To fix">{r.note && r.note.length > NOTE_LENGTH ? `${r.note.slice(0, NOTE_LENGTH).trimEnd()}…` : r.note ?? '—'}</Td>}
                 </ClickableRow>
               ))}
             </tbody>

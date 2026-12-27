@@ -156,6 +156,7 @@ jobs:
         run: |
           mkdir -p "$LOCAL_STORAGE_DIR"
           export PII_ENCRYPTION_KEY="$(openssl rand -base64 32)" # a throwaway key for this run's test data
+          echo "PII_ENCRYPTION_KEY=$PII_ENCRYPTION_KEY" >> "$GITHUB_ENV" # the test data has to be written with the same key
           PORT=3000 HOSTNAME=127.0.0.1 nohup node .next/standalone/server.js > /tmp/app.log 2>&1 &
           for i in $(seq 1 60); do curl -fs "$BASE/api/health" > /dev/null && exit 0; sleep 2; done
           cat /tmp/app.log; exit 1
@@ -180,7 +181,7 @@ jobs:
         env:
           OUT: visual-out/data
           REQUIRE_DATA: '1'
-          EXTRA_PATHS: '["/receivables?bucket=30plus", "/dashboard?project={project}"]'
+          EXTRA_PATHS: '["/receivables?bucket=30plus", "/dashboard?project={project}", "/sales/approvals?tab=sent-back", "/sales/approvals?tab=done"]'
 
       - name: Screenshots
         if: failure()

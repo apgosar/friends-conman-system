@@ -45,7 +45,7 @@ export function useAgreementPayments({ saleId, schedules, active, onRecorded }: 
       <Alert variant="success" title={`The agreement will list ${receipts.length === 1 ? 'this payment' : `${receipts.length} payments, ${formatCurrency(sumRupees(receipts.map((r) => r.amount)))} in all`}`}>
         <ul className="charge-list">
           {receipts.slice(0, LISTED).map((r) => (
-            <li key={r.id}><span>{r.kind} · {formatDate(r.date)} · {[r.mode, r.bank].filter(Boolean).join(', ')}</span><span className="nowrap">{formatCurrency(r.amount)}</span></li>
+            <li key={r.id} className="flex-wrap"><span>{r.kind}<span className="block text-xs">{[formatDate(r.date), r.mode, r.bank].filter(Boolean).join(' · ')}</span></span><span className="nowrap">{formatCurrency(r.amount)}</span></li>
           ))}
         </ul>
         {hidden > 0 && <div className="text-sm mt-2">and {hidden} more</div>}

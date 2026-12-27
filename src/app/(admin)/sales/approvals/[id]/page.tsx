@@ -149,7 +149,8 @@ function Details({ sale: { form, charges, tenant }, loaded: { request } }: { sal
           <div className="kv-list">
             <Row label="Project">{project.name}</Row>
             <Row label="Unit">{unit.unitNumber} · {unit.configuration}</Row>
-            <Row label="Floor">{project.singleWing ? '' : `${unit.floor.wing.name} Wing, `}{floorLabel(unit.floor.floorNumber)}</Row>
+            {!project.singleWing && <Row label="Wing">{unit.floor.wing.name}</Row>}
+            <Row label="Floor">{floorLabel(unit.floor.floorNumber)}</Row>
             <Row label="Carpet Area">{unit.carpetAreaSqft} sqft</Row>
             <Row label="Sale Type">{SALE_TYPE_LABEL[(form.saleType ?? 'FRESH') as PlanSaleType]}</Row>
             {tenant && <Row label="Tenant">{tenant.name} (old flat {tenant.oldFlatNumber})</Row>}
