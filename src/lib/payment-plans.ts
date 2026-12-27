@@ -78,6 +78,10 @@ export const SCHEDULE_ORDER: ({ createdAt: 'asc' } | { id: 'asc' })[] = [{ creat
 
 export const BOOKING_LABEL = 'Booking'
 
+/** The demand that is the booking of a sale: the one named so, else its first. */
+export const bookingDemandOf = <T extends { description: string }>(demands: T[]): T | undefined =>
+  demands.find((d) => d.description.toLowerCase().includes(BOOKING_LABEL.toLowerCase())) ?? demands[0]
+
 /**
  * Stamp duty and registration are not a construction milestone: they are one row of the sale's schedule with no milestone,
  * which stays "not demanded" until someone raises the demand from the sale page.

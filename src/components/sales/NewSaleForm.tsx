@@ -11,6 +11,7 @@ import { wingTitle } from '@/lib/building-structure'
 import { checkAgreementPartners } from '@/lib/companies'
 import { formatAadhaar } from '@/lib/buyers'
 import { OTHER_CHARGES_LABEL, computeOtherCharges } from '@/lib/other-charges'
+import { useAgreementPayments, type Demands } from './AgreementPayments'
 import AgreementPartnerPicker, { defaultPartnerIds, type PartnerChoice } from './AgreementPartnerPicker'
 import { BOOKING_LABEL, STAMP_DUTY_LABEL, catchUpPrincipal, isStandaloneCharge, SALE_TYPE_LABEL, UNIT_TYPE_LABEL, comboLabel, plansFor, schemeOf, unitTypeOfCategory, type PlanSaleType, type PlanSummary } from '@/lib/payment-plans'
 import { scrollToFirstInvalid } from '@/lib/client/forms'
@@ -203,6 +204,15 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   // Step 3 state
   const [createdSaleId, setCreatedSaleId] = useState('')
   const [generatedDoc, setGeneratedDoc] = useState<any>(null)
+  const [createdDemands, setCreatedDemands] = useState<Demands>([])
+  const openLastStep = async (saleId: string) => {
+    setCreatedSaleId(saleId)
+    try {
+      setCreatedDemands((await fetchJson(`/api/sales/${saleId}`)).data.paymentSchedules)
+    } catch { /* the sale is saved: only the reminder about the payment is left out */ }
+    setStep(3)
+  }
+  const payments = useAgreementPayments({ saleId: createdSaleId, schedules: createdDemands, active: admin, onRecorded: () => { void openLastStep(createdSaleId) } })
   // The partners named in the agreement: chosen on this step (all of them when there are no more than an agreement names)
   const agreementPartners: PartnerChoice[] = selectedProject?.partners ?? []
   const [partnerChoice, setPartnerChoice] = useState<string[] | null>(null)
@@ -536,8 +546,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
         delete changes.inquiryId // the project and the buyers' details were not chosen again; the server keeps the sale's project
         delete changes.projectId
         await fetchJson('/api/sales/' + madeSale.saleId, jsonRequest('PUT', changes))
-        setCreatedSaleId(madeSale.saleId)
-        setStep(3)
+        await openLastStep(madeSale.saleId)
         return
       }
       const data = await fetchJson('/api/sales', jsonRequest('POST', payload))
@@ -547,8 +556,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
         router.refresh() // the menu counts it
         return
       }
-      setCreatedSaleId(data.data.id)
-      setStep(3)
+      await openLastStep(data.data.id)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -1104,6 +1112,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
       )}
 
       {/* ══════════════ STEP 3 ══════════════ */}
+      {step === 3 && payments.dialogs}
       {step === 3 && (
         <div className="card">
           <div className="card-header">
@@ -1120,11 +1129,12 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                   ? 'The changes are saved. The agreement made earlier does not change: generate it again if it should show the new details.'
                   : `The sale has been recorded with all ${schedules.length} payment milestones. Now generate the agreement document.`}
               </p>
+              {payments.notice && <div className="mb-6">{payments.notice}</div>}
               <AgreementPartnerPicker partners={agreementPartners} value={partnerIds} error={partnerError} onChange={(ids) => { setPartnerError(''); setPartnerChoice(ids) }} />
               <Button
                 type="button"
                 size="lg" variant="primary"
-                onClick={generateAgreement}
+                onClick={() => payments.beforeAgreement(generateAgreement)}
                 loading={generating}
               >
                 {generating ? 'Generating...' : <><FileText /> {saleType === 'FRESH' ? 'Generate Sale Agreement (DOCX)' : 'Generate PAAA (DOCX)'}</>}

@@ -10,6 +10,7 @@ import DeleteSaleButton from '@/components/sales/DeleteSaleButton'
 import SaleCommsSwitch from '@/components/sales/SaleCommsSwitch'
 import PaymentScheduleTable from '@/components/sales/PaymentScheduleTable'
 import RecordPaymentModal from '@/components/sales/RecordPaymentModal'
+import AgreementPaymentReminder from '@/components/sales/AgreementPayments'
 import RecordTdsModal from '@/components/sales/RecordTdsModal'
 import { tdsLimitOf } from '@/lib/payments/record-tds'
 import { isTdsPayment } from '@/lib/status'
@@ -30,6 +31,7 @@ import { floorLabel } from '@/lib/building-structure'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { interestPolicyOf, standingOfSchedule, withInterestPolicy } from '@/lib/interest'
 import { Alert, Badge, ButtonLink, Card, CardHeader, PageHeader, StatusBadge, Table, Td } from '@/components/ui'
+import { namesPartners } from '@/lib/companies'
 import { documentFileUrl, documentTitle, latestDocuments } from '@/lib/documents/file-name'
 
 async function getSale(id: string) {
@@ -132,6 +134,10 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
             </>
           }
         />
+
+        {canEditSale && sale.status !== 'CANCELLED' && !sale.deletedAt && !sale.agreementDate && !sale.documents.some((d) => namesPartners(d.type)) && (
+          <AgreementPaymentReminder saleId={id} schedules={schedulesForScreen} />
+        )}
 
         <Card className="mb-6">
           <CardHeader title={`Buyers (${sale.buyers.length})`} actions={sale.status !== 'CANCELLED' && !sale.deletedAt ? <SaleCommsSwitch saleId={id} enabled={sale.commsEnabled} canEdit={canEditSale} /> : undefined} />

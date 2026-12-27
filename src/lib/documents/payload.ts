@@ -3,7 +3,7 @@ import { addressLines } from '@/lib/buyers'
 import { percentOf, sumRupees } from '@/lib/money'
 import { gstRateOfSale } from '@/lib/pricing'
 import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
-import { isOfflineCharge, isStandaloneCharge } from '@/lib/payment-plans'
+import { bookingDemandOf, isOfflineCharge, isStandaloneCharge } from '@/lib/payment-plans'
 import { floorLabel, floorOrdinal, ordinal } from '@/lib/building-structure'
 import { dateOfDay, interestNote, interestPolicyOf, interestStartDay, standingOfSchedule } from '@/lib/interest'
 import { formatPhoneList } from '@/lib/phone'
@@ -92,7 +92,7 @@ export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocu
     amount: formatMoney(Number(p.amount) + Number(p.gstPaid) + Number(p.interestPaid ?? 0)),
   }))
 
-  const bookingSchedule = schedules.find((ps) => ps.description.toLowerCase().includes('booking')) ?? schedules[0]
+  const bookingSchedule = bookingDemandOf(schedules)
   const bookingAmount = bookingSchedule ? Number(bookingSchedule.principalAmount) : (sale.bookingAmount || 0)
   // The advance named in the agreement is the booking: what has been paid if that is more, else the booking amount agreed
   // (the booking is demanded when the sale is created and may not be recorded as paid yet when the agreement is made)

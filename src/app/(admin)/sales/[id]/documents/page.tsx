@@ -4,6 +4,9 @@ import { Star } from 'lucide-react'
 import { useState, useEffect, useCallback, use } from 'react'
 import TopNav from '@/components/layout/TopNav'
 import { Alert, BackLink, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Modal, PageHeader, Spinner, StatusBadge, Table, Td, useConfirm, useToast } from '@/components/ui'
+import { useSession } from 'next-auth/react'
+import { can } from '@/lib/authz'
+import { useAgreementPayments } from '@/components/sales/AgreementPayments'
 import AgreementPartnerPicker, { type PartnerChoice } from '@/components/sales/AgreementPartnerPicker'
 import { checkAgreementPartners, namesPartners } from '@/lib/companies'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
@@ -40,6 +43,8 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
   useEffect(() => { fetchDocuments() }, [fetchDocuments])
 
   const partners: PartnerChoice[] = sale?.project?.company?.partners ?? []
+  const { data: session } = useSession()
+  const payments = useAgreementPayments({ saleId: id, schedules: sale?.paymentSchedules ?? [], active: !!sale && sale.status !== 'CANCELLED' && can(session?.user?.role, 'admin'), onRecorded: fetchDocuments })
 
   const generate = async (type: string, partnerIds?: string[]) => {
     setGenerating(type)
@@ -62,8 +67,8 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
   }
 
   // A sale agreement names some of the company's partners (any number): ask which, unless there is only one, and warn when there are none
-  const handleGenerate = (type: string) => {
-    if (!namesPartners(type)) return generate(type)
+  const handleGenerate = (type: string) => (namesPartners(type) ? payments.beforeAgreement(() => askPartners(type)) : generate(type))
+  const askPartners = (type: string) => {
     if (partners.length !== 1) {
       const last = (documents.find((d) => d.type === type)?.partnerIds ?? []).filter((pid: string) => partners.some((p) => p.id === pid)) // the partners of the last agreement
       setPartnerAsk({ type, ids: last.length > 0 ? last : partners.map((p) => p.id), error: '' })
@@ -130,6 +135,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
           <Card>
             <CardHeader title="Generate Documents" actions={<Badge variant={sale.saleType === 'FRESH' ? 'primary' : 'orange'}>{sale.saleType} SALE</Badge>} />
             <div className="flex dir-col gap-3">
+              {payments.notice}
               {sale.saleType === 'FRESH' && generateButton('SALE_AGREEMENT', 'Generate Sale Agreement (DOCX)', 'primary')}
               {sale.saleType === 'REDEVELOPMENT' && generateButton('PAAA', 'Generate PAAA (DOCX)')}
               {generateButton('ALLOTMENT_LETTER', 'Generate Allotment Letter (DOCX)')}
@@ -185,6 +191,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
         </div>
       </div>
 
+      {payments.dialogs}
       {partnerAsk && (
         <Modal
           title={partnerAsk.type === 'PAAA' ? 'Generate PAAA' : 'Generate Sale Agreement'}

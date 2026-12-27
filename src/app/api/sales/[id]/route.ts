@@ -5,13 +5,17 @@ import { afterResponse } from '@/lib/after-response'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
 import { SaleEditSchema, updateSale } from '@/lib/sales/edit-sale'
 import { documentFileUrl } from '@/lib/documents/file-name'
+import { withInterestPolicy } from '@/lib/interest'
+import { SCHEDULE_ORDER } from '@/lib/payment-plans'
+import { plain } from '@/lib/plain'
 
 export const GET = route<{ id: string }>('staff', async ({ params }) => {
   const sale = await prisma.sale.findUnique({
     where: { id: params.id, deletedAt: null },
     include: {
       unit: true,
-      project: { select: { name: true, company: { select: { partners: { where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } } } } } },
+      project: { select: { name: true, interestEnabled: true, interestRatePercent: true, interestGraceDays: true, interestDefaultOrder: true, interestOnDemand: true, company: { select: { partners: { where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } } } } } },
+      paymentSchedules: { orderBy: SCHEDULE_ORDER, include: { payments: true, interestWaivers: true } }, // to record a payment before the agreement
       buyers: { select: { fullName: true, isPrimary: true }, orderBy: { sequence: 'asc' } }, // names only: for the documents' file names
       documents: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, include: { template: { select: { name: true } } } },
     },
@@ -19,7 +23,7 @@ export const GET = route<{ id: string }>('staff', async ({ params }) => {
   if (!sale) throw fail('notFound', 'Sale not found')
   const naming = { projectName: sale.project.name, unitNumber: sale.unit.unitNumber, buyers: sale.buyers }
   const documents = sale.documents.map((doc) => ({ ...doc, fileUrl: documentFileUrl(doc, naming) }))
-  return Response.json({ success: true, data: { ...sale, documents } })
+  return Response.json({ success: true, data: { ...sale, documents, paymentSchedules: withInterestPolicy(plain(sale.paymentSchedules), sale.project) } })
 })
 
 export const DELETE = route<{ id: string }>('superadmin', async ({ params, user }) => {

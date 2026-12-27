@@ -47,9 +47,9 @@ const owedOf = (o: Owed, k: Kind) => (k === 'GST' ? o.gst : round2(o.principal +
  * what is still owed on the chosen demand, so recording "the full amount" is just Save. The rules are checked again on the server.
  * With a buyer's `proof` it starts on what the buyer said the payment was for, the amount the portal asked them to pay and the
  * day they sent it, with the proof itself shown beside the form, so only the bank name and the reference number are left to
- * type; saving it settles the proof.
+ * type; saving it settles the proof. After saving, the page is read again, or `onSaved` does what the screen needs instead.
  */
-export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proof, onClose }: { schedules: any[]; saleId: string; initialScheduleId?: string; proof?: ProofToRecord; onClose: () => void }) {
+export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proof, onClose, onSaved }: { schedules: any[]; saleId: string; initialScheduleId?: string; proof?: ProofToRecord; onClose: () => void; onSaved?: () => void }) {
   const router = useRouter()
   const toast = useToast()
   const [paymentDate, setPaymentDate] = useState(() => (proof ? proofDay(proof.sentOn) : today()))
@@ -154,7 +154,8 @@ export function RecordPaymentDialog({ schedules, saleId, initialScheduleId, proo
       }))
       toast.success(excess.length > 0 ? `Payment recorded against ${plan.lines.length} milestones` : kind === 'GST' ? 'GST payment recorded' : 'Payment recorded')
       onClose()
-      router.refresh()
+      if (onSaved) onSaved()
+      else router.refresh()
     } catch (err) {
       setError(errorMessage(err))
     } finally {
