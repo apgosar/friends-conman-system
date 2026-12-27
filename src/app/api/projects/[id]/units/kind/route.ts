@@ -5,6 +5,7 @@ import { z, parseBody } from '@/lib/validate'
 import { createAuditLog } from '@/lib/audit'
 import { NOT_FOR_SALE_STATUS } from '@/lib/status'
 import { activeSale } from '@/lib/soft-delete'
+import { OPEN_REQUEST } from '@/lib/sales/holds'
 
 const Schema = z.discriminatedUnion('kind', [
   // Turn flats into common areas (refuge area, society office...). The label is what the area is called.
@@ -14,7 +15,7 @@ const Schema = z.discriminatedUnion('kind', [
 ])
 
 // POST — change the kind of many units at once.
-// Units that have a sale, or inquiries, are skipped: they are real flats someone is buying.
+// Units that have a sale (or a new one waiting for approval), or inquiries, are skipped: they are real flats someone is buying.
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const guard = await requireRole('superadmin')
   if ('error' in guard) return guard.error
@@ -25,15 +26,16 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
 
   const units = await prisma.unit.findMany({
     where: { id: { in: data.unitIds }, floor: { wing: { projectId } } },
-    select: { id: true, category: true, _count: { select: { sales: { where: activeSale }, inquiries: true } } },
+    select: { id: true, category: true, _count: { select: { sales: { where: activeSale }, requests: { where: OPEN_REQUEST }, inquiries: true } } },
   })
 
   // To common area: only flats. Back to flat: only common areas.
   const fromKind = data.kind === 'COMMON' ? 'FLAT' : 'COMMON'
   const matching = units.filter((u) => u.category === fromKind)
-  const withSale = matching.filter((u) => u._count.sales > 0).length
-  const withInquiries = matching.filter((u) => u._count.sales === 0 && u._count.inquiries > 0).length
-  const editable = matching.filter((u) => u._count.sales === 0 && u._count.inquiries === 0).map((u) => u.id)
+  const taken = (u: (typeof units)[number]) => u._count.sales > 0 || u._count.requests > 0
+  const withSale = matching.filter(taken).length
+  const withInquiries = matching.filter((u) => !taken(u) && u._count.inquiries > 0).length
+  const editable = matching.filter((u) => !taken(u) && u._count.inquiries === 0).map((u) => u.id)
   const wrongKind = units.length - matching.length
 
   if (editable.length > 0) {

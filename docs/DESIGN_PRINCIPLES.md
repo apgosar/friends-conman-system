@@ -68,6 +68,7 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | Decide who may do something | `can(role, permission)` | `src/lib/authz.ts`, `src/lib/roles.ts` |
 | Calculate with money | integer paise helpers | `src/lib/money.ts` |
 | Charge GST, stamp duty, registration | `computeCharges(pricingFromProject(project), …)` | `src/lib/pricing.ts` |
+| What a sale costs besides its price (GST, stamp duty, registration, parking, other charges), and which of these differ from the project's standard | `saleCharges` | `src/lib/sales/sale-charges.ts` |
 | Write several rows that must succeed together | `transaction(async (tx) => …)` | `src/lib/db.ts` |
 | Hide cancelled / deleted sales | `activeSale`, `notDeleted` | `src/lib/soft-delete.ts` |
 | Number a sale or receipt | `nextSaleNumber`, `nextReceiptNumber` | `src/lib/numbering.ts` |
@@ -84,6 +85,8 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | A wing as a screen names it: a project set up as single wing (`Project.singleWing`) shows no wing anywhere ("Building", no "Wing A"); switch it with `PUT /api/projects/[id]/structure/mode` | `wingTitle` (never `wingLabel` directly), `residentialWingNames`, `singleWingProblem` | `src/lib/building-structure.ts`, `src/lib/building-create.ts` |
 | An amount in words under a figure on a form or summary, so it can be checked ("Rupees Ten Lakh Only") | `<AmountInWords value>`; on a field, `hint={amountInWords(v)}` | `src/components/ui/AmountInWords.tsx`, `src/lib/format.ts` |
 | Editing a sale after it was made (administrators: unit, buyers, price, charges, parking, payment plan; paid demands stay settled) | `updateSale`, `SaleEditSchema`; `PUT /api/sales/[id]`; the `/sales/[id]/edit` screen is the new sale form with the sale's values | `src/lib/sales/edit-sale.ts` |
+| Approval of new sales, for a project that asks for it (`Project.saleApproval`, Settings, Super Admin). `POST /api/sales` decides, never the screen: such a project gets a `SaleRequest` (its form encrypted) that is **not** a sale; approving it runs `createSaleIn`, the same code as any sale | `submitRequest`, `changeRequest`, `approveRequest`, `sendBackRequest`, `rejectRequest`, `withdrawRequest`; `requestsOf(user)` (who sees which) | `src/lib/sales/sale-request.ts`, `request-form.ts`, `request-changes.ts` |
+| A unit or parking space on hold for a new sale waiting for approval: anything that sells, edits or deletes one checks this | `OPEN_REQUEST`, `isUnitOnHold`, `freeSlots`; `lockFreeUnit` | `src/lib/sales/holds.ts`, `create-sale.ts` |
 | Whether a sale sends its buyers messages (off for a new sale; the dispatcher holds a message while off) | `setSaleCommunication`, `Sale.commsEnabled`, `SaleCommsSwitch` | `src/lib/sales/sale-comms.ts` |
 | Raising demands and queuing their letters (a milestone completed; a date-based plan instalment whose date has come, raised by the daily job) | `raiseMilestoneDemands`, `raiseDemands`, `raiseDatedDemands`, `PaymentSchedule.autoRaise` / `raiseOn` | `src/lib/demand-raising.ts` |
 | Creating a project (with the standard other charges) | `createProject` | `src/lib/projects/create-project.ts` |

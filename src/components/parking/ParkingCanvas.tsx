@@ -9,9 +9,9 @@ import { tintOf } from '@/components/projects/building-model'
 import { useTheme } from '@/lib/client/theme'
 import { PARKING_STATUS, parkingColor } from '@/lib/status'
 import { plural } from '@/lib/errors'
-import { parkingLevels, slotLabel, slotStatus, type ParkingFieldDef } from '@/lib/parking'
+import { parkingLevels, slotLabel, type ParkingFieldDef } from '@/lib/parking'
 import { bayBox, computeParkingLayout, drawParkingOverlay, drawParkingScene, hitTestParking, type BaySlot } from './parking-draw'
-import type { ParkingRow } from './ParkingManager'
+import { statusOfRow as statusOf, type ParkingRow } from './ParkingManager'
 
 interface Props {
   fields: ParkingFieldDef[]
@@ -47,7 +47,7 @@ export default function ParkingCanvas({ fields, rows, matches, selectedId, onSel
     const last = fields[fields.length - 1]?.key ?? ''
     const levels = parkingLevels(fields, rows).map((l) => ({
       label: l.label,
-      slots: l.slots.map((r): BaySlot => ({ id: r.id, number: (r.values[last] ?? '').trim(), status: slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo }) })),
+      slots: l.slots.map((r): BaySlot => ({ id: r.id, number: (r.values[last] ?? '').trim(), status: statusOf(r) })),
     }))
     return { levels: levels.length, layout: computeParkingLayout(levels, (s) => { const r = rowById.get(s.id); return !!r && matches(r) }, compact) }
   }, [fields, rows, rowById, matches, compact])
@@ -65,8 +65,7 @@ export default function ParkingCanvas({ fields, rows, matches, selectedId, onSel
     box: (id) => { const b = lay.bayById.get(id); return b ? bayBox(b) : null },
   }), [lay, theme])
 
-  const statusOf = (r: ParkingRow) => slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })
-  const heldBy = (r: ParkingRow) => (r.sale ? `${r.sale.saleNumber} · ${r.sale.unitNumber}${r.sale.buyer ? ` · ${r.sale.buyer}` : ''}` : r.allottedTo || '')
+  const heldBy = (r: ParkingRow) => (r.sale ? `${r.sale.saleNumber} · ${r.sale.unitNumber}${r.sale.buyer ? ` · ${r.sale.buyer}` : ''}` : r.allottedTo || (r.heldFor ? `Unit ${r.heldFor}, waiting for approval` : ''))
   const selected = selectedId ? rowById.get(selectedId) : undefined
 
   return (
@@ -109,7 +108,7 @@ export default function ParkingCanvas({ fields, rows, matches, selectedId, onSel
         )}
         legend={
           <div className="bv-legend">
-            {Object.entries(PARKING_STATUS).map(([status, s]) => (
+            {Object.entries(PARKING_STATUS).filter(([status]) => status !== 'HELD' || rows.some((r) => r.heldFor)).map(([status, s]) => (
               <div key={status} className="bv-legend-item">
                 <span className="bv-swatch" style={tintOf(parkingColor(theme, status))} />
                 <span>{s.label}</span>
@@ -134,14 +133,14 @@ export default function ParkingCanvas({ fields, rows, matches, selectedId, onSel
             <div className="kv-row"><span className="kv-label">Type</span><span className="kv-value">{selected.type || '—'}</span></div>
             <div className="kv-row">
               <span className="kv-label">Held by</span>
-              <span className="kv-value">{selected.sale ? <Link href={`/sales/${selected.sale.id}`}>{heldBy(selected)}</Link> : selected.allottedTo || '—'}</span>
+              <span className="kv-value">{selected.sale ? <Link href={`/sales/${selected.sale.id}`}>{heldBy(selected)}</Link> : heldBy(selected) || '—'}</span>
             </div>
             <div className="kv-row"><span className="kv-label">Registered</span><span className="kv-value">{selected.registered ? 'Yes' : 'No'}</span></div>
           </div>
           {canEdit && (
             <div className="flex gap-2 justify-end mt-3">
               <Button size="sm" onClick={() => onEdit(selected)}>Edit</Button>
-              <Button size="sm" variant="ghost" className="text-danger" disabled={!!selected.sale} title={selected.sale ? 'Sold, so it cannot be removed' : undefined} onClick={() => onRemove(selected)}>Remove</Button>
+              <Button size="sm" variant="ghost" className="text-danger" disabled={!!selected.sale || !!selected.heldFor} title={selected.sale ? 'Sold, so it cannot be removed' : selected.heldFor ? 'On hold, so it cannot be removed' : undefined} onClick={() => onRemove(selected)}>Remove</Button>
             </div>
           )}
         </div>

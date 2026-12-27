@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { Alert, Button, Card, CardHeader, CheckboxField, EmptyRow, FilterChips, Modal, SelectField, StatCard, StatusBadge, Table, Td, TextField, useConfirm, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { plural } from '@/lib/errors'
-import { filterableDetails, slotLabel, slotStatus, type ParkingFieldDef, type ParkingValues } from '@/lib/parking'
+import { filterableDetails, slotLabel, slotStatus, type ParkingFieldDef, type ParkingValues, type SlotState } from '@/lib/parking'
 import ParkingCanvas from './ParkingCanvas'
 
 export interface ParkingRow {
@@ -17,9 +17,12 @@ export interface ParkingRow {
   allottedTo: string | null
   registered: boolean
   sale: { id: string; saleNumber: string; unitNumber: string; buyer: string } | null
+  /** The unit it is on hold for: a new sale that waits for approval */
+  heldFor: string | null
 }
+export const statusOfRow = (r: ParkingRow) => slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo, requestId: r.heldFor })
 
-type Filter = 'ALL' | 'AVAILABLE' | 'SOLD' | 'ALLOTTED'
+type Filter = 'ALL' | SlotState
 type View = '3d' | 'table'
 interface Draft { values: ParkingValues; type: string; allottedTo: string; registered: boolean; run: boolean; runKey: string; from: string; to: string }
 
@@ -39,16 +42,16 @@ export default function ParkingManager({ projectId, fields, rows, canEdit }: { p
   const [saving, setSaving] = useState(false)
 
   const counts = useMemo(() => {
-    const c = { ALL: rows.length, AVAILABLE: 0, SOLD: 0, ALLOTTED: 0 }
-    for (const r of rows) c[slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })]++
+    const c = { ALL: rows.length, AVAILABLE: 0, HELD: 0, SOLD: 0, ALLOTTED: 0 }
+    for (const r of rows) c[statusOfRow(r)]++
     return c
   }, [rows])
   const detailFilters = useMemo(() => filterableDetails(fields, rows), [fields, rows])
   const byDetail = rows.filter((r) => detailFilters.every(({ field }) => !detailFilter[field.key] || (r.values[field.key] ?? '').trim() === detailFilter[field.key]))
-  const statusOf = (r: ParkingRow) => slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })
-  const shownCounts = { ALL: byDetail.length, AVAILABLE: byDetail.filter((r) => statusOf(r) === 'AVAILABLE').length, SOLD: byDetail.filter((r) => statusOf(r) === 'SOLD').length, ALLOTTED: byDetail.filter((r) => statusOf(r) === 'ALLOTTED').length }
+  const statusOf = statusOfRow
+  const shownCounts = { ALL: byDetail.length, AVAILABLE: byDetail.filter((r) => statusOf(r) === 'AVAILABLE').length, HELD: byDetail.filter((r) => statusOf(r) === 'HELD').length, SOLD: byDetail.filter((r) => statusOf(r) === 'SOLD').length, ALLOTTED: byDetail.filter((r) => statusOf(r) === 'ALLOTTED').length }
   const shown = byDetail.filter((r) => filter === 'ALL' || statusOf(r) === filter)
-  const matches = useCallback((r: ParkingRow) => filter === 'ALL' || slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo }) === filter, [filter])
+  const matches = useCallback((r: ParkingRow) => filter === 'ALL' || statusOfRow(r) === filter, [filter])
   const clearFilters = () => { setFilter('ALL'); setDetailFilter({}) }
 
   const open = (row?: ParkingRow) => {
@@ -130,7 +133,7 @@ export default function ParkingManager({ projectId, fields, rows, canEdit }: { p
             label="Show"
             value={filter}
             onChange={setFilter}
-            options={[{ value: 'ALL', label: `All (${shownCounts.ALL})` }, { value: 'AVAILABLE', label: `Available (${shownCounts.AVAILABLE})` }, { value: 'SOLD', label: `Sold (${shownCounts.SOLD})` }, { value: 'ALLOTTED', label: `Allotted (${shownCounts.ALLOTTED})` }]}
+            options={[{ value: 'ALL', label: `All (${shownCounts.ALL})` }, { value: 'AVAILABLE', label: `Available (${shownCounts.AVAILABLE})` }, ...(counts.HELD > 0 ? [{ value: 'HELD' as const, label: `On hold (${shownCounts.HELD})` }] : []), { value: 'SOLD', label: `Sold (${shownCounts.SOLD})` }, { value: 'ALLOTTED', label: `Allotted (${shownCounts.ALLOTTED})` }]}
           />
           {detailFilters.length > 0 && (
             <div className="grid grid-3 gap-3 mt-3">
@@ -172,16 +175,16 @@ export default function ParkingManager({ projectId, fields, rows, canEdit }: { p
                 <tr key={r.id}>
                   {fields.map((f) => <Td key={f.key} label={f.name} className="font-medium">{r.values[f.key] || '—'}</Td>)}
                   <Td label="Type">{r.type || '—'}</Td>
-                  <Td label="Status"><StatusBadge kind="parking" status={slotStatus({ saleId: r.sale?.id ?? null, allottedTo: r.allottedTo })} /></Td>
+                  <Td label="Status"><StatusBadge kind="parking" status={statusOfRow(r)} /></Td>
                   <Td label="Held by">
-                    {r.sale ? <Link href={`/sales/${r.sale.id}`}>{r.sale.saleNumber} · {r.sale.unitNumber}{r.sale.buyer ? ` · ${r.sale.buyer}` : ''}</Link> : r.allottedTo || '—'}
+                    {r.sale ? <Link href={`/sales/${r.sale.id}`}>{r.sale.saleNumber} · {r.sale.unitNumber}{r.sale.buyer ? ` · ${r.sale.buyer}` : ''}</Link> : r.allottedTo || (r.heldFor ? `Unit ${r.heldFor}, waiting for approval` : '—')}
                   </Td>
                   <Td label="Registered">{r.registered ? 'Yes' : 'No'}</Td>
                   {canEdit && (
                     <Td label="">
                       <div className="flex gap-2 justify-end">
                         <Button size="sm" variant="ghost" onClick={() => open(r)}>Edit</Button>
-                        <Button size="sm" variant="ghost" className="text-danger" disabled={!!r.sale} title={r.sale ? 'Sold, so it cannot be removed' : undefined} onClick={() => remove(r)}>Remove</Button>
+                        <Button size="sm" variant="ghost" className="text-danger" disabled={!!r.sale || !!r.heldFor} title={r.sale ? 'Sold, so it cannot be removed' : r.heldFor ? 'On hold, so it cannot be removed' : undefined} onClick={() => remove(r)}>Remove</Button>
                       </div>
                     </Td>
                   )}
