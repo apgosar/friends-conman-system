@@ -21,8 +21,8 @@ export interface BuyerView {
   maskedAadhaar: string | null
 }
 
-/** One buyer of a sale. Staff who may change records can click the card to edit the buyer's details. */
-export default function BuyerCard({ buyer, canEdit, footer }: { buyer: BuyerView; canEdit: boolean; footer?: ReactNode }) {
+/** One buyer of a sale. Staff who may change records can click the card to edit the buyer's details. On a closed sale no badge says that messages are on. */
+export default function BuyerCard({ buyer, canEdit, closed = false, footer }: { buyer: BuyerView; canEdit: boolean; closed?: boolean; footer?: ReactNode }) {
   const [editing, setEditing] = useState(false)
   const open = () => setEditing(true)
 
@@ -37,7 +37,7 @@ export default function BuyerCard({ buyer, canEdit, footer }: { buyer: BuyerView
           <div className="font-semibold min-w-0 break-words">{buyer.fullName}</div>
           <div className="flex gap-2 wrap">
             {buyer.isPrimary && <Badge variant="primary">Primary</Badge>}
-            {buyer.receiveComms && <Badge variant="success">Comms On</Badge>}
+            {buyer.receiveComms && !closed && <Badge variant="success">Comms On</Badge>}
           </div>
         </div>
         <div className="text-sm text-muted break-words">

@@ -6,6 +6,7 @@ import TopNav from '@/components/layout/TopNav'
 import NewSaleForm, { type SwitchingSale } from '@/components/sales/NewSaleForm'
 import { interestPolicyOf, standingOfSchedule } from '@/lib/interest'
 import { sumRupees } from '@/lib/money'
+import { salePrice } from '@/lib/sale-summary'
 import { paidOnSale } from '@/lib/sales/closing'
 import { buyerForForm } from '@/lib/sales/editing-sale'
 import { loadSaleFormProjects } from '@/lib/sales/form-projects'
@@ -32,9 +33,7 @@ export default async function SwitchUnitPage(props: PageProps<'/sales/[id]/switc
   if (!sale) notFound()
 
   const policy = interestPolicyOf(sale.project)
-  const price = Number(sale.agreementValue)
-  const gst = Number(sale.gstAmount)
-  const total = sumRupees(sale.paymentSchedules.flatMap((s) => [s.principalAmount, s.gstAmount]))
+  const { price, gst, total } = salePrice(sale)
   const switching: SwitchingSale = {
     saleId: sale.id,
     saleNumber: sale.saleNumber,

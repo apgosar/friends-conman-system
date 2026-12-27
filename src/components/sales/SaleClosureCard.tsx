@@ -44,12 +44,13 @@ export default function SaleClosureCard({ saleId, closure, refunds, payments, pr
         actions={canRecord && standing.left > 0 ? <RecordRefundButton saleId={saleId} lines={standing.lines} /> : undefined}
       />
       <p className="mt-0 mb-1">
-        {switched ? <>Moved to {newUnit ?? 'another unit'}</> : closureReasonLabel(closure.reason)} on {formatDate(closure.closedOn)}{closedBy && `, by ${closedBy}`}. The unit is free again.
+        {switched ? <>Moved to {newUnit ?? 'another unit'}</> : 'Cancelled'} on {formatDate(closure.closedOn)}{closedBy && ` by ${closedBy}`}. {switched ? 'The old unit' : 'The unit'} went back on sale.
       </p>
+      {!switched && <p className="mt-0 mb-1">Reason: <strong>{closureReasonLabel(closure.reason)}</strong></p>}
       {closure.note && <p className="mt-0 mb-1 italic text-secondary">&ldquo;{closure.note}&rdquo;</p>}
 
       {paid.total > 0 ? (
-        <Table stack flush className="mt-3">
+        <Table stack={refunding ? 'tablet' : true} flush className="mt-3">
           <thead>
             <tr>
               <th>Part</th><th className="text-right">Received</th><th className="text-right">{switched ? 'Moved to the new unit' : 'Kept by you'}</th>

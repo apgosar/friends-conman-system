@@ -65,7 +65,7 @@ export default async function PaymentsPage(props: PageProps<'/payments'>) {
 
   return (
     <>
-      <TopNav title="Payments" subtitle={<><strong>{formatCurrency(totalCollected)}</strong> in {totals._count} {totals._count === 1 ? 'payment' : 'payments'}{totals._count > payments.length && ` · showing the latest ${payments.length}`}{totalRefunded > 0 && <> · <strong>{formatCurrency(totalRefunded)}</strong> refunded</>}</>} />
+      <TopNav title="Payments" subtitle={<><strong>{formatCurrency(totalCollected)}</strong> in {totals._count} {totals._count === 1 ? 'payment' : 'payments'}{totals._count > payments.length && ` · showing the latest ${payments.length}`}</>} />
       <div className="admin-content">
         {projects.length > 1 && <PageHeader actions={<ProjectFilter projects={projects} />} />}
         {proofs.length > 0 && (
@@ -114,7 +114,7 @@ export default async function PaymentsPage(props: PageProps<'/payments'>) {
 
         {refunds.length > 0 && (
           <Card className="mb-6">
-            <CardHeader title={refunded._count > refunds.length ? `Refunds paid (latest ${refunds.length} of ${refunded._count})` : `Refunds paid (${refunded._count})`} />
+            <CardHeader title={refunded._count > refunds.length ? `Refunds paid (latest ${refunds.length} of ${refunded._count})` : `Refunds paid (${refunded._count})`} actions={<span className="text-sm"><strong>{formatCurrency(totalRefunded)}</strong> in all</span>} />
             <Table flush stack>
               <thead><tr><th>Refund #</th><th>Project</th><th>Unit</th><th>Buyer</th><th>For</th><th>Mode</th><th>Reference</th><th>Date</th><th className="text-right">Amount</th><th></th></tr></thead>
               <tbody>

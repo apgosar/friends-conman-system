@@ -1120,7 +1120,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
               <Alert variant="info" className="mb-4">
                 When you confirm, the sale of {switching.unitNumber} is closed and kept on record, {switching.unitNumber} is available again, and a new sale is made for {chosenUnit?.unitNumber}. Nothing is sent to the buyers until you turn communication on.
               </Alert>
-              <TextareaField label="Note" rows={2} maxLength={500} value={switchNote} onChange={e => setSwitchNote(e.target.value)} placeholder="Optional, e.g. Family needs a bigger flat" />
+              <div className="mb-4"><TextareaField label="Note" rows={2} maxLength={500} value={switchNote} onChange={e => setSwitchNote(e.target.value)} placeholder="Optional, e.g. Family needs a bigger flat" /></div>
             </>
           )}
 

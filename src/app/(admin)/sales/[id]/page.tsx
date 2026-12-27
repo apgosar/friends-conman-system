@@ -30,7 +30,7 @@ import { SCHEDULE_ORDER } from '@/lib/payment-plans'
 import { MOVED_FROM } from '@/lib/payments/move-payments'
 import { demandsOfClosedSale, paidOnSale, shownSaleStatus } from '@/lib/sales/closing'
 import { NIL_TEXT, type ChargeItem } from '@/lib/other-charges'
-import { OFFLINE_CHARGE_NOTE, partOfSchedule, salePaymentSummary, type SalePart } from '@/lib/sale-summary'
+import { OFFLINE_CHARGE_NOTE, salePaymentSummary, salePrice } from '@/lib/sale-summary'
 import { floorLabel } from '@/lib/building-structure'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { interestPolicyOf, standingOfSchedule, withInterestPolicy } from '@/lib/interest'
@@ -85,13 +85,8 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   // Every part of the sale, due / paid / outstanding, from the same rows as the Payment Schedule, so the totals agree
   const summary = salePaymentSummary(sale.paymentSchedules)
   const hasOffline = summary.lines.some((l) => l.part === 'OFFLINE')
-  const scheduledOf = (part: SalePart) => sale.paymentSchedules
-    .filter((s) => partOfSchedule(s.description) === part)
-    .reduce((sum, s) => sum + Number(s.principalAmount) + Number(s.gstAmount ?? 0), 0)
-  const otherCharges = scheduledOf('OTHER')
+  const { other: otherCharges, parking: parkingCharges, total: detailsTotal } = salePrice(sale)
   const otherChargeItems = ((Array.isArray(sale.otherCharges) ? sale.otherCharges : []) as unknown as ChargeItem[]).filter((c) => c.text !== NIL_TEXT)
-  const parkingCharges = scheduledOf('PARKING')
-  const detailsTotal = Number(sale.agreementValue) + Number(sale.gstAmount) + otherCharges + parkingCharges + Number(sale.stampDuty ?? 0) + Number(sale.registrationCharges ?? 0)
   // Interest on late demands, worked out today under the project's settings (not part of the sale's total)
   const interestPolicy = interestPolicyOf(sale.project)
   const interestStandings = sale.paymentSchedules.map((s) => standingOfSchedule(s, interestPolicy, sale.closure?.closedOn)) // it stops when the sale is closed
@@ -163,11 +158,12 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
         <Card className="mb-6">
           <CardHeader title={`Buyers (${sale.buyers.length})`} actions={!closed ? <SaleCommsSwitch saleId={id} enabled={sale.commsEnabled} canEdit={canEditSale} /> : undefined} />
           {!sale.commsEnabled && !closed && <Alert variant="info" className="mb-4">Communication is off for this sale: nothing is sent to the buyers yet. Check the details, then turn it on.</Alert>}
-          <DuplicateContactsAlert duplicates={duplicateContacts(sale.buyers)} canEdit={canEditSale} />
+          {!closed && <DuplicateContactsAlert duplicates={duplicateContacts(sale.buyers)} canEdit={canEditSale} />}
           <div className="grid grid-auto gap-4">
             {sale.buyers.map((buyer) => (
               <BuyerCard
                 key={buyer.id}
+                closed={closed}
                 canEdit={canEditSale && !isAnonymized(buyer.fullName)}
                 buyer={{
                   id: buyer.id, fullName: buyer.fullName, email: buyer.email, whatsappNumber: buyer.whatsappNumber, address: buyer.address,

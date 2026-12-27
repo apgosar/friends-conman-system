@@ -1,4 +1,4 @@
-import { fromPaise, toPaise } from '@/lib/money'
+import { fromPaise, sumRupees, toPaise } from '@/lib/money'
 import { OTHER_CHARGES_LABEL } from '@/lib/other-charges'
 import { isOfflineCharge } from '@/lib/payment-plans'
 import { isTdsPayment } from '@/lib/status'
@@ -43,6 +43,14 @@ export function partOfSchedule(description: string): Exclude<SalePart, 'GST'> {
   if (description === OTHER_CHARGES_LABEL) return 'OTHER'
   if (/^car parking/i.test(description)) return 'PARKING'
   return 'PRICE'
+}
+
+/** What a sale costs, part by part, as its Sale Details show it. Stamp duty and registration come from the sale: not every plan has a row for them. */
+export function salePrice(sale: { agreementValue: Money; gstAmount: Money; stampDuty?: Money; registrationCharges?: Money; paymentSchedules: { description: string; principalAmount: Money; gstAmount?: Money }[] }) {
+  const scheduled = (part: SalePart) => sumRupees(sale.paymentSchedules.filter((s) => partOfSchedule(s.description) === part).flatMap((s) => [Number(s.principalAmount), Number(s.gstAmount ?? 0)]))
+  const [price, gst, stampDuty, registration] = [sale.agreementValue, sale.gstAmount, sale.stampDuty, sale.registrationCharges].map((v) => Number(v ?? 0))
+  const [other, parking] = [scheduled('OTHER'), scheduled('PARKING')]
+  return { price, gst, other, parking, stampDuty, registration, total: sumRupees([price, gst, other, parking, stampDuty, registration]) }
 }
 
 /** True when an offline row (stamp duty, registration) counts as paid: the agreement is registered. */

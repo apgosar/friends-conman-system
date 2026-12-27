@@ -21,9 +21,11 @@ function RecordRefundDialog({ saleId, lines, onClose }: { saleId: string; lines:
   const router = useRouter()
   const toast = useToast()
   const open = lines.filter((l) => l.left > 0)
-  const [kind, setKind] = useState<PaymentKind>(open[0]?.kind ?? 'PRINCIPAL')
+  const [chosen, setChosen] = useState<PaymentKind>('PRINCIPAL')
+  const kind = open.some((l) => l.kind === chosen) ? chosen : open[0]?.kind ?? 'PRINCIPAL'
   const left = open.find((l) => l.kind === kind)?.left ?? 0
-  const [amount, setAmount] = useState(left > 0 ? String(round2(left)) : '')
+  const [typed, setTyped] = useState<string | null>(null) // null: not typed yet, so the amount follows what is still to be paid back
+  const amount = typed ?? (left > 0 ? String(round2(left)) : '')
   const [date, setDate] = useState(today)
   const [mode, setMode] = useState('NEFT')
   const [bankName, setBankName] = useState('')
@@ -33,8 +35,8 @@ function RecordRefundDialog({ saleId, lines, onClose }: { saleId: string; lines:
   const [error, setError] = useState('')
 
   const changeKind = (next: PaymentKind) => {
-    setKind(next)
-    setAmount(String(round2(open.find((l) => l.kind === next)?.left ?? 0)))
+    setChosen(next)
+    setTyped(null)
     setError('')
   }
 
@@ -85,7 +87,7 @@ function RecordRefundDialog({ saleId, lines, onClose }: { saleId: string; lines:
         ) : <div className="text-sm text-muted">{kind === 'GST' ? 'Recording a refund of GST' : 'Recording a refund of principal'}</div>}
         <TextField
           id="refund-amount" label="Amount paid back (₹)" type="number" min="0" step="0.01" required value={amount}
-          onChange={(e) => { setAmount(e.target.value); setError('') }} hint={`${formatCurrency(left)} still to be paid back${amountInWords(amount) ? ` · ${amountInWords(amount)}` : ''}`}
+          onChange={(e) => { setTyped(e.target.value); setError('') }} hint={`${formatCurrency(left)} still to be paid back${amountInWords(amount) ? ` · ${amountInWords(amount)}` : ''}`}
         />
         <TextField id="refund-date" label="Refund Date" type="date" required max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
         <SelectField label="Payment Mode" required value={mode} onChange={(e) => setMode(e.target.value)}>
