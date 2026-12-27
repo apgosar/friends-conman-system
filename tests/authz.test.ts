@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canAccessPath, can } from '@/lib/authz'
+import { canAccessPath, can, mayEnterSale } from '@/lib/authz'
 
 describe('who may open what', () => {
   it('lets only a Super Admin add or import a project and set up its building', () => {
@@ -10,7 +10,15 @@ describe('who may open what', () => {
   })
   it('still lets an admin work with the rest of a project and start a sale', () => {
     for (const path of ['/projects/p1', '/projects/p1/edit', '/projects/p1/payment-plan', '/sales/new']) expect(canAccessPath('ADMIN', path)).toBe(true)
-    expect(canAccessPath('SALES', '/sales/new')).toBe(false)
+  })
+  it('lets Sales enter a sale only where an administrator approves it, and never a Viewer', () => {
+    expect([mayEnterSale('SALES', false), mayEnterSale('SALES', true)]).toEqual([false, true])
+    expect([mayEnterSale('VIEWER', false), mayEnterSale('VIEWER', true)]).toEqual([false, false])
+    expect([mayEnterSale('ADMIN', false), mayEnterSale('ADMIN', true)]).toEqual([true, true])
+    for (const path of ['/sales/new', '/sales/approvals', '/sales/approvals/r1/edit']) {
+      expect(canAccessPath('SALES', path)).toBe(true) // the page itself turns them away when no project asks for approval
+      expect(canAccessPath('VIEWER', path)).toBe(false)
+    }
   })
   it('keeps the superadmin permission to the Super Admin', () => {
     expect(can('SUPER_ADMIN', 'superadmin')).toBe(true)

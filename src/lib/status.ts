@@ -74,6 +74,7 @@ const DONE_TONE = { fill: '#202326', stroke: '#51565b', top: '#7b8187' }
 const DARK_UNITS: Record<string, { fill: string; stroke: string; top: string; hex: string }> = {
   AVAILABLE:          { fill: '#052e16', stroke: '#16a34a', top: '#22c55e', hex: '#22c55e' },
   INQUIRY_RECEIVED:   { fill: '#134e4a', stroke: '#0d9488', top: '#14b8a6', hex: '#14b8a6' },
+  ON_HOLD:            { fill: '#4a2512', stroke: '#ea580c', top: '#fb923c', hex: '#f97316' },
   BOOKED:             { ...BOOKED_TONE, hex: '#f59e0b' },
   AGREEMENT_DONE:     { ...SIGNED_TONE, hex: '#3b82f6' },
   IN_PROGRESS:        { ...SIGNED_TONE, hex: '#6366f1' },
@@ -91,6 +92,7 @@ const DONE_LIGHT = { fill: '#9aa0a6', stroke: '#4b5055', top: '#686e74', soft: '
 const LIGHT_UNITS: Record<string, UnitColor> = {
   AVAILABLE:          { fill: '#4cae6e', stroke: '#14532d', top: '#15803d', soft: '#dcfce7', ink: '#166534', hex: '#15803d' },
   INQUIRY_RECEIVED:   { fill: '#4aa79f', stroke: '#134e4a', top: '#0f766e', soft: '#ccfbf1', ink: '#115e59', hex: '#0f766e' },
+  ON_HOLD:            { fill: '#dd8a5c', stroke: '#7c2d12', top: '#c2410c', soft: '#ffedd5', ink: '#9a3412', hex: '#c2410c' },
   BOOKED:             { ...BOOKED_LIGHT, hex: '#b45309' },
   AGREEMENT_DONE:     { ...SIGNED_LIGHT, hex: '#2563eb' },
   IN_PROGRESS:        { ...SIGNED_LIGHT, hex: '#4f46e5' },
@@ -110,6 +112,7 @@ export const unitColors = (theme: Theme) => UNIT_COLORS[theme]
 export const UNIT_COLOR_LEGEND: { label: string; statuses: string[] }[] = [
   { label: 'Available', statuses: ['AVAILABLE'] },
   { label: 'Inquiry Received', statuses: ['INQUIRY_RECEIVED'] },
+  { label: 'On hold', statuses: ['ON_HOLD'] },
   { label: 'Booked', statuses: ['BOOKED'] },
   { label: 'Agreement Done / In Progress', statuses: ['AGREEMENT_DONE', 'IN_PROGRESS'] },
   { label: 'All Paid / Handover Completed', statuses: ['ALL_PAID', 'HANDOVER_COMPLETED'] },
@@ -118,6 +121,7 @@ export const UNIT_COLOR_LEGEND: { label: string; statuses: string[] }[] = [
 export const UNIT_STATUS: Record<string, StatusStyle> = {
   AVAILABLE:        { label: 'Available',        badge: 'badge-success' },
   INQUIRY_RECEIVED: { label: 'Inquiry Received', badge: 'badge-orange' },
+  ON_HOLD:          { label: 'On hold',          badge: 'badge-orange' },
   BOOKED:             { label: SALE_STATUS.BOOKED.label,             badge: SALE_STATUS.BOOKED.badge },
   AGREEMENT_DONE:     { label: SALE_STATUS.AGREEMENT_DONE.label,     badge: SALE_STATUS.AGREEMENT_DONE.badge },
   IN_PROGRESS:        { label: SALE_STATUS.IN_PROGRESS.label,        badge: SALE_STATUS.IN_PROGRESS.badge },
@@ -147,6 +151,12 @@ export function parseBooker(name: unknown, mobile: unknown): { ok: true; name: s
   if (!phone.ok) return { ok: false, error: PHONE_ERROR }
   return { ok: true, name: n, mobile: phone.value }
 }
+
+/**
+ * Only the building view shows this one, for an unsold unit that is kept for a new sale waiting for approval (lib/sales/holds.ts).
+ * It is never saved on a unit, so it is in no list of statuses to choose from and in no count of units.
+ */
+export const ON_HOLD_STATUS = 'ON_HOLD'
 
 /** Units still for sale (no sale record). */
 export const UNSOLD_UNIT_STATUSES = ['AVAILABLE', 'INQUIRY_RECEIVED']

@@ -6,7 +6,7 @@ import { useSession } from 'next-auth/react'
 import { Alert, ButtonLink, EmptyState, Modal, useConfirm, useToast } from '@/components/ui'
 import { wingTitle } from '@/lib/building-structure'
 import { isSaleable } from '@/lib/status'
-import { can } from '@/lib/authz'
+import { can, mayEnterSale } from '@/lib/authz'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { highlightField } from '@/lib/client/forms'
 import { normalizePhone } from '@/lib/phone'
@@ -40,6 +40,8 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedWingIdx, setSelectedWingIdx] = useState(0)
+  const [saleApproval, setSaleApproval] = useState(false) // new sales of the project wait for an administrator
+  const canSell = mayEnterSale(session?.user?.role, saleApproval)
   const [projectSingleWing, setProjectSingleWing] = useState(false) // the project has no wings: no wing name is shown
   const [selectedUnit, setSelectedUnit] = useState<UnitData | null>(null)
   const [filterStatus, setFilterStatus] = useState('ALL')
@@ -75,6 +77,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
   const applyBuilding = useCallback((data: any) => {
     if (data.wings) setWings(data.wings)
     if (typeof data.singleWing === 'boolean') setProjectSingleWing(data.singleWing)
+    setSaleApproval(data.saleApproval === true)
     if (data.projectParkingCharge) setProjectParkingCharge(data.projectParkingCharge)
     if (typeof data.projectParkingIncluded === 'boolean') setParkingInAgreement(data.projectParkingIncluded)
     setRepeatMobiles(data.repeatMobiles ?? {})
@@ -250,7 +253,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
 
   const repeatCount = (mobile: string) => repeatMobiles[mobile] ?? 1
   const inquiryCards = selectedUnit && unitInquiries?.map((inq) => (
-    <InquiryCard key={inq.id} unit={selectedUnit} inquiry={inq} repeatCount={repeatCount(inq.mobileNumber)} canDelete={canDelete}
+    <InquiryCard key={inq.id} unit={selectedUnit} inquiry={inq} repeatCount={repeatCount(inq.mobileNumber)} canDelete={canDelete} canSell={canSell}
       onAction={(type, i) => setInquiryAction({ type, inq: i })} onReopen={reopenInquiry} onDelete={deleteInquiry} />
   ))
   const afterAction = async () => { setInquiryAction(null); await reloadBuilding() }
@@ -300,6 +303,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
               inquiries={unitInquiries}
               repeatCount={repeatCount}
               canDelete={canDelete}
+              canSell={canSell}
               onClose={() => setSelectedUnit(null)}
               onEnlargePlan={() => setShowFloorPlan(true)}
               onCreateQuote={() => setShowQuoteForm(true)}

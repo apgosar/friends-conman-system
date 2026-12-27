@@ -4,6 +4,7 @@ import { BookOpen, Inbox, Mail, MessageCircle, Settings } from 'lucide-react'
 import { useState } from 'react'
 import TopNav from '@/components/layout/TopNav'
 import DemoDataCard from '@/components/settings/DemoDataCard'
+import SaleApprovalCard, { type ApprovalProject } from '@/components/settings/SaleApprovalCard'
 import ServerUpdateCard from '@/components/settings/ServerUpdateCard'
 import { Alert, Badge, Button, ButtonLink, Card, CardHeader, PhoneField, TextField } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
@@ -33,18 +34,19 @@ function useTestSend(endpoint: string, describe: (data: any) => string) {
 }
 
 /** The Settings screen. `emailConfigured` comes from the server at request time (a NEXT_PUBLIC_ value would be fixed at build). */
-export default function SettingsScreen({ emailConfigured }: { emailConfigured: boolean }) {
+export default function SettingsScreen({ emailConfigured, approval }: { emailConfigured: boolean; approval: ApprovalProject[] }) {
   const email = useTestSend('/api/settings/test-email', (d) => `Email sent. Message ID: ${d.messageId}`)
   const whatsapp = useTestSend('/api/settings/test-whatsapp', (d) =>
     d.status === 'simulated' ? `Simulated, because WhatsApp credentials are not configured. Message ID: ${d.messageId}` : `WhatsApp message sent. Message ID: ${d.messageId}`)
 
   return (
     <>
-      <TopNav title="Settings" subtitle="Configure and test communication integrations" />
+      <TopNav title="Settings" subtitle="Sale approval, email, WhatsApp and this server" />
       <div className="admin-content">
         <div className="grid gap-6 max-w-xl">
           <ServerUpdateCard />
           <DemoDataCard />
+          <SaleApprovalCard projects={approval} />
 
           <Card>
             <CardHeader title={<><Mail /> Email Integration (Gmail SMTP)</>} actions={<Badge variant={emailConfigured ? 'success' : 'muted'}>{emailConfigured ? 'Configured' : 'Not configured'}</Badge>} />

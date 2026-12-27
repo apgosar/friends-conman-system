@@ -18,6 +18,8 @@ interface Props {
   /** How many inquiries this mobile number has in the project. */
   repeatCount: number
   canDelete: boolean
+  /** May enter a new sale of this project */
+  canSell: boolean
   onAction: (type: InquiryAction, inquiry: InquiryData) => void
   onReopen: (inquiry: InquiryData) => void
   onDelete: (inquiry: InquiryData) => void
@@ -28,7 +30,7 @@ const Tag = ({ tone, children }: { tone: 'warn' | 'neutral' | 'bad' | 'good' | '
 )
 
 /** One customer inquiry/quote for a unit, with its status tags and actions. */
-export default function InquiryCard({ unit, inquiry: inq, repeatCount, canDelete, onAction, onReopen, onDelete }: Props) {
+export default function InquiryCard({ unit, inquiry: inq, repeatCount, canDelete, canSell, onAction, onReopen, onDelete }: Props) {
   const expired = inq.status === 'OPEN' && !!inq.validUntil && new Date(inq.validUntil) < new Date()
   return (
     <div className={cn('bv-inquiry', inq.status === 'LOST' && 'is-lost')}>
@@ -51,7 +53,7 @@ export default function InquiryCard({ unit, inquiry: inq, repeatCount, canDelete
         <a href={`/api/units/${unit.id}/quotes/${inq.id}/pdf`} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm flex-1"><FileText /> Quote PDF</a>
         {inq.status === 'CONVERTED' && inq.convertedSaleId ? (
           <ButtonLink href={`/sales/${inq.convertedSaleId}`} size="sm" className="flex-1 text-success"><Check /> Converted</ButtonLink>
-        ) : inq.status === 'OPEN' && !unit.saleId && isUnsold(unit.status) ? (
+        ) : canSell && inq.status === 'OPEN' && !unit.saleId && isUnsold(unit.status) ? (
           <ButtonLink href={`/sales/new?inquiryId=${inq.id}`} variant="primary" size="sm" className="flex-1">Convert to Sale</ButtonLink>
         ) : null}
       </div>

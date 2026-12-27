@@ -2,7 +2,7 @@
 
 import { User } from 'lucide-react'
 import { useMemo, type Ref } from 'react'
-import { UNIT_COLOR_LEGEND, unitStatusLabel } from '@/lib/status'
+import { ON_HOLD_STATUS, UNIT_COLOR_LEGEND, unitStatusLabel } from '@/lib/status'
 import { categoryLabel } from '@/lib/building-structure'
 import { useTheme } from '@/lib/client/theme'
 import { statusName, tint, type UnitData, type WingData } from './building-model'
@@ -137,7 +137,7 @@ export default function BuildingCanvas({ wing, title, filterStatus, filterType, 
       legend={
         <>
           <div className="bv-legend">
-            {UNIT_COLOR_LEGEND.map((group) => (
+            {UNIT_COLOR_LEGEND.filter((group) => !group.statuses.includes(ON_HOLD_STATUS) || wing.floors.some((f) => f.units.some((u) => u.status === ON_HOLD_STATUS))).map((group) => (
               <div key={group.label} className="bv-legend-item">
                 <span className="bv-swatch" style={tint(group.statuses[0], theme)} />
                 <span>{group.label}</span>

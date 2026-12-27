@@ -6,11 +6,12 @@ import { OPEN_REQUEST, freeSlots } from '@/lib/sales/holds'
 /**
  * The projects, with what the new sale screen needs of each: the units still for sale, the free parking spaces, the other charges,
  * the payment plans. The edit screen of a sale uses the same, and also lists the sale's own unit and its own parking spaces, and so
- * does the screen that corrects a new sale waiting for approval (`requestId`). `approvalOnly`: just the projects whose new sales wait for approval.
+ * does the screen that corrects a new sale waiting for approval (`requestId`). `projectId`: just that
+ * project; `approvalOnly`: just the projects whose new sales wait for approval.
  */
-export async function loadSaleFormProjects(own: { unitId?: string; saleId?: string; requestId?: string; approvalOnly?: boolean } = {}) {
+export async function loadSaleFormProjects(own: { unitId?: string; saleId?: string; requestId?: string; projectId?: string; approvalOnly?: boolean } = {}) {
   const projects = await prisma.project.findMany({
-    where: own.approvalOnly ? { saleApproval: true } : undefined,
+    where: { id: own.projectId, ...(own.approvalOnly && { saleApproval: true }) },
     include: {
       wings: {
         include: {

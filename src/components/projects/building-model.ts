@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { UNIT_STATUS_ORDER, unitColors, unitStatusLabel, isUnsold, type BlockColor } from '@/lib/status'
+import { ON_HOLD_STATUS, UNIT_STATUS, UNIT_STATUS_ORDER, unitColors, unitStatusLabel, isUnsold, type BlockColor } from '@/lib/status'
 import type { Theme } from '@/lib/theme'
 
 // ─── Data shapes returned by /api/projects/[id]/building-view ────────────────
@@ -12,7 +12,10 @@ export interface UnitData {
   carpetAreaSqft: number
   builtupAreaSqft: number | null
   floorPlanUrl: string | null
+  /** The unit's status, or ON_HOLD while a new sale of it waits for approval */
   status: string
+  /** That new sale, for someone who may see it */
+  requestId: string | null
   saleId: string | null
   saleNumber: string | null
   saleStatus: string | null
@@ -43,9 +46,8 @@ export interface WingData {
 
 // ─── Colours and filters (labels and colours come from lib/status.ts so every screen agrees) ──
 
-const KNOWN_STATUSES: readonly string[] = UNIT_STATUS_ORDER
-/** The statuses a unit can be filtered by, in order. */
-export const FILTER_STATUSES = UNIT_STATUS_ORDER.filter((s) => s !== 'AVAILABLE' && s !== 'NOT_FOR_SALE')
+/** The statuses a unit can be filtered by, in order (On hold is offered only when there is one). */
+export const FILTER_STATUSES: string[] = UNIT_STATUS_ORDER.flatMap((s) => (s === 'AVAILABLE' || s === 'NOT_FOR_SALE' ? [] : s === 'INQUIRY_RECEIVED' ? [s, ON_HOLD_STATUS] : [s]))
 
 const DEFAULT_COLOR: Record<Theme, BlockColor> = {
   dark: { fill: '#1c1917', stroke: '#71717a', top: '#9ca3af', soft: '#1c1917', ink: '#9ca3af' },
@@ -53,7 +55,7 @@ const DEFAULT_COLOR: Record<Theme, BlockColor> = {
 }
 
 export const getStatusColor = (status: string, theme: Theme): BlockColor => unitColors(theme)[status] ?? DEFAULT_COLOR[theme]
-export const statusName = (status: string) => (KNOWN_STATUSES.includes(status) ? unitStatusLabel(status) : 'Unknown')
+export const statusName = (status: string) => (status in UNIT_STATUS ? unitStatusLabel(status) : 'Unknown')
 
 // 'UNSOLD' is a quick filter covering Available + Inquiry Received
 export const statusMatches = (filter: string, status: string) =>

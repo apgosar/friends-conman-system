@@ -24,6 +24,12 @@ export const can = (role: unknown, permission: Permission): boolean =>
   (PERMISSIONS[permission] as readonly Role[]).includes(normalizeRole(role))
 
 /**
+ * Who may enter a new sale: an administrator, and anyone on the staff where the project's new sales wait for approval
+ * (`Project.saleApproval`), because an administrator checks what they enter.
+ */
+export const mayEnterSale = (role: unknown, saleApproval: boolean): boolean => can(role, saleApproval ? 'staff' : 'admin')
+
+/**
  * Approving an update of an on-prem server is narrower than a role: only the Super Admin whose e-mail the server's
  * operator named (UPDATE_APPROVER_EMAIL). Nobody may when no address is named.
  */
@@ -42,7 +48,7 @@ const PAGE_RULES: ReadonlyArray<readonly [RegExp, Permission]> = [
   [/^\/(reports|communications|escalations|documents|companies)(\/|$)/, 'admin'],
   [/^\/projects\/(new|import)(\/|$)/, 'superadmin'],
   [/^\/projects\/[^/]+\/structure(\/|$)/, 'superadmin'],
-  [/^\/sales\/new(\/|$)/, 'admin'],
+  [/^\/sales\/(new|approvals)(\/|$)/, 'staff'], // New Sale turns away a Sales user when no project's new sales wait for approval
   [/^\/projects\/[^/]+\/(edit|templates\/new|payment-plan)(\/|$)/, 'admin'],
   [/^\/sales\/[^/]+\/documents(\/|$)/, 'staff'],
   [/^\/account(\/|$)/, 'any'],

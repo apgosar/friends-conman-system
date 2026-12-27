@@ -5,7 +5,7 @@ import { Button, ButtonLink } from '@/components/ui'
 import { useTheme } from '@/lib/client/theme'
 import { formatRupees } from '@/lib/format'
 import { typicalFloorPlanFile } from '@/lib/floor-plan'
-import { isUnsold, unitStatusLabel } from '@/lib/status'
+import { ON_HOLD_STATUS, isUnsold, unitStatusLabel } from '@/lib/status'
 import InquiryCard, { type InquiryAction } from './InquiryCard'
 import type { InquiryData } from './InquiryModals'
 import { tint, type UnitData } from './building-model'
@@ -24,6 +24,8 @@ interface Props {
   inquiries: InquiryData[] | null
   repeatCount: (mobile: string) => number
   canDelete: boolean
+  /** May enter a new sale of this project */
+  canSell: boolean
   onClose: () => void
   onEnlargePlan: () => void
   onCreateQuote: () => void
@@ -62,7 +64,7 @@ export default function UnitDetailPanel(p: Props) {
       </div>
 
       <div className="bv-panel-body">
-        <span className="bv-status-pill">{unit.status.replace(/_/g, ' ')}</span>
+        <span className="bv-status-pill">{unitStatusLabel(unit.status)}</span>
 
         <div className="kv-list">
           <Row label="Configuration">{unit.configuration}</Row>
@@ -83,7 +85,7 @@ export default function UnitDetailPanel(p: Props) {
         ) : isUnsold(unit.status) ? (
           <div className="flex dir-col gap-2">
             <Button variant="primary" block onClick={p.onCreateQuote}><Plus /> New Inquiry</Button>
-            <ButtonLink href={`/sales/new?unitId=${unit.id}`} variant="secondary" block><Plus /> New Sale</ButtonLink>
+            {p.canSell && <ButtonLink href={`/sales/new?unitId=${unit.id}`} variant="secondary" block><Plus /> New Sale</ButtonLink>}
           </div>
         ) : (
           <div className="bv-box text-sm text-secondary">
@@ -94,7 +96,9 @@ export default function UnitDetailPanel(p: Props) {
                 {unit.bookedByMobile && <div>{unit.bookedByMobile}</div>}
               </div>
             )}
-            {unit.status === 'NOT_FOR_SALE' ? (
+            {unit.status === ON_HOLD_STATUS ? (
+              <>On hold: a new sale of this unit is waiting for approval.{unit.requestId && <ButtonLink href={`/sales/approvals/${unit.requestId}`} variant="primary" block className="mt-3">Open it <ArrowRight /></ButtonLink>}</>
+            ) : unit.status === 'NOT_FOR_SALE' ? (
               <>This is a <strong>common area</strong> ({unit.configuration}), not for sale, so quotes and sales are not available. Change it back to a flat in Building Setup if that&apos;s wrong.</>
             ) : (
               <>Marked as <strong>{unitStatusLabel(unit.status)}</strong> with no sale record (sold before this system was used), so quotes and sales are not available for this unit. Change its status in Building Setup if that&apos;s wrong.</>
@@ -110,7 +114,7 @@ export default function UnitDetailPanel(p: Props) {
               <button type="button" className="link-btn" onClick={p.onShowAllInquiries}>Show all</button>
             </div>
             {p.inquiries.map((inq) => (
-              <InquiryCard key={inq.id} unit={unit} inquiry={inq} repeatCount={p.repeatCount(inq.mobileNumber)} canDelete={p.canDelete}
+              <InquiryCard key={inq.id} unit={unit} inquiry={inq} repeatCount={p.repeatCount(inq.mobileNumber)} canDelete={p.canDelete} canSell={p.canSell}
                 onAction={p.onInquiryAction} onReopen={p.onReopen} onDelete={p.onDelete} />
             ))}
           </div>

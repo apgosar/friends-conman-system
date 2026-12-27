@@ -133,8 +133,8 @@ async function loadInquiries(projectId: string | undefined, asOf: Date) {
   }
 }
 
-/** `project`: the id in the address; one that does not exist (or is left out) means all projects. */
-export async function loadDashboard(role: unknown, project: string | undefined, asOf: Date = new Date()) {
+/** `project`: the id in the address; one that does not exist (or is left out) means all projects. `userId`: for what waits for this person alone. */
+export async function loadDashboard(role: unknown, project: string | undefined, asOf: Date = new Date(), userId?: string) {
   const access = dashboardAccess(role)
   const projects = await prisma.project.findMany({
     orderBy: { name: 'asc' },
@@ -148,7 +148,7 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
   const projectId = chosen?.id
   const shown = chosen ? [chosen] : projects
 
-  const [unitRows, bookings, money, inquiries, proofs, escalations, failed] = await Promise.all([
+  const [unitRows, bookings, money, inquiries, proofs, escalations, failed, toApprove, sentBack] = await Promise.all([
     prisma.unit.findMany({
       where: { floor: { wing: { projectId } } },
       select: {
@@ -162,6 +162,8 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
     access.staff ? prisma.paymentProof.count({ where: { status: 'SENT', sale: { ...activeSale, projectId } } }) : 0,
     access.admin ? listEscalations(asOf, projectId) : [],
     access.admin ? prisma.communicationLog.count({ where: { status: 'FAILED', createdAt: { gte: new Date(asOf.getTime() - RECENT_FAILURE_DAYS * 86_400_000) }, sale: { ...activeSale, projectId } } }) : 0,
+    access.admin ? prisma.saleRequest.count({ where: { status: 'WAITING', projectId } }) : 0,
+    access.staff && userId ? prisma.saleRequest.count({ where: { status: 'SENT_BACK', createdById: userId, projectId } }) : 0,
   ])
 
   const units = unitRows.map((u) => ({ projectId: u.floor.wing.projectId, status: u.status, statusManual: u.statusManual, forTenant: u.sales.length > 0 }))
@@ -170,6 +172,8 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
     ? { count: escalations.filter((e) => !e.sternSent).length, one: 'stern reminder to approve', many: 'stern reminders to approve', href: inProject('/escalations', projectId), urgent: true }
     : { count: money?.aging.find((a) => a.bucket === '30plus')?.count ?? 0, one: 'payment over 30 days late', many: 'payments over 30 days late', href: inProject('/receivables?bucket=30plus', projectId), urgent: true }
   const actions: Action[] = [
+    { count: toApprove, one: 'sale to approve', many: 'sales to approve', href: '/sales/approvals' },
+    { count: sentBack, one: 'sale sent back to you', many: 'sales sent back to you', href: '/sales/approvals?tab=sent-back', urgent: true },
     { count: proofs, one: 'payment proof to check', many: 'payment proofs to check', href: inProject('/payments', projectId) },
     veryLate,
     { count: inquiries?.toFollowUp ?? 0, one: 'inquiry to follow up', many: 'inquiries to follow up', href: '#inquiries' },

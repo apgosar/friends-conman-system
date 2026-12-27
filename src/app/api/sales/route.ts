@@ -5,7 +5,7 @@ import { requireRole } from '@/lib/guard'
 import { dispatchAllPending } from '@/lib/comms-dispatcher'
 import { afterResponse } from '@/lib/after-response'
 import { fail, route } from '@/lib/route'
-import { can } from '@/lib/authz'
+import { mayEnterSale } from '@/lib/authz'
 import { createSale, SaleCreateSchema, isDuplicateActiveSale } from '@/lib/sales/create-sale'
 import { submitRequest } from '@/lib/sales/sale-request'
 
@@ -36,11 +36,11 @@ export async function GET(req: NextRequest) {
 export const POST = route('staff', async ({ user, body }) => {
   const input = await body(SaleCreateSchema)
   const project = await prisma.project.findUnique({ where: { id: input.projectId }, select: { saleApproval: true } })
+  if (!mayEnterSale(user.role, project?.saleApproval ?? false)) throw fail('forbidden')
   if (project?.saleApproval) {
     const request = await submitRequest(input, user.id)
     return Response.json({ success: true, data: { requestId: request.id } }, { status: 202 })
   }
-  if (!can(user.role, 'admin')) throw fail('forbidden')
   try {
     const sale = await createSale(input, user.id)
     // Send the booking demand notices after the response, so it is not held up by email / WhatsApp

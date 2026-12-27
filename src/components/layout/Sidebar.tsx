@@ -1,15 +1,17 @@
 'use client'
 
-import { Building2, ChartColumn, ClipboardList, History, Landmark, LayoutDashboard, MessagesSquare, Settings, SquarePlus, TriangleAlert, Users, Wallet } from 'lucide-react'
+import { Building2, ChartColumn, ClipboardCheck, ClipboardList, History, Landmark, LayoutDashboard, MessagesSquare, Settings, SquarePlus, TriangleAlert, Users, Wallet } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import { canAccessPath } from '@/lib/authz'
+import { canAccessPath, mayEnterSale } from '@/lib/authz'
 import { normalizeRole } from '@/lib/roles'
 import { useNav } from '@/components/layout/AppShell'
 import AppLogo from '@/components/layout/AppLogo'
 import { cn } from '@/components/ui/cn'
 import { activeNavHref } from '@/lib/nav'
+import { plural } from '@/lib/errors'
+import type { ApprovalMenu } from '@/lib/sales/request-view'
 
 const NAV_ITEMS = [
   {
@@ -30,6 +32,7 @@ const NAV_ITEMS = [
     items: [
       { href: '/sales', label: 'All Sales', icon: ClipboardList },
       { href: '/sales/new', label: 'New Sale', icon: SquarePlus },
+      { href: '/sales/approvals', label: 'Approvals', icon: ClipboardCheck },
     ],
   },
   {
@@ -52,16 +55,17 @@ const NAV_ITEMS = [
   },
 ]
 
-export default function Sidebar() {
+export default function Sidebar({ approvals }: { approvals: ApprovalMenu }) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const { open, close } = useNav()
   const role = normalizeRole(session?.user?.role)
 
-  // Show exactly what the role may open (same policy table the proxy enforces)
+  // Show exactly what the role may open (same policy table the proxy enforces). Approvals only when a project asks for them.
+  const inUse = (href: string) => (href === '/sales/approvals' ? approvals.open : href === '/sales/new' ? mayEnterSale(role, approvals.uses) : true)
   const visibleNavItems = NAV_ITEMS.map((section) => ({
     ...section,
-    items: section.items.filter((i) => canAccessPath(role, i.href)),
+    items: section.items.filter((i) => canAccessPath(role, i.href) && inUse(i.href)),
   })).filter((section) => section.items.length > 0)
 
   const activeHref = activeNavHref(pathname, visibleNavItems.flatMap((s) => s.items.map((i) => i.href)))
@@ -88,6 +92,7 @@ export default function Sidebar() {
                   <Link key={item.href} href={item.href} className={cn('nav-item', isActive && 'active')} onClick={close} title={item.label} aria-current={isActive ? 'page' : undefined}>
                     <span className="nav-item-icon" aria-hidden="true"><item.icon /></span>
                     <span>{item.label}</span>
+                    {item.href === '/sales/approvals' && approvals.count > 0 && <span className="nav-count" aria-label={plural(approvals.count, 'sale')}>{approvals.count}</span>}
                   </Link>
                 )
               })}

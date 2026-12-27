@@ -1,5 +1,7 @@
 import { Plus } from 'lucide-react'
 import { prisma } from '@/lib/db'
+import { auth } from '@/lib/auth'
+import { mayEnterSale } from '@/lib/authz'
 import { RECEIVED_PAYMENTS, receiptCount } from '@/lib/payments/receipt-count'
 import TopNav from '@/components/layout/TopNav'
 import { formatCurrency, formatDate } from '@/lib/format'
@@ -38,7 +40,9 @@ export default async function SalesPage(props: PageProps<'/sales'>) {
   const { q: rawQ, project: rawProject } = await props.searchParams // a promise in this version of Next.js
   const q = (typeof rawQ === 'string' ? rawQ : '').trim().slice(0, 100)
   const projectId = typeof rawProject === 'string' ? rawProject : ''
-  const [sales, total, projects] = await Promise.all([
+  const [session, approval, sales, total, projects] = await Promise.all([
+    auth(),
+    prisma.project.count({ where: { saleApproval: true } }),
     getSales(q, projectId),
     prisma.sale.count({ where: { deletedAt: null } }),
     prisma.project.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
@@ -50,7 +54,7 @@ export default async function SalesPage(props: PageProps<'/sales'>) {
       <TopNav title="All Sales" subtitle={filtered ? `${sales.length} of ${total} sales` : `${total} sale${total !== 1 ? 's' : ''}`} />
       <div className="admin-content">
         <PageHeader
-          actions={<ButtonLink href="/sales/new" variant="primary" id="new-sale-btn"><Plus /> New Sale</ButtonLink>}
+          actions={mayEnterSale(session?.user?.role, approval > 0) && <ButtonLink href="/sales/new" variant="primary" id="new-sale-btn"><Plus /> New Sale</ButtonLink>}
         />
         <SalesFilters projects={projects} />
         <Card flush>

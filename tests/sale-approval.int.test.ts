@@ -224,4 +224,72 @@ describeDb('approval of new sales', () => {
     expect((await decide(admin, id, { decision: 'APPROVE', version: 1 })).status).toBe(200)
     expect(await prisma.sale.count()).toBe(1)
   })
+
+  it('shows each person what is theirs: the list, the menu count and the dashboard', async () => {
+    const { prisma, admin, neha, ravi, project, units } = await setup()
+    const { approvalMenu, listRequests, loadRequest } = await import('@/lib/sales/request-view')
+    const { loadDashboard } = await import('@/lib/dashboard/load')
+    const todo = async (p: Person) => (await loadDashboard(p.role, undefined, new Date(), p.id)).actions.map((a) => `${a.count} ${a.count === 1 ? a.one : a.many}`)
+    const id = (await post(neha, body(project.id, units[0].id))).body.data.requestId
+    await post(ravi, body(project.id, units[1].id))
+
+    expect([await approvalMenu(admin), await approvalMenu(neha)]).toEqual([{ uses: true, open: true, count: 2 }, { uses: true, open: true, count: 0 }])
+    expect(await approvalMenu({ id: admin.id, role: 'VIEWER' })).toEqual({ uses: false, open: false, count: 0 })
+    expect((await listRequests(admin, 'waiting')).rows.map((r) => [r.unit, r.buyer, r.enteredBy])).toEqual([[units[0].unitNumber, 'Asha Rao', neha.name], [units[1].unitNumber, 'Asha Rao', ravi.name]])
+    expect((await listRequests(neha, 'waiting')).rows.map((r) => r.id)).toEqual([id])
+    expect(await loadRequest(id, ravi)).toBeNull()
+    expect(await todo(admin)).toContain('2 sales to approve')
+    expect(await todo(neha)).toEqual([])
+
+    await decide(admin, id, { decision: 'SEND_BACK', note: 'Check the address' })
+    expect(await approvalMenu(neha)).toMatchObject({ count: 1 })
+    expect(await todo(neha)).toEqual(['1 sale sent back to you'])
+    expect(await todo(ravi)).toEqual([])
+    expect((await listRequests(admin, 'sent-back')).counts).toEqual({ waiting: 1, 'sent-back': 1, done: 0 })
+
+    // the menu entry goes once no project asks for approval and nothing is left
+    await prisma.project.update({ where: { id: project.id }, data: { saleApproval: false } })
+    expect(await approvalMenu(neha)).toEqual({ uses: false, open: true, count: 1 })
+    await withdraw(neha, id)
+    expect(await approvalMenu(neha)).toEqual({ uses: false, open: false, count: 0 })
+  })
+
+  it('gives the checking screen what differs from the standard, and never a full PAN or Aadhaar to the form', async () => {
+    const { prisma, admin, neha, project, units } = await setup()
+    const { createSale } = await import('@/lib/sales/create-sale')
+    const { loadRequest } = await import('@/lib/sales/request-view')
+    const { editingRequest } = await import('@/lib/sales/editing-sale')
+    const earlier = await createSale(input(project.id, units[2].id), admin.id)
+    const inquiry = await prisma.inquiry.create({ data: { unitId: units[0].id, customerName: 'Asha Rao', mobileNumber: '9876543210', agreementValue: 10_500_000, stampDuty: 0, gst: 0, registration: 0, totalCost: 10_500_000 } })
+    const id = (await post(neha, body(project.id, units[0].id, { inquiryId: inquiry.id, gstRatePercent: 0, gstAmount: 0 }))).body.data.requestId
+    const loaded = (await loadRequest(id, admin))!
+    const points = loaded.sale!.points
+    expect(points.map((p) => p.text)).toEqual([
+      expect.stringMatching(/^The price is ₹5,00,000 below the quotation given to Asha Rao/),
+      "GST is ₹0. The project's standard is ₹5,00,000",
+      `Asha Rao has the same mobile number as Asha Rao, a buyer in sale ${earlier.saleNumber} (${units[2].unitNumber}, Sea View)`,
+    ])
+    expect(points[2].href).toBe(`/sales/${earlier.id}`)
+    const forForm = JSON.stringify(editingRequest(loaded.request, loaded.sale!.form, loaded.sale!.charges, 5))
+    expect(forForm).not.toMatch(/ABCDE1234F|123456789012/)
+    expect(forForm).toContain('"gstRate":0')
+
+    await decide(admin, id, { decision: 'APPROVE', version: 1 })
+    expect(await prisma.inquiry.findUniqueOrThrow({ where: { id: inquiry.id } })).toMatchObject({ status: 'CONVERTED' })
+    const after = (await loadRequest(id, admin))!
+    expect([after.sale, after.history.map((h) => h.action)]).toEqual([null, ['submitted', 'approved']])
+  })
+
+  it('shows a unit on hold in the building view, and the way to it only to those who may open it', async () => {
+    const { admin, neha, ravi, project, units } = await setup()
+    const id = (await post(neha, body(project.id, units[0].id))).body.data.requestId
+    const seen = async (who: Person) => {
+      const res = await call(() => import('@/app/api/projects/[id]/building-view/route'), 'GET', who, { id: project.id })
+      const all = res.body.wings[0].floors[0].units as { id: string; status: string; requestId: string | null }[]
+      return [units[0].id, units[1].id].map((u) => { const unit = all.find((x) => x.id === u)!; return [unit.status, unit.requestId] })
+    }
+    expect(await seen(neha)).toEqual([['ON_HOLD', id], ['AVAILABLE', null]])
+    expect((await seen(admin))[0]).toEqual(['ON_HOLD', id])
+    expect((await seen(ravi))[0]).toEqual(['ON_HOLD', null])
+  })
 })
