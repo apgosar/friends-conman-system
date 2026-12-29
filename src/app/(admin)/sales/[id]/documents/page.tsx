@@ -134,6 +134,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
         <div className="grid grid-side gap-6">
           <Card>
             <CardHeader title="Generate Documents" actions={<Badge variant={sale.saleType === 'FRESH' ? 'primary' : 'orange'}>{sale.saleType} SALE</Badge>} />
+            {sale.status === 'CANCELLED' ? <Alert variant="info">This sale is closed, so no new documents are made for it. The ones it has stay on record.</Alert> : <>
             <div className="flex dir-col gap-3">
               {payments.notice}
               {sale.saleType === 'FRESH' && generateButton('SALE_AGREEMENT', 'Generate Sale Agreement (DOCX)', 'primary')}
@@ -153,6 +154,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
               </p>
             </div>
             <p className="mt-4 text-sm text-muted">Upload the matching template under the project&apos;s Templates before generating.</p>
+            </>}
           </Card>
 
           <Card>

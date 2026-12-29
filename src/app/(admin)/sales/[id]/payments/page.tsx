@@ -8,6 +8,8 @@ import { auth } from '@/lib/auth'
 import { can } from '@/lib/authz'
 import { withInterestPolicy } from '@/lib/interest'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
+import { MOVED_FROM } from '@/lib/payments/move-payments'
+import { demandsOfClosedSale } from '@/lib/sales/closing'
 import type { PaymentKind } from '@/lib/status'
 import { BackLink, Card, EmptyState, PageHeader, Table } from '@/components/ui'
 
@@ -23,7 +25,7 @@ export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/pay
       unit: true,
       project: true,
       paymentSchedules: {
-        include: { milestone: true, payments: true, interestWaivers: true },
+        include: { milestone: true, payments: { include: { movedFrom: MOVED_FROM } }, interestWaivers: true },
         orderBy: SCHEDULE_ORDER
       },
       paymentProofs: { orderBy: { createdAt: 'desc' }, include: { buyer: { select: { fullName: true } } } },
@@ -31,7 +33,9 @@ export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/pay
   })
   
   if (!sale) notFound()
-  const schedulesWithPolicy = withInterestPolicy(plain(sale.paymentSchedules), sale.project)
+  const closed = sale.status === 'CANCELLED' || !!sale.deletedAt
+  const demands = plain(sale.paymentSchedules)
+  const schedulesWithPolicy = closed ? demandsOfClosedSale(demands) : withInterestPolicy(demands, sale.project)
 
   return (
     <>
@@ -57,7 +61,7 @@ export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/pay
                 <tr><th>Description</th><th>Status</th><th>Due Date</th><th>Principal Due</th><th>GST Due</th><th>Total Received</th><th>Actions</th></tr>
               </thead>
               <tbody>
-                {schedulesWithPolicy.map((schedule) => <PaymentScheduleRow key={schedule.id} schedule={schedule} allSchedules={schedulesWithPolicy} saleId={sale.id} canWaive={canWaive} canReverse={canReverse} />)}
+                {schedulesWithPolicy.map((schedule) => <PaymentScheduleRow key={schedule.id} schedule={schedule} allSchedules={schedulesWithPolicy} saleId={sale.id} canWaive={canWaive && !closed} canReverse={canReverse && !closed} />)}
               </tbody>
             </Table>
           )}

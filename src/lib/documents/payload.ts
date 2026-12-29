@@ -80,7 +80,17 @@ export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocu
   const payments = allPayments.filter((p) => !isTdsPayment(p))
   const tdsAdjusted = allPayments.filter(isTdsPayment).reduce((total, p) => total + Number(p.amount), 0)
   const receivedTotal = payments.reduce((total, p) => total + Number(p.amount) + Number(p.gstPaid) + Number(p.interestPaid ?? 0), 0)
-  const receipts = payments.map((p, i) => ({
+  // A payment carried over from another unit is one row with its real amount, however many demands of this unit it was spread over
+  const asPaid = new Map<string, typeof payments>()
+  for (const p of payments) {
+    const key = p.movedFromId ? p.receiptNumber || p.movedFromId : p.id
+    asPaid.set(key, [...(asPaid.get(key) ?? []), p])
+  }
+  const receipts = [...asPaid.values()].map((parts) => ({
+    ...parts[0],
+    milestoneName: [...new Set(parts.map((p) => p.milestoneName))].join(', '),
+    amount: sumRupees(parts.map((p) => p.amount)), gstPaid: sumRupees(parts.map((p) => p.gstPaid)), interestPaid: sumRupees(parts.map((p) => p.interestPaid ?? 0)),
+  })).map((p, i) => ({
     index: i + 1,
     milestone: p.milestoneName,
     kind: paymentKindLabel(p),

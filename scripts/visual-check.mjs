@@ -15,7 +15,8 @@
 //
 //   PATHS='["/projects"]'     check only these pages (signed in) instead
 //   EXTRA_PATHS='["/receivables?bucket=30plus"]'   pages to check as well (variants a page.tsx cannot tell); {project} in
-//                             one stands for the first project on /projects: "/dashboard?project={project}"
+//                             one stands for the first project on /projects: "/dashboard?project={project}", and {cancelled}
+//                             and {switched} for the first such sale on /sales: "/sales/{cancelled}"
 //   VIEWPORTS=phone,tablet    only these sizes (small, android, phone, window, tablet, desktop)
 //   IDS=3                     how many ids to open for a page with an [id]
 //   REQUIRE_DATA=1            fail when a page with an [id] has nothing to open (use on seeded data)
@@ -163,25 +164,33 @@ async function signIn(browser) {
 }
 
 // /projects/[id]/units → the first IDS projects linked from /projects (a link, or a row with data-href)
-async function expand(page, pattern, cache) {
+async function expand(page, pattern, cache, list) {
   const segs = pattern.split('/').filter(Boolean)
   const at = segs.findIndex(isDynamic)
   if (at === -1) return [pattern]
   if (segs.filter(isDynamic).length > 1) { problems.push({ name: '-', path: pattern, flag: 'more than one [param]: teach scripts/visual-check.mjs where to find the values' }); return [] }
   const parent = '/' + segs.slice(0, at).join('/')
-  if (!cache.has(parent)) {
+  const from = list ?? parent // the page whose links are followed
+  if (!cache.has(from)) {
     const staticChildren = new Set(routes.map((r) => r.path.split('/').filter(Boolean)).filter((s) => s.length > at && s.slice(0, at).join('/') === segs.slice(0, at).join('/') && !isDynamic(s[at])).map((s) => s[at]))
-    await page.goto(parent, { waitUntil: 'networkidle', timeout: 60000 })
+    await page.goto(from, { waitUntil: 'networkidle', timeout: 60000 })
     const hrefs = await page.$$eval('a[href], [data-href]', (els) => els.map((e) => e.getAttribute('href') ?? e.getAttribute('data-href')))
     const ids = [...new Set(hrefs.map((h) => h?.startsWith(parent + '/') ? h.slice(parent.length + 1).split(/[/?#]/)[0] : null).filter((id) => id && !staticChildren.has(id)))]
-    cache.set(parent, ids.slice(0, IDS))
+    cache.set(from, ids.slice(0, IDS))
   }
-  const ids = cache.get(parent)
+  const ids = cache.get(from)
   if (ids.length === 0) {
-    if (REQUIRE_DATA) problems.push({ name: '-', path: pattern, flag: `nothing to open: no link to ${parent}/<id> on ${parent}` })
+    if (REQUIRE_DATA) problems.push({ name: '-', path: pattern, flag: `nothing to open: no link to ${parent}/<id> on ${from}` })
     else console.log(`-       ${pattern.padEnd(48)} skipped (no data to open)`)
   }
   return ids.map((id) => '/' + segs.map((s, i) => (i === at ? id : s)).join('/'))
+}
+
+// What a {name} in EXTRA_PATHS stands for: the first id linked from `list`
+const PLACEHOLDERS = {
+  project: { pattern: '/projects/[id]' },
+  cancelled: { pattern: '/sales/[id]', list: '/sales?status=cancelled' },
+  switched: { pattern: '/sales/[id]', list: '/sales?status=switched' },
 }
 
 mkdirSync(OUT, { recursive: true })
@@ -196,8 +205,10 @@ else {
   for (const r of routes.filter((r) => r.signedIn)) signedIn.push(...(await expand(scout, r.path, cache)))
 }
 for (const path of JSON.parse(process.env.EXTRA_PATHS ?? '[]')) {
-  if (!path.includes('{project}')) signedIn.push(path)
-  else signedIn.push(...(await expand(scout, '/projects/[id]', cache)).slice(0, 1).map((project) => path.replace('{project}', project.split('/').pop())))
+  const name = /\{(\w+)\}/.exec(path)?.[1]
+  if (!name) { signedIn.push(path); continue }
+  if (!PLACEHOLDERS[name]) throw new Error(`EXTRA_PATHS: {${name}} is not known. Use one of ${Object.keys(PLACEHOLDERS).map((n) => `{${n}}`).join(', ')}`)
+  signedIn.push(...(await expand(scout, PLACEHOLDERS[name].pattern, cache, PLACEHOLDERS[name].list)).slice(0, 1).map((found) => path.replace(`{${name}}`, found.split('/').pop())))
 }
 const signedOut = process.env.PATHS ? [] : routes.filter((r) => !r.signedIn && !r.buyer && !r.path.split('/').some(isDynamic)).map((r) => r.path)
 // The portal's tabs are one page, so each is opened by its ?tab= (the list is read from src/lib/portal/tabs.ts).

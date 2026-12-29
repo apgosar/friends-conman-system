@@ -58,7 +58,12 @@ function Received({ money, projectId, thisMonth }: { money: DashboardMoney; proj
       label={`Received in ${formatMonthName(thisMonth)}`}
       value={formatRupeesCompact(money.receivedThisMonth)}
       exact={formatCurrency(money.receivedThisMonth)}
-      note={money.paidPercent !== null && `Of ${formatRupeesCompact(money.fellDueThisMonth)} that fell due this month, ${money.paidPercent === 100 ? 'all' : `${money.paidPercent}%`} is paid`}
+      note={(money.paidPercent !== null || money.refundedThisMonth > 0) && (
+        <>
+          {money.refundedThisMonth > 0 && <div className="font-semibold">{formatRupeesCompact(money.refundedThisMonth)} refunded</div>}
+          {money.paidPercent !== null && <div>{`Of ${formatRupeesCompact(money.fellDueThisMonth)} that fell due this month, ${money.paidPercent === 100 ? 'all' : `${money.paidPercent}%`} is paid`}</div>}
+        </>
+      )}
       icon={<CircleCheck />}
       accent="var(--color-success)"
       href={inProject('/payments', projectId)}

@@ -7,7 +7,7 @@ import { daysOverdue, outstandingAmount, OUTSTANDING_PAYMENTS } from '@/lib/rece
 import { formatMonthYear } from '@/lib/format'
 import { fromPaise } from '@/lib/money'
 import { isOfflineCharge } from '@/lib/payment-plans'
-import { MONEY_RECEIVED, RECEIVED_PARTS, receivedPaise } from '@/lib/payments/received'
+import { MONEY_RECEIVED, RECEIVED_PARTS, receivedPaise, refundsPaidIn } from '@/lib/payments/received'
 
 export async function GET() {
   const guard = await requireRole('admin')
@@ -93,6 +93,7 @@ export async function GET() {
     })
 
     const totalCollected = fromPaise(payments.reduce((s, p) => s + receivedPaise(p), 0))
+    const totalRefunded = Number((await prisma.refund.aggregate({ where: refundsPaidIn(undefined), _sum: { amount: true } }))._sum.amount ?? 0)
 
     // Payment mode breakdown, added up in paise
     const paymentByMode: Record<string, number> = {}
@@ -144,6 +145,7 @@ export async function GET() {
         soldUnits,
         unsoldInventoryValue,
         totalCollected,
+        totalRefunded,
         overdueAmount,
       },
       monthlySales: Object.values(monthlySales),

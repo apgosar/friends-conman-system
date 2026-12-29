@@ -131,6 +131,7 @@ describe('what moves with a project', () => {
     for (const m of TABLES.map((t) => models.find((x) => x.name === t.model)!)) {
       for (const f of m.fields.filter((x) => x.kind === 'object' && (x.relationFromFields?.length ?? 0) > 0)) {
         const parent = order.indexOf(f.type)
+        if (f.type === m.name) continue // a moved payment points at another payment: the import writes the older ones first
         if (parent === -1) continue // company: handled before the tables are written
         expect(parent, `${m.name} -> ${f.type}`).toBeLessThan(order.indexOf(m.name))
       }

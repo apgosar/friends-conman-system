@@ -37,7 +37,7 @@ export interface ImportPreview {
   notes: string[]
 }
 
-/** Numbers this server already uses would clash: the project's own, or a sale or receipt number of another project with the same short code. */
+/** Numbers this server already uses would clash: the project's own, or a sale, receipt or refund number of another project with the same short code. */
 async function findConflicts(parsed: ParsedBundle): Promise<string[]> {
   const project = parsed.tables.project[0]
   if (await prisma.project.findUnique({ where: { id: text(project.id) }, select: { id: true } })) return ['This project is already on this server']
@@ -46,6 +46,8 @@ async function findConflicts(parsed: ParsedBundle): Promise<string[]> {
   if (sales.length > 0) conflicts.push(`${plural(sales.length, 'sale number')} of this project ${sales.length === 1 ? 'is' : 'are'} already used here, for example ${sales.slice(0, 3).map((s) => s.saleNumber).join(', ')}. Another project on this server has the same short code`)
   const receipts = await prisma.payment.findMany({ where: { receiptNumber: { in: parsed.tables.payment.map((p) => text(p.receiptNumber)) } }, select: { receiptNumber: true } })
   if (receipts.length > 0) conflicts.push(`${plural(receipts.length, 'receipt number')} of this project ${receipts.length === 1 ? 'is' : 'are'} already used here, for example ${receipts.slice(0, 3).map((p) => p.receiptNumber).join(', ')}`)
+  const refunds = await prisma.refund.findMany({ where: { refundNumber: { in: parsed.tables.refund.map((r) => text(r.refundNumber)) } }, select: { refundNumber: true } })
+  if (refunds.length > 0) conflicts.push(`${plural(refunds.length, 'refund number')} of this project ${refunds.length === 1 ? 'is' : 'are'} already used here, for example ${refunds.slice(0, 3).map((r) => r.refundNumber).join(', ')}`)
   return conflicts
 }
 
@@ -110,12 +112,13 @@ export interface ImportResult {
 
 interface Creator { createMany(args: { data: Row[] }): Promise<{ count: number }> }
 
-/** Keeps sale and receipt numbering ahead of the numbers that came in, so the next sale here cannot reuse one. */
+/** Keeps sale, receipt and refund numbering ahead of the numbers that came in, so the next sale here cannot reuse one. */
 function highestNumbers(parsed: ParsedBundle): Map<string, number> {
   const highest = new Map<string, number>()
   const note = (key: string, n: number) => { if (n > (highest.get(key) ?? 0)) highest.set(key, n) }
   for (const s of parsed.tables.sale) { const m = /^(.+)-(\d+)$/.exec(text(s.saleNumber)); if (m) note(`sale:${m[1]}`, Number(m[2])) }
   for (const p of parsed.tables.payment) { const m = /^RCP-(.+)-(\d+)$/.exec(text(p.receiptNumber)); if (m) note(`receipt:${m[1]}`, Number(m[2])) }
+  for (const r of parsed.tables.refund) { const m = /^RFD-(.+)-(\d+)$/.exec(text(r.refundNumber)); if (m) note(`refund:${m[1]}`, Number(m[2])) }
   return highest
 }
 
@@ -193,6 +196,8 @@ export async function importProject(parsed: ParsedBundle, records: AsyncGenerato
           for (const column of t.pii ?? []) if (typeof out[column] === 'string' && out[column]) out[column] = encryptPii(out[column] as string)
           return out
         })
+        // a payment moved with a buyer who switched units points at the payment it came from, which was there first
+        if (t.delegate === 'payment') rows.sort((a, b) => new Date(text(a.createdAt)).getTime() - new Date(text(b.createdAt)).getTime())
         const delegate = (tx as unknown as Record<string, Creator>)[t.delegate]
         for (let i = 0; i < rows.length; i += BATCH_ROWS) await delegate.createMany({ data: rows.slice(i, i + BATCH_ROWS) })
         counts[t.delegate] = rows.length

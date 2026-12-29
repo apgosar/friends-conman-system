@@ -38,6 +38,7 @@ export const POST = route('admin', async ({ body }) => {
 
   const sale = await loadSaleForDocument(saleId)
   if (!sale) throw fail('notFound', 'Sale not found')
+  if (sale.status === 'CANCELLED') throw fail('conflict', 'This sale is closed, so no new documents are made for it. The ones it has stay on record')
   // Where each new document is opened from, under a name people recognise (see documentFileUrl)
   const naming = { projectName: sale.project.name, unitNumber: sale.unit.unitNumber, buyers: [...sale.buyers].sort((a, b) => a.sequence - b.sequence) }
 

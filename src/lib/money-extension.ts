@@ -50,6 +50,8 @@ export const moneyExtension = Prisma.defineExtension({
       gstPaid: required('gstPaid'),
       interestPaid: required('interestPaid'),
     },
+    saleClosure: { refundPrincipal: required('refundPrincipal'), refundGst: required('refundGst') },
+    refund: { amount: required('amount') },
     interestAccrual: { principalBase: required('principalBase'), amount: required('amount') },
     interestWaiver: { amount: required('amount') },
     projectCharge: { amount: required('amount') },

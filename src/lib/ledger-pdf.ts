@@ -2,9 +2,10 @@ import { floorLabel } from '@/lib/building-structure'
 import { prisma } from '@/lib/db'
 import { formatCurrency, formatDate, formatMoney } from '@/lib/format'
 import { escapeHtml } from '@/lib/html-escape'
-import { buildSaleLedger, type LedgerSaleInput, type SaleLedger } from '@/lib/ledger'
+import { buildSaleLedger, closingCards, type LedgerSaleInput, type SaleLedger } from '@/lib/ledger'
 import { applyPdfLetterhead, detectLetterheadMargins, loadLetterhead } from '@/lib/letterhead'
 import { SCHEDULE_ORDER } from '@/lib/payment-plans'
+import { MOVED_FROM } from '@/lib/payments/move-payments'
 import { renderHtmlToPdf } from '@/lib/pdf/renderer'
 import { OFFLINE_CHARGE_STATEMENT_NOTE } from '@/lib/sale-summary'
 import { formatPhoneList } from '@/lib/phone'
@@ -41,11 +42,13 @@ export async function loadSaleForLedger(saleId: string) {
       paymentSchedules: {
         include: {
           milestone: true,
-          payments: true,
+          payments: { include: { movedFrom: MOVED_FROM } },
           interestWaivers: true,
         },
         orderBy: SCHEDULE_ORDER,
       },
+      closure: { include: { newSale: { select: { id: true, saleNumber: true, unit: { select: { unitNumber: true } } } } } },
+      refunds: { orderBy: [{ refundDate: 'asc' }, { createdAt: 'asc' }] },
     },
   })
 }
@@ -125,6 +128,23 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
   const balanceValue = summary.closingBalance < 0
     ? `${formatCurrency(Math.abs(summary.closingBalance))} Cr`
     : formatCurrency(summary.closingBalance)
+
+  const card = (label: string, value: string, sub: string, tone = '', highlight = false) => `
+            <div class="summary-card${highlight ? ' highlight' : ''}">
+              <div>
+                <div class="meta-label">${e(label)}</div>
+                <div class="summary-val${tone && ` ${tone}`}">${e(value)}</div>
+              </div>
+              <div class="sub">${sub}</div>
+            </div>`
+  const cardsHtml = summary.closing
+    ? closingCards(summary.closing).map((c) => card(c.label, formatCurrency(c.amount), e(c.note ?? ''), c.owed ? 'due' : '', c.owed)).join('')
+    : [
+        card('Total Billed', formatCurrency(summary.totalDebits), billedSub),
+        card('Total Received', formatCurrency(summary.totalCredits), receivedSub, 'credit'),
+        card(balanceLabel, balanceValue, balanceSub, summary.closingBalance > 0 ? 'due' : 'credit', true),
+        card('Upcoming Milestones', formatCurrency(summary.upcomingAmount), `Agreement: ${e(formatCurrency(summary.agreementValue))}`),
+      ].join('')
 
   const rowsHtml = entries.length === 0
     ? `<tr><td colspan="6" class="empty">No demands or payments recorded yet.</td></tr>`
@@ -208,6 +228,9 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
     .tag-tds { background: #e0f2fe; color: #075985; }
     .tag-interest { background: #fee2e2; color: #991b1b; }
     .tag-waiver { background: #f1f5f9; color: #475569; }
+    .tag-cancelled { background: #fee2e2; color: #991b1b; }
+    .tag-switched { background: #ffedd5; color: #9a3412; }
+    .tag-refund { background: #e0f2fe; color: #075985; }
     .ledger-table .total-row td { background: #f1f5f9; font-weight: 700; border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a; color: #0f172a; }
     .empty { text-align: center; color: #64748b; padding: 18px; }
     .note { font-size: 9.5px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 8px; }
@@ -249,35 +272,7 @@ export function buildLedgerHtml(sale: LedgerHtmlInput, ledger: SaleLedger, lette
             </div>
           </div>
 
-          <div class="summary-strip">
-            <div class="summary-card">
-              <div>
-                <div class="meta-label">Total Billed</div>
-                <div class="summary-val">${e(formatCurrency(summary.totalDebits))}</div>
-              </div>
-              <div class="sub">${billedSub}</div>
-            </div>
-            <div class="summary-card">
-              <div>
-                <div class="meta-label">Total Received</div>
-                <div class="summary-val credit">${e(formatCurrency(summary.totalCredits))}</div>
-              </div>
-              <div class="sub">${receivedSub}</div>
-            </div>
-            <div class="summary-card highlight">
-              <div>
-                <div class="meta-label">${e(balanceLabel)}</div>
-                <div class="summary-val ${summary.closingBalance > 0 ? 'due' : 'credit'}">${e(balanceValue)}</div>
-              </div>
-              <div class="sub">${balanceSub}</div>
-            </div>
-            <div class="summary-card">
-              <div>
-                <div class="meta-label">Upcoming Milestones</div>
-                <div class="summary-val">${e(formatCurrency(summary.upcomingAmount))}</div>
-              </div>
-              <div class="sub">Agreement: ${e(formatCurrency(summary.agreementValue))}</div>
-            </div>
+          <div class="summary-strip">${cardsHtml}
           </div>
 
           <table class="ledger-table">

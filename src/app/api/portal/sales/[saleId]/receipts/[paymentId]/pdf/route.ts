@@ -8,8 +8,8 @@ import { isTdsPayment } from '@/lib/status'
 // GET /api/portal/sales/[saleId]/receipts/[paymentId]/pdf?download=1
 export const GET = portalRoute<{ saleId: string; paymentId: string }>(async ({ req, params, requireOwnedSale }) => {
   requireOwnedSale(params.saleId)
-  const found = await loadPaymentForReceipt(params.paymentId)
-  if (!found?.schedule?.sale || found.saleId !== params.saleId || found.deletedAt) {
+  const found = await loadPaymentForReceipt(params.paymentId, params.saleId)
+  if (!found?.schedule?.sale || found.deletedAt) {
     throw fail('notFound', 'Receipt not found')
   }
   if (isTdsPayment(found)) {

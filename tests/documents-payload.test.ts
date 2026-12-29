@@ -106,6 +106,19 @@ describe('sale agreement figures', () => {
     expect(p.balanceAfterAdvance).toBe('9,30,000.00')
     expect(p.balancePayable).toBe('9,20,000.00') // less the 10,000 TDS
   })
+  it('lists a payment that came from another unit once, with the amount the buyer paid, though it fills two demands here', () => {
+    const moved = (id: string, amount: number, gstPaid: number, receiptNumber: string | null, movedFromId: string) =>
+      ({ id, amount, gstPaid, receiptNumber, movedFromId, paymentDate: at('2026-01-10'), createdAt: at('2026-01-10'), bankName: 'HDFC', referenceNumber: `UTR-${movedFromId}`, deletedAt: null })
+    const { receipts, receivedTotal } = buildSalePayload({
+      ...flat,
+      paymentSchedules: [
+        schedule({ id: 'a', description: 'Booking', principalAmount: 70000, gstAmount: 3500, payments: [moved('m1', 70000, 0, 'R-1', 'old1'), moved('m2', 0, 3500, null, 'old2')] }),
+        schedule({ id: 'b', description: 'Plinth', principalAmount: 90000, gstAmount: 4500, payments: [moved('m3', 30000.5, 0, 'R-1', 'old1'), moved('m4', 0, 1000, null, 'old2')] }),
+      ],
+    } as any)
+    expect(receipts.map((r) => [r.index, r.milestone, r.kind, r.reference, r.amount])).toEqual([[1, 'Booking, Plinth', 'Principal', 'UTR-old1', '1,00,000.50'], [2, 'Booking, Plinth', 'GST', 'UTR-old2', '4,500.00']])
+    expect(receivedTotal).toBe('1,04,500.50')
+  })
   it('has no receipt rows when nothing is paid', () => {
     expect(buildSalePayload({ ...flat, paymentSchedules: sale.paymentSchedules.slice(1) }).receipts).toEqual([])
   })

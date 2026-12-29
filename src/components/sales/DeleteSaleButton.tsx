@@ -15,7 +15,7 @@ export default function DeleteSaleButton({ saleId }: { saleId: string }) {
   const handleDelete = async () => {
     const ok = await confirm({
       title: 'Delete this sale?',
-      message: 'This permanently deletes the sale and all of its data: buyers, payments and documents. It cannot be undone.',
+      message: 'Delete is only for a sale entered by mistake: it removes the sale and all of its data, with the buyers, payments and documents. It cannot be undone. If the buyer backs out or cannot pay, use Cancel Sale instead, which keeps the record and the refund.',
       confirmLabel: 'Delete sale',
       danger: true,
     })

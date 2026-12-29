@@ -12,6 +12,8 @@ import { checkAgreementPartners } from '@/lib/companies'
 import { formatAadhaar } from '@/lib/buyers'
 import { OTHER_CHARGES_LABEL, computeOtherCharges } from '@/lib/other-charges'
 import { useAgreementPayments, type Demands } from './AgreementPayments'
+import SwitchSummary, { type SwitchedSale } from './SwitchSummary'
+import { previewSwitch } from '@/lib/sales/switch-preview'
 import AgreementPartnerPicker, { defaultPartnerIds, type PartnerChoice } from './AgreementPartnerPicker'
 import { BOOKING_LABEL, STAMP_DUTY_LABEL, catchUpPrincipal, isStandaloneCharge, SALE_TYPE_LABEL, UNIT_TYPE_LABEL, comboLabel, plansFor, schemeOf, unitTypeOfCategory, type PlanSaleType, type PlanSummary } from '@/lib/payment-plans'
 import { scrollToFirstInvalid } from '@/lib/client/forms'
@@ -78,6 +80,9 @@ export interface EditingSale {
   commsEnabled: boolean
 }
 
+/** A buyer who moves to another unit of the project: a new sale, that starts with the buyers and the parking of the old one. */
+export type SwitchingSale = SwitchedSale & Pick<EditingSale, 'projectId' | 'saleType' | 'tenantId' | 'parkingCount' | 'parkingSlotIds' | 'parkingTexts' | 'buyers'>
+
 const emptyBuyer = (): Buyer => ({ fullName: '', panNumber: '', aadhaarNumber: '', address: '', email: '', whatsappNumber: '' })
 
 // ─── Step indicator ──────────────────────────────────────────
@@ -105,7 +110,7 @@ const joinSlots = (slots: ParkingSlot[], field: 'podium' | 'floor' | 'number') =
 
 type Prefill = { inquiryId: string; projectId: string; unitId: string; agreementValue: number; carParking: boolean; buyerName: string; mobileNumber: string } | null
 
-export default function NewSaleWizard({ projects, prefill = null, preselect = null, editing = null, admin = true }: { projects: any[]; prefill?: Prefill; preselect?: { projectId: string; unitId: string } | null; editing?: EditingSale | null; /** Someone who may set up the project and make sales without approval */ admin?: boolean }) {
+export default function NewSaleWizard({ projects, prefill = null, preselect = null, editing = null, switching = null, admin = true }: { projects: any[]; prefill?: Prefill; preselect?: { projectId: string; unitId: string } | null; editing?: EditingSale | null; switching?: SwitchingSale | null; /** Someone who may set up the project and make sales without approval */ admin?: boolean }) {
   const router = useRouter()
   const toast = useToast()
   // `editing` is a sale already made, or a new one that waits for approval (`request`); only the first has demands and payments to keep
@@ -119,11 +124,11 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const clearFieldError = (key: string) => setFieldErrors(prev => (key in prev ? Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)) : prev))
 
   // Step 1 state
-  const [projectId, setProjectId] = useState(editing?.projectId ?? prefill?.projectId ?? preselect?.projectId ?? '')
+  const [projectId, setProjectId] = useState(editing?.projectId ?? switching?.projectId ?? prefill?.projectId ?? preselect?.projectId ?? '')
   const selectedProject = projects.find(p => p.id === projectId)
   const unitsByWing = unitsGroupedByWing(selectedProject?.units ?? [])
-  // Such a sale is sent to an administrator, whoever enters it (the server decides the same)
-  const needsApproval = !!request || (!madeSale && !!selectedProject?.saleApproval)
+  // Such a sale is sent to an administrator, whoever enters it (the server decides the same). Switching a unit is done by an administrator, directly
+  const needsApproval = !!request || (!madeSale && !switching && !!selectedProject?.saleApproval)
   // The payment plan follows the sale type and the kind of unit: its default is chosen, and the user can switch to another plan
   const [planChoice, setPlanChoice] = useState('')
   // Milestone plan (chosen from the project's plans) or date-based (instalments typed here, each raised on its date)
@@ -131,9 +136,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const [planKind, setPlanKind] = useState<PlanKind>(savedPlanKind)
   const dated = planKind === 'DATED'
   const prefillProjectType = projects.find(p => p.id === (prefill?.projectId ?? preselect?.projectId))?.type
-  const [saleType, setSaleType] = useState(editing?.saleType ?? (prefillProjectType && prefillProjectType !== 'MIXED' ? prefillProjectType : 'FRESH'))
+  const [saleType, setSaleType] = useState(editing?.saleType ?? switching?.saleType ?? (prefillProjectType && prefillProjectType !== 'MIXED' ? prefillProjectType : 'FRESH'))
   const [unitId, setUnitId] = useState(editing?.unitId ?? prefill?.unitId ?? preselect?.unitId ?? '')
-  const chosenUnit = selectedProject?.units.find((u: { id: string }) => u.id === unitId) as { category: string; carpetAreaSqft: number } | undefined
+  const chosenUnit = selectedProject?.units.find((u: { id: string }) => u.id === unitId) as { unitNumber: string; category: string; carpetAreaSqft: number } | undefined
   // What the buyer pays besides the price: due with the last milestone, and shown on the review step as one expandable row
   const otherCharges = chosenUnit && selectedProject
     ? computeOtherCharges(selectedProject.charges ?? [], { carpetAreaSqft: chosenUnit.carpetAreaSqft, commercial: chosenUnit.category === 'SHOP' || chosenUnit.category === 'OFFICE' })
@@ -141,20 +146,21 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const planCombo = chosenUnit ? { saleType: (saleType === 'REDEVELOPMENT' ? 'REDEVELOPMENT' : 'FRESH') as PlanSaleType, unitType: unitTypeOfCategory(chosenUnit.category) } : null
   const comboPlans = planCombo ? plansFor<PlanOption>(selectedProject?.paymentPlans ?? [], planCombo) : []
   const paymentPlan = comboPlans.find((p) => p.id === planChoice) ?? comboPlans[0] ?? null
-  const [tenantId, setTenantId] = useState(editing?.tenantId ?? '')
-  const [agreementValue, setAgreementValue] = useState(editing?.agreementValue ?? prefill?.agreementValue ?? 10000000)
+  const [tenantId, setTenantId] = useState(editing?.tenantId ?? switching?.tenantId ?? '')
+  const [agreementValue, setAgreementValue] = useState(editing?.agreementValue ?? prefill?.agreementValue ?? (switching ? 0 : 10000000)) // a switch: the new price has to be typed
   const [bookingAmount, setBookingAmount] = useState<number | ''>(editing?.bookingAmount ?? '')
   // Car parking: how many, whether it is inside the agreement value, and where each one is
   const emptySlot = (): ParkingSlot => ({ podium: '', floor: '', number: '', choice: NO_CHOICE })
   const [parkingSlots, setParkingSlots] = useState<ParkingSlot[]>(() => {
-    if (!editing) return prefill?.carParking ? [emptySlot()] : []
+    const had = editing ?? switching
+    if (!had) return prefill?.carParking ? [emptySlot()] : []
     // The spaces the sale has: from the project's parking list when it has one, else the text that was typed
-    const proj = projects.find(p => p.id === editing.projectId)
+    const proj = projects.find(p => p.id === had.projectId)
     const fields: { key: string }[] = proj?.parkingFields ?? []
-    return Array.from({ length: editing.parkingCount }, (_, i) => {
-      const slot = (proj?.parkingSlots ?? []).find((a: PickSlot) => a.id === editing.parkingSlotIds[i])
+    return Array.from({ length: had.parkingCount }, (_, i) => {
+      const slot = (proj?.parkingSlots ?? []).find((a: PickSlot) => a.id === had.parkingSlotIds[i])
       const pick = slot ? Object.fromEntries(fields.map(f => [f.key, (slot.values[f.key] ?? '').trim() || NO_VALUE])) : {}
-      return { podium: editing.parkingTexts.podium, floor: editing.parkingTexts.floor, number: editing.parkingTexts.number, choice: slot ? { pick, explicit: fields.map(f => f.key) } : NO_CHOICE }
+      return { ...had.parkingTexts, choice: slot ? { pick, explicit: fields.map(f => f.key) } : NO_CHOICE }
     })
   })
   const carParkingCount = parkingSlots.length
@@ -171,7 +177,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const setParkingCount = (n: number) => setParkingSlots(prev => (n <= prev.length ? prev.slice(0, n) : [...prev, ...Array.from({ length: n - prev.length }, emptySlot)]))
   const updateSlot = (i: number, field: 'podium' | 'floor' | 'number', value: string) => setParkingSlots(prev => prev.map((p, k) => (k === i ? { ...p, [field]: value } : p)))
   const [bookingDate, setBookingDate] = useState(editing?.bookingDate ?? new Date().toISOString().split('T')[0])
-  const [buyers, setBuyers] = useState<Buyer[]>(editing ? editing.buyers : [prefill ? { ...emptyBuyer(), fullName: prefill.buyerName, whatsappNumber: prefill.mobileNumber } : emptyBuyer()])
+  const [buyers, setBuyers] = useState<Buyer[]>(editing ? editing.buyers : switching ? switching.buyers : [prefill ? { ...emptyBuyer(), fullName: prefill.buyerName, whatsappNumber: prefill.mobileNumber } : emptyBuyer()])
 
   // Derived financials. GST is chosen here (0 / 5 / 12) and starts at the project's rate; stamp duty starts at the project's %
   // but can be typed as a rupee amount (then the % is worked out) or as a %
@@ -199,6 +205,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState('')
   const [sendRevised, setSendRevised] = useState(true)
+  const [switchNote, setSwitchNote] = useState('')
   // Whether anything that decides the payment plan was changed: if not, the plan stays exactly as saved
   const moneyChanged = !!editing && (unitId !== editing.unitId || saleType !== editing.saleType || agreementValue !== editing.agreementValue || gstRate !== editing.gstRate
     || round2(stampDuty) !== round2(editing.stampDuty) || carParkingCount !== editing.parkingCount || (bookingAmount === '' ? 0 : Number(bookingAmount)) !== (editing.bookingAmount ?? 0))
@@ -433,6 +440,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
     const errs: Record<string, string> = {}
     if (!projectId) errs.project = 'Please select a project'
     if (!unitId) errs.unit = 'Please select a unit'
+    if (switching && !(agreementValue > 0)) errs.price = 'Enter the price of the new unit'
     if (saleType === 'REDEVELOPMENT' && !tenantId) errs.tenant = 'Please link a tenant'
     buyers.forEach((b, i) => {
       if (!b.fullName.trim()) errs[`buyer-${i}-fullName`] = 'Please enter full name'
@@ -551,6 +559,12 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
         await openLastStep(madeSale.saleId)
         return
       }
+      if (switching) {
+        const { data } = await fetchJson(`/api/sales/${switching.saleId}/switch`, jsonRequest('POST', { ...payload, note: switchNote.trim() || undefined }))
+        toast.success(`Switched to ${chosenUnit?.unitNumber}. ${switching.unitNumber} is available again`)
+        await openLastStep(data.saleId)
+        return
+      }
       const data = await fetchJson('/api/sales', jsonRequest('POST', payload))
       if (data.data.requestId) {
         toast.success('Sent for approval')
@@ -608,6 +622,15 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   ].filter(Boolean) : []
   const isValidPlan = dated ? amountsMatch && datedProblems.length === 0 : editing ? amountsMatch : totalPercent === 100 && amountsMatch
 
+  // Switching a unit: what the new unit costs, and what happens to the money, from the plan as it is on the screen
+  const switchDetails = switching && {
+    cost: { price: totalMilestoneAmount, gst: planGst, charges: round2(grandTotal - totalMilestoneAmount - planGst) },
+    preview: previewSwitch(schedules.map(r => ({
+      description: r.description, principalAmount: r.principalAmount, gstAmount: r.gstAmount,
+      dueNow: !!r.isBooking || (!!r.milestoneId && !!paymentPlan?.items.some(i => i.milestoneId === r.milestoneId && i.status === 'COMPLETED')) || (!!r.raiseOn && isInstalment(r) && r.raiseOn <= new Date().toISOString().split('T')[0]),
+    })), switching.paid),
+  }
+
   // ── Render ────────────────────────────────────────────────
   return (
     <div className="max-w-xl mx-auto form-floating">
@@ -643,7 +666,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           {/* Unit Details */}
           <h4 className="mb-5">Unit Details</h4>
           <div className="grid grid-2 gap-4 mb-4">
-            <SelectField label="Project" value={projectId} required error={fieldErrors.project} disabled={!!editing} onChange={e => {
+            <SelectField label="Project" value={projectId} required error={fieldErrors.project} disabled={!!editing || !!switching} onChange={e => {
  clearFieldError('project')
  setProjectId(e.target.value)
  setUnitId('')
@@ -654,9 +677,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
  setStampPctInput(null)
  setStampAmtInput(null)
  }}><option value="">Select project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
-            <SelectField label="Sale Type" required hint={selectedProject ? undefined : 'Select project first'} value={saleType} onChange={e => setSaleType(e.target.value)} disabled={!selectedProject || selectedProject.type !== 'MIXED' || !!madeSale}><option value="FRESH">Fresh Sale</option><option value="REDEVELOPMENT">Redevelopment (PAAA)</option></SelectField>
+            <SelectField label="Sale Type" required hint={selectedProject ? undefined : 'Select project first'} value={saleType} onChange={e => setSaleType(e.target.value)} disabled={!selectedProject || selectedProject.type !== 'MIXED' || !!madeSale || !!switching}><option value="FRESH">Fresh Sale</option><option value="REDEVELOPMENT">Redevelopment (PAAA)</option></SelectField>
             <div className="form-group">
-              <SelectField label="Unit" value={unitId} required hint={selectedProject ? undefined : 'Select project first'} error={fieldErrors.unit} disabled={!selectedProject} onChange={e => { clearFieldError('unit'); setUnitId(e.target.value) }}>
+              <SelectField label={switching ? 'New Unit' : 'Unit'} value={unitId} required hint={selectedProject ? undefined : 'Select project first'} error={fieldErrors.unit} disabled={!selectedProject} onChange={e => { clearFieldError('unit'); setUnitId(e.target.value) }}>
                 <option value="">Select unit</option>
                 {/* Grouped by wing (the unit number already says which wing), in natural order: B-601, B-602 ... B-1001. A project with no wings has nothing to group by */}
                 {unitsByWing.map(([wingName, wingUnits]) => {
@@ -677,7 +700,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
               })()}
             </div>
             {saleType === 'REDEVELOPMENT' && (
-              <SelectField label="Link Tenant" value={tenantId} error={fieldErrors.tenant} onChange={e => { clearFieldError('tenant'); setTenantId(e.target.value) }} required><option value="">Select tenant</option>{selectedProject?.tenants.map((t: any) => (
+              <SelectField label="Link Tenant" disabled={!!switching} value={tenantId} error={fieldErrors.tenant} onChange={e => { clearFieldError('tenant'); setTenantId(e.target.value) }} required><option value="">Select tenant</option>{selectedProject?.tenants.map((t: any) => (
  <option key={t.id} value={t.id}>{t.name} (Old: {t.oldFlatNumber})</option>
  ))}</SelectField>
             )}
@@ -775,7 +798,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           {/* Financials */}
           <h4 className="mb-5">Financials</h4>
           <div className="grid grid-2 gap-4 mb-4">
-            <TextField label="Agreement Value (₹)" required type="number" min={100000} step={1000} value={agreementValue} hint={amountInWords(agreementValue)} onChange={e => setAgreementValue(Number(e.target.value))} />
+            <TextField label="Agreement Value (₹)" required type="number" min={100000} step={1000} value={switching ? agreementValue || '' : agreementValue} error={fieldErrors.price} hint={amountInWords(agreementValue) || (switching ? `${switching.unitNumber} was sold for ${fmt(switching.cost.price)}` : undefined)} onChange={e => { clearFieldError('price'); setAgreementValue(Number(e.target.value)) }} />
             <SelectField label="GST" value={String(gstRate)} onChange={e => setGstRateChoice(Number(e.target.value))}>
               {GST_RATE_OPTIONS.map(r => <option key={r} value={r}>{r}%</option>)}
             </SelectField>
@@ -1091,6 +1114,16 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
             <Alert variant="info" className="mb-4">New sales of {selectedProject?.name} are checked by an administrator first. The unit is on hold until then, and nothing is sent to the buyers.</Alert>
           )}
 
+          {switching && switchDetails && (
+            <>
+              <SwitchSummary from={switching} unitNumber={chosenUnit?.unitNumber ?? 'the new unit'} cost={switchDetails.cost} preview={switchDetails.preview} />
+              <Alert variant="info" className="mb-4">
+                When you confirm, the sale of {switching.unitNumber} is closed and kept on record, {switching.unitNumber} is available again, and a new sale is made for {chosenUnit?.unitNumber}. Nothing is sent to the buyers until you turn communication on.
+              </Alert>
+              <div className="mb-4"><TextareaField label="Note" rows={2} maxLength={500} value={switchNote} onChange={e => setSwitchNote(e.target.value)} placeholder="Optional, e.g. Family needs a bigger flat" /></div>
+            </>
+          )}
+
           {madeSale && (
             <div className="panel mb-4 flex dir-col gap-3">
               <TextField label="Why is the sale being changed?" required value={reason} error={reasonError || undefined} onChange={e => { setReason(e.target.value); setReasonError('') }} placeholder="e.g. Agreement value entered wrongly" hint="Kept in the audit log" />
@@ -1107,7 +1140,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                 ? generating ? 'Saving...' : admin && !request.sentBack ? 'Save corrections' : 'Send for approval'
                 : needsApproval
                 ? generating ? 'Sending...' : 'Send for approval'
-                : generating ? (madeSale ? 'Saving...' : 'Creating Sale...') : madeSale ? 'Save changes' : <>Confirm &amp; Continue <ArrowRight /></>}
+                : generating ? (madeSale ? 'Saving...' : switching ? 'Switching...' : 'Creating Sale...') : madeSale ? 'Save changes' : switching ? `Switch to ${chosenUnit?.unitNumber ?? 'the new unit'}` : <>Confirm &amp; Continue <ArrowRight /></>}
             </Button>
           </div>
         </div>
@@ -1125,10 +1158,12 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           {!generatedDoc ? (
             <div className="centered-panel">
               <div className="big-icon mb-4" aria-hidden="true"><PartyPopper /></div>
-              <h2 className="mb-2">{editing ? 'Sale Updated' : 'Sale Created Successfully!'}</h2>
+              <h2 className="mb-2">{editing ? 'Sale Updated' : switching ? `Switched to ${chosenUnit?.unitNumber}` : 'Sale Created Successfully!'}</h2>
               <p className="text-muted mb-8">
                 {editing
                   ? 'The changes are saved. The agreement made earlier does not change: generate it again if it should show the new details.'
+                  : switching
+                  ? `The payments are on the new sale, and ${switching.unitNumber} is available again. Now generate the agreement for the new unit: it lists the payments that moved across.`
                   : `The sale has been recorded with all ${schedules.length} payment milestones. Now generate the agreement document.`}
               </p>
               {payments.notice && <div className="mb-6">{payments.notice}</div>}

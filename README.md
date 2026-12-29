@@ -15,6 +15,12 @@ A comprehensive Real Estate Construction & Sales Management platform built for m
 * **On record**: who entered it, who approved it and when, what was corrected and every note. Staff are told by email and WhatsApp.
 * **Payment first**: before a draft agreement is made with no payment recorded, the app suggests recording it, so the agreement lists it.
 
+### 🔁 Cancelling a Sale, Switching a Unit
+* **Cancel a sale** when a buyer backs out or cannot pay: the unit is available again, demands and reminders stop, and the receipts and documents stay on record with who cancelled it, when and why. (Delete is only for a sale entered by mistake.)
+* **Refunds**: how much of the principal and the GST goes back is agreed once, then each refund is recorded as it is paid, in parts if needed, with its own number.
+* **Switch a unit** when a buyer moves to another unit of the project: a new sale is made for it, every payment moves across with its date, bank and receipt number, and the old unit is available again. If the new unit costs less than was paid, the difference is a refund to pay.
+* **Past months never change**: money received stays in its month, and a refund shows in the month it is paid.
+
 ### 💰 Financials & Payment Schedules
 * **Dynamic Payment Plans**: Generate customized payment schedules based on a percentage of the total Agreement Value linked to construction milestones.
 * **Payment Recording**: Securely record payments (NEFT, UPI, Cheque), automatically calculating the split between Principal and GST.

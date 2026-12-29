@@ -27,6 +27,7 @@ export const SALE_STATUS: Record<string, StatusStyle & { description: string }> 
   ALL_PAID:           { label: 'All Paid',           badge: 'badge-success', description: 'Every demand in the payment schedule is fully paid.' },
   HANDOVER_COMPLETED: { label: 'Handover Completed', badge: 'badge-muted',   description: 'Possession handed over to the buyer (handover date recorded).' },
   CANCELLED:          { label: 'Cancelled',          badge: 'badge-danger',  description: 'Sale cancelled; the unit was released.' },
+  SWITCHED:           { label: 'Switched',           badge: 'badge-orange',  description: 'The buyer moved to another unit; this one was released.' }, // stored as CANCELLED: see shownSaleStatus in lib/sales/closing.ts
 }
 
 /** The same stages in a buyer's words (Customer Portal). */
@@ -177,6 +178,7 @@ export const SCHEDULE_STATUS: Record<string, StatusStyle> = {
   OVERDUE_30:     { label: 'Overdue (≤30d)',  badge: 'badge-danger' },
   OVERDUE_30PLUS: { label: 'Overdue (30d+)',  badge: 'badge-danger' },
   PAID:           { label: 'Paid',            badge: 'badge-success' },
+  CLOSED:         { label: 'Stopped',         badge: 'badge-muted' }, // only shown, never stored: a demand of a closed sale (demandsOfClosedSale in lib/sales/closing.ts)
 }
 /** A payment stage in a buyer's words (Customer Portal): how many days late is written beside it, so one Overdue is enough. */
 export const BUYER_SCHEDULE_STATUS: Record<string, StatusStyle> = {
@@ -282,6 +284,11 @@ export const LEDGER_ENTRY_KIND: Record<string, StatusStyle> = {
   TDS:      { label: 'TDS',      badge: 'badge-info' },
   INTEREST: { label: 'Interest', badge: 'badge-danger' },
   WAIVER:   { label: 'Waiver',   badge: 'badge-muted' },
+  // After a sale was cancelled or switched
+  CANCELLED: { label: 'Cancelled',    badge: 'badge-muted' },
+  SWITCHED:  { label: 'Switched',     badge: 'badge-muted' },
+  KEPT:      { label: 'Not refunded', badge: 'badge-muted' },
+  REFUND:    { label: 'Refund',       badge: 'badge-info' },
 }
 
 // ── Construction milestones & KYC ──────────────────────────────────────────────

@@ -72,45 +72,45 @@ model Inquiry {
 // ─────────────────────────────────────────────
 
 model Project {
-  id                   String    @id @default(cuid())
-  name                 String
-  reraNumber           String?
+  id                     String    @id @default(cuid())
+  name                   String
+  reraNumber             String?
   /// Overrides the company's contact numbers for this project (empty = use the company's)
-  contactNumbers       String?
-  address              String
-  city                 String
-  state                String    @default("Maharashtra")
-  type                 String    @default("FRESH")
-  status               String    @default("PLANNING")
-  launchDate           DateTime?
-  expectedCompletion   DateTime?
-  companyId            String
-  stampDutyPercent     Float     @default(6)
-  regChargesPercent    Float     @default(1)
-  regChargesCap        Decimal?  @default(30000) @db.Decimal(15, 2) // registration fee is regChargesPercent of the agreement value, but never more than this (empty = no cap)
-  regParkingCharges    Decimal   @default(20000) @db.Decimal(15, 2) // extra registration fee when a car park is included
-  gstRatePercent       Float     @default(5)
-  tdsRatePercent       Float     @default(1)
-  demandDueDays        Int       @default(14) // a milestone demand (and stamp duty / registration) falls due this many days after it is raised
-  singleWing           Boolean   @default(false) // one building with no wings: no wing name is shown anywhere for the project (flats are numbered 101, 102…)
-  bookingDueDays       Int       @default(15) // the booking amount falls due this many days after the sale is created
-  interestRatePercent  Float     @default(12) // simple interest per annum on overdue demands
+  contactNumbers         String?
+  address                String
+  city                   String
+  state                  String    @default("Maharashtra")
+  type                   String    @default("FRESH")
+  status                 String    @default("PLANNING")
+  launchDate             DateTime?
+  expectedCompletion     DateTime?
+  companyId              String
+  stampDutyPercent       Float     @default(6)
+  regChargesPercent      Float     @default(1)
+  regChargesCap          Decimal?  @default(30000) @db.Decimal(15, 2) // registration fee is regChargesPercent of the agreement value, but never more than this (empty = no cap)
+  regParkingCharges      Decimal   @default(20000) @db.Decimal(15, 2) // extra registration fee when a car park is included
+  gstRatePercent         Float     @default(5)
+  tdsRatePercent         Float     @default(1)
+  demandDueDays          Int       @default(14) // a milestone demand (and stamp duty / registration) falls due this many days after it is raised
+  singleWing             Boolean   @default(false) // one building with no wings: no wing name is shown anywhere for the project (flats are numbered 101, 102…)
+  bookingDueDays         Int       @default(15) // the booking amount falls due this many days after the sale is created
+  interestRatePercent    Float     @default(12) // simple interest per annum on overdue demands
   /// Interest on late demands: switched on, days of grace after the due date, what a payment clears first (INTEREST_FIRST | PRINCIPAL_FIRST), and whether a demand letter shows it (WHEN_ACCRUED | ALWAYS | NEVER)
-  interestEnabled      Boolean   @default(true)
-  interestGraceDays    Int       @default(7)
-  interestDefaultOrder String    @default("INTEREST_FIRST")
-  interestOnDemand     String    @default("WHEN_ACCRUED")
-  carParkingCharges    Decimal   @default(500000) @db.Decimal(15, 2) // Default car parking price from project template
-  carParkingIncluded   Boolean   @default(false) // parking is part of the agreement value: new sales carry no parking charge
-  milestoneOrderManual Boolean   @default(false) // a super-admin set the milestone order by hand: plan changes no longer re-sort it
-  saleApproval         Boolean   @default(false) // every new sale waits until an administrator approves it (see SaleRequest)
-  paymentPlanOptOuts   String[]  @default([]) // sale type + unit type combinations this project will not sell ("REDEVELOPMENT:COMMERCIAL"), so no payment plan is asked for
+  interestEnabled        Boolean   @default(true)
+  interestGraceDays      Int       @default(7)
+  interestDefaultOrder   String    @default("INTEREST_FIRST")
+  interestOnDemand       String    @default("WHEN_ACCRUED")
+  carParkingCharges      Decimal   @default(500000) @db.Decimal(15, 2) // Default car parking price from project template
+  carParkingIncluded     Boolean   @default(false) // parking is part of the agreement value: new sales carry no parking charge
+  milestoneOrderManual   Boolean   @default(false) // a super-admin set the milestone order by hand: plan changes no longer re-sort it
+  saleApproval           Boolean   @default(false) // every new sale waits until an administrator approves it (see SaleRequest)
+  paymentPlanOptOuts     String[]  @default([]) // sale type + unit type combinations this project will not sell ("REDEVELOPMENT:COMMERCIAL"), so no payment plan is asked for
   /// Proposed 2D building elevation/render shown in the Customer Portal's construction progress view, with Plinth and Roofline vertical % markers
   elevationImageUrl      String?
   elevationPlinthPercent Float     @default(85)
   elevationRoofPercent   Float     @default(10)
   createdAt              DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  updatedAt              DateTime  @updatedAt
 
   wings         Wing[]
   unitTypes     UnitType[]
@@ -239,8 +239,8 @@ model Unit {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  floor     Floor     @relation(fields: [floorId], references: [id], onDelete: Cascade)
-  unitType  UnitType? @relation(fields: [unitTypeId], references: [id], onDelete: SetNull)
+  floor     Floor         @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  unitType  UnitType?     @relation(fields: [unitTypeId], references: [id], onDelete: SetNull)
   sales     Sale[]
   requests  SaleRequest[]
   inquiries Inquiry[]
@@ -325,6 +325,9 @@ model Sale {
   loans             Loan[]
   parkingSlots      ParkingSlot[]
   request           SaleRequest? // the approval it was made from, when the project asks for one
+  closure           SaleClosure?       @relation("ClosedSale") // set once it is cancelled, or closed because the buyer switched to another unit
+  switchedFrom      SaleClosure?       @relation("NewSale") // the closed sale the buyer came from
+  refunds           Refund[]
 
   @@index([projectId])
   @@index([unitId])
@@ -360,6 +363,55 @@ model SaleRequest {
   @@index([unitId])
   @@index([status])
   @@map("sale_requests")
+}
+
+// ─────────────────────────────────────────────
+// CLOSED SALES: cancelled, or switched to another unit
+// ─────────────────────────────────────────────
+
+model SaleClosure {
+  id              String   @id @default(cuid())
+  saleId          String   @unique
+  kind            String // CANCELLED | SWITCHED. The sale itself is CANCELLED either way
+  closedOn        DateTime
+  reason          String
+  note            String?
+  /// What goes back to the buyer: agreed when the sale was cancelled, or what they had paid beyond the price of the new unit
+  refundPrincipal Decimal  @default(0) @db.Decimal(15, 2)
+  refundGst       Decimal  @default(0) @db.Decimal(15, 2)
+  newSaleId       String?  @unique // the sale of the unit the buyer switched to
+  closedById      String
+  createdAt       DateTime @default(now())
+
+  sale    Sale  @relation("ClosedSale", fields: [saleId], references: [id], onDelete: Cascade)
+  newSale Sale? @relation("NewSale", fields: [newSaleId], references: [id], onDelete: Cascade)
+
+  @@index([kind])
+  @@map("sale_closures")
+}
+
+// Money paid back to a buyer after a sale was closed. Principal and GST go out of different accounts, so each is a refund of its own
+model Refund {
+  id              String    @id @default(cuid())
+  saleId          String
+  refundNumber    String    @unique // RFD-PRJ-0001
+  kind            String // PRINCIPAL | GST
+  amount          Decimal   @db.Decimal(15, 2)
+  refundDate      DateTime
+  mode            String
+  referenceNumber String?
+  bankName        String?
+  remark          String?
+  recordedById    String
+  deletedAt       DateTime? // taken back because it was entered wrongly
+  createdAt       DateTime  @default(now())
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+  @@index([refundDate])
+  @@index([deletedAt])
+  @@map("refunds")
 }
 
 // ─────────────────────────────────────────────
@@ -553,6 +605,9 @@ model Payment {
   receiptNumber   String // RCP-PRJ-0001. One receipt can cover several demands (an excess carries to the next ones): its payments share the number
   receiptPdfUrl   String?
   receiptSent     Boolean   @default(false)
+  /// Set when the buyer switched to another unit: the payment on the sale before that this one stands for. The money came in once, so only a
+  /// payment without this counts as money received (lib/payments/received.ts)
+  movedFromId     String?
   deletedAt       DateTime? // Soft delete — null means active
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -560,9 +615,12 @@ model Payment {
   schedule  PaymentSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
   sale      Sale            @relation(fields: [saleId], references: [id])
   tdsRecord TdsRecord?
+  movedFrom Payment?        @relation("MovedPayment", fields: [movedFromId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  movedTo   Payment[]       @relation("MovedPayment")
 
   @@index([saleId])
   @@index([scheduleId])
+  @@index([movedFromId])
   @@index([deletedAt])
   @@index([receiptNumber])
   @@map("payments")

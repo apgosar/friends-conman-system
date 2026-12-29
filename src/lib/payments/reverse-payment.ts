@@ -1,4 +1,4 @@
-import { transaction } from '@/lib/db'
+import { transaction, type DbTransaction } from '@/lib/db'
 import { fail } from '@/lib/errors'
 import { fromPaise, toPaise } from '@/lib/money'
 import { getOverdueBucket, standingOfSchedule } from '@/lib/interest'
@@ -12,6 +12,7 @@ import { activeSale } from '@/lib/soft-delete'
  * the reason, and everything that followed from them is put right in the same transaction: each demand's status (a demand
  * that was Paid or Partially paid goes back to what it is without this money), the late-payment interest, the sale's stage and
  * the audit trail. A receipt not yet sent is withdrawn; one already sent cannot be recalled, so the screen says so.
+ * A payment that came along when the buyer switched units is the same money as the one on the old sale, so both are taken back.
  */
 export async function reversePayment(input: { paymentId: string; reason: string }, actorId: string) {
   return transaction(async (tx) => {
@@ -27,7 +28,8 @@ export async function reversePayment(input: { paymentId: string; reason: string 
     if (!sale) throw fail('conflict', 'The sale has been cancelled, so its payments cannot be reversed')
 
     const now = new Date()
-    await tx.payment.updateMany({ where: { id: { in: group.map((p) => p.id) }, deletedAt: null }, data: { deletedAt: now } })
+    const originals = await originalsOf(tx, group)
+    await tx.payment.updateMany({ where: { id: { in: [...group, ...originals].map((p) => p.id) }, deletedAt: null }, data: { deletedAt: now } })
 
     const statuses: Record<string, { from: string; to: string }> = {}
     for (const scheduleId of scheduleIds) {
@@ -69,7 +71,32 @@ export async function reversePayment(input: { paymentId: string; reason: string 
         },
       })
     }
+    for (const p of originals) {
+      await tx.auditLog.create({
+        data: {
+          userId: actorId, projectId: sale.projectId, entityType: 'payment', entityId: p.id, action: 'reversed',
+          oldValues: { receiptNumber: p.receiptNumber, amount: p.amount, gstPaid: p.gstPaid, interestPaid: p.interestPaid, mode: p.mode },
+          newValues: { reason: input.reason, movedTo: sale.saleNumber },
+        },
+      })
+    }
     const total = group.reduce((t, p) => t + toPaise(p.amount) + toPaise(p.gstPaid) + toPaise(p.interestPaid), 0)
     return { receiptNumber: found.receiptNumber, demands: scheduleIds.length, amount: fromPaise(total), scheduleStatus: statuses[group[0].scheduleId].to as string }
   }, { timeout: 30_000, maxWait: 10_000 })
+}
+
+/** The payments a moved receipt came from: on the sale the buyer switched from, and the one before that if they switched twice. */
+async function originalsOf(tx: DbTransaction, group: { movedFromId: string | null }[]) {
+  const all: Awaited<ReturnType<typeof tx.payment.findMany>> = []
+  let from = group.find((p) => p.movedFromId)?.movedFromId
+  while (from) {
+    const { sale, ...one } = await tx.payment.findUniqueOrThrow({ where: { id: from }, include: { sale: { select: { saleNumber: true, closure: true } } } })
+    if (sale.closure && toPaise(sale.closure.refundPrincipal) + toPaise(sale.closure.refundGst) > 0) {
+      throw fail('conflict', `Part of the money from ${sale.saleNumber} was agreed to go back to the buyer, so a payment that came from it cannot be reversed`)
+    }
+    const rows = await tx.payment.findMany({ where: { saleId: one.saleId, receiptNumber: one.receiptNumber, deletedAt: null } })
+    all.push(...rows)
+    from = one.movedFromId
+  }
+  return all
 }

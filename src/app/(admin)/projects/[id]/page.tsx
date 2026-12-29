@@ -5,6 +5,7 @@ import TopNav from '@/components/layout/TopNav'
 import { formatDate } from '@/lib/format'
 import UnitsView from '@/components/projects/UnitsView'
 import ProjectSalesTable from '@/components/projects/ProjectSalesTable'
+import { shownSaleStatus } from '@/lib/sales/closing'
 import TemplateCoverage from '@/components/projects/TemplateCoverage'
 import { PROJECT_TYPE, isSaleable, isUnsold, showsProjectType } from '@/lib/status'
 import { lastCompletedMilestone, progressLabel } from '@/lib/milestones'
@@ -30,7 +31,7 @@ async function getProject(id: string) {
       tenants: { include: { newUnit: true }, orderBy: { name: 'asc' } },
       sales: {
         where: { deletedAt: null },
-        include: { buyers: { orderBy: { sequence: 'asc' } }, unit: true },
+        include: { buyers: { orderBy: { sequence: 'asc' } }, unit: true, closure: { select: { kind: true } } },
         orderBy: { createdAt: 'desc' },
       },
       _count: { select: { sales: { where: activeSale } } },
@@ -175,7 +176,7 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
               buyerName: (sale.buyers.find((b) => b.isPrimary) ?? sale.buyers[0])?.fullName ?? null,
               allBuyerNames: sale.buyers.map((b) => b.fullName),
               agreementValue: Number(sale.agreementValue),
-              status: sale.status,
+              status: shownSaleStatus(sale),
             }))}
           />
         )}

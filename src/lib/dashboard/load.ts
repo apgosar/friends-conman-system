@@ -8,7 +8,8 @@ import { can } from '@/lib/authz'
 import { prisma } from '@/lib/db'
 import { listEscalations } from '@/lib/escalations'
 import { sumRupees } from '@/lib/money'
-import { byReceipt, MONEY_RECEIVED, RECEIVED_PARTS } from '@/lib/payments/received'
+import { byReceipt, moneyReceivedIn, RECEIVED_PARTS, refundsPaidIn } from '@/lib/payments/received'
+import { refundsToPay } from '@/lib/payments/refund'
 import { OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { activeSale } from '@/lib/soft-delete'
 import { OUTSTANDING_SCHEDULE_STATUSES, paymentKindLabel } from '@/lib/status'
@@ -44,7 +45,7 @@ const labelOf = (s: LabelRow): SaleLabel => ({ saleId: s.id, unit: s.unit.unitNu
 async function loadMoney(projects: Parameters<typeof nextStageMoney>[0], projectId: string | undefined, asOf: Date) {
   const from = queryFrom(monthOf(asOf) - MONTHS + 1)
   const sale = { ...activeSale, projectId }
-  const [raised, waiting, received, latest] = await Promise.all([
+  const [raised, waiting, received, latest, refunds] = await Promise.all([
     // Every demand with money owed, and the paid ones that fell due in the months of the chart
     prisma.paymentSchedule.findMany({
       where: {
@@ -57,14 +58,15 @@ async function loadMoney(projects: Parameters<typeof nextStageMoney>[0], project
       select: DEMAND,
     }),
     prisma.paymentSchedule.findMany({ where: { sale, status: 'UPCOMING' }, select: { ...DEMAND, milestoneId: true, autoRaise: true, raiseOn: true } }),
-    prisma.payment.findMany({ where: { ...MONEY_RECEIVED, sale, paymentDate: { gte: from } }, select: { ...RECEIVED_PARTS, paymentDate: true, sale: { select: { projectId: true } } } }),
+    prisma.payment.findMany({ where: { ...moneyReceivedIn(projectId), paymentDate: { gte: from } }, select: { ...RECEIVED_PARTS, paymentDate: true, sale: { select: { projectId: true } } } }),
     // More than are listed, because one receipt can be several payments
     prisma.payment.findMany({
-      where: { ...MONEY_RECEIVED, sale },
+      where: moneyReceivedIn(projectId),
       orderBy: { createdAt: 'desc' },
       take: LIST * 10,
       select: { ...RECEIVED_PARTS, id: true, saleId: true, receiptNumber: true, paymentDate: true, mode: true, sale: { select: SALE_LABEL } },
     }),
+    prisma.refund.findMany({ where: { ...refundsPaidIn(projectId), refundDate: { gte: queryFrom(monthOf(asOf)) } }, select: { amount: true, refundDate: true } }),
   ])
   const ofProject = <T extends { sale: { projectId: string } }>({ sale: s, ...row }: T) => ({ ...row, projectId: s.projectId })
   const demands = raised.map(ofProject)
@@ -80,6 +82,7 @@ async function loadMoney(projects: Parameters<typeof nextStageMoney>[0], project
 
   return {
     ...moneySummary(demands, received.map(ofProject), asOf, MONTHS),
+    refundedThisMonth: sumRupees(refunds.filter((r) => monthOf(r.refundDate) === monthOf(asOf)).map((r) => Number(r.amount))), // beside what was received, never taken off it
     lateSales: { total: late.length, rows: lateShown.map((r) => ({ ...r, ...labels.get(r.saleId)! })) },
     comingUp: { total: soon.length, amount: sumRupees(soon.map((r) => r.amount)), rows: soonShown.map((r) => ({ ...r, ...labels.get(r.saleId)! })) },
     nextStages: nextStageMoney(projects, coming, asOf).map((n) => ({ ...n, project: names.get(n.projectId)! })),
@@ -148,7 +151,7 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
   const projectId = chosen?.id
   const shown = chosen ? [chosen] : projects
 
-  const [unitRows, bookings, money, inquiries, proofs, escalations, failed, toApprove, sentBack] = await Promise.all([
+  const [unitRows, bookings, money, inquiries, proofs, escalations, failed, toApprove, sentBack, refundsLeft] = await Promise.all([
     prisma.unit.findMany({
       where: { floor: { wing: { projectId } } },
       select: {
@@ -164,6 +167,7 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
     access.admin ? prisma.communicationLog.count({ where: { status: 'FAILED', createdAt: { gte: new Date(asOf.getTime() - RECENT_FAILURE_DAYS * 86_400_000) }, sale: { ...activeSale, projectId } } }) : 0,
     access.admin ? prisma.saleRequest.count({ where: { status: 'WAITING', projectId } }) : 0,
     access.staff && userId ? prisma.saleRequest.count({ where: { status: 'SENT_BACK', createdById: userId, projectId } }) : 0,
+    access.admin ? refundsToPay(projectId) : [],
   ])
 
   const units = unitRows.map((u) => ({ projectId: u.floor.wing.projectId, status: u.status, statusManual: u.statusManual, forTenant: u.sales.length > 0 }))
@@ -175,6 +179,7 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
     { count: toApprove, one: 'sale to approve', many: 'sales to approve', href: '/sales/approvals' },
     { count: sentBack, one: 'sale sent back to you', many: 'sales sent back to you', href: '/sales/approvals?tab=sent-back', urgent: true },
     { count: proofs, one: 'payment proof to check', many: 'payment proofs to check', href: inProject('/payments', projectId) },
+    { count: refundsLeft.length, one: 'refund to pay', many: 'refunds to pay', href: inProject('/payments', projectId) },
     veryLate,
     { count: inquiries?.toFollowUp ?? 0, one: 'inquiry to follow up', many: 'inquiries to follow up', href: '#inquiries' },
     { count: failed, one: 'message failed this week', many: 'messages failed this week', href: inProject('/communications?status=FAILED', projectId), urgent: true },

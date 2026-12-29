@@ -159,8 +159,8 @@ export const POST = portalRoute<{ saleId: string }>(async ({ req, portal, params
 
   // RECEIPT
   if (!input.targetId) throw fail('invalid', 'Choose a receipt to share')
-  const found = await loadPaymentForReceipt(input.targetId)
-  if (!found?.schedule?.sale || found.saleId !== owned.saleId || found.deletedAt || isTdsPayment(found)) {
+  const found = await loadPaymentForReceipt(input.targetId, owned.saleId)
+  if (!found?.schedule?.sale || found.deletedAt || isTdsPayment(found)) {
     throw fail('notFound', 'Receipt not found')
   }
   const { schedule, ...payment } = found
@@ -189,7 +189,7 @@ export const POST = portalRoute<{ saleId: string }>(async ({ req, portal, params
   const plainText = `Payment received for '${sanitizeInline(schedule.description)}' — Amount: ${formatCurrency(receiptTotal)}. ${modeInfo}`
   const { messageContent, attachments } = buildCommContent(plainText, [{ label: 'Payment Receipt', path: attachmentPath }])
   const log = await prisma.communicationLog.create({
-    data: { saleId: sale.id, buyerId: owned.buyerId, channel: 'WHATSAPP', type: 'RECEIPT', messageContent, attachments, status: 'PENDING' },
+    data: { saleId: owned.saleId, buyerId: owned.buyerId, channel: 'WHATSAPP', type: 'RECEIPT', messageContent, attachments, status: 'PENDING' },
   })
 
   try {

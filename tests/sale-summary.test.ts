@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OTHER_CHARGES_LABEL } from '@/lib/other-charges'
 import { STAMP_DUTY_LABEL } from '@/lib/payment-plans'
-import { partOfSchedule, salePaymentSummary, type SummaryScheduleInput } from '@/lib/sale-summary'
+import { partOfSchedule, salePaymentSummary, salePrice, type SummaryScheduleInput } from '@/lib/sale-summary'
 
 const pay = (amount: number, gstPaid = 0, mode = 'NEFT') => ({ amount, gstPaid, mode })
 const lineOf = (s: ReturnType<typeof salePaymentSummary>, part: string) => s.lines.find((l) => l.part === part)
@@ -71,6 +71,15 @@ describe('salePaymentSummary', () => {
     expect(lineOf(s, 'PRICE')).toMatchObject({ due: 100000, paid: 120000, outstanding: 0 })
     expect(s.total.outstanding).toBe(0)
     expect(s.saleTotal).toBe(scheduleTotal(rows))
+  })
+
+  it('says what a sale costs, with stamp duty and registration whether or not the plan has a row for them', () => {
+    const sale = { agreementValue: '1000000.10', gstAmount: 50000.2, stampDuty: 60000, registrationCharges: 30000 }
+    const rows = [{ description: 'Booking', principalAmount: 1000000.1, gstAmount: 50000.2 }, { description: OTHER_CHARGES_LABEL, principalAmount: 7000 }, { description: 'Car Parking', principalAmount: 5000, gstAmount: 250 }]
+    const price = { price: 1000000.1, gst: 50000.2, other: 7000, parking: 5250, stampDuty: 60000, registration: 30000, total: 1152250.3 }
+    expect(salePrice({ ...sale, paymentSchedules: rows })).toEqual(price)
+    expect(salePrice({ ...sale, paymentSchedules: [...rows, { description: STAMP_DUTY_LABEL, principalAmount: 90000 }] })).toEqual(price)
+    expect(salePrice({ agreementValue: 5, gstAmount: 0, stampDuty: null, paymentSchedules: [] }).total).toBe(5)
   })
 
   it('adds paise exactly', () => {
