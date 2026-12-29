@@ -20,6 +20,8 @@ export default async function EditProjectPage(props: PageProps<'/projects/[id]/e
   const project = await prisma.project.findUnique({ where: { id } })
   if (!project) notFound()
   const charges = await prisma.projectCharge.findMany({ where: { projectId: id }, orderBy: { sequence: 'asc' } })
+  // The configurations of the project's units (1BHK, 2BHK...): a charge can be for one of them only
+  const configurations = (await prisma.unit.findMany({ where: { floor: { wing: { projectId: id } }, category: { not: 'COMMON' } }, distinct: ['configuration'], select: { configuration: true }, orderBy: { configuration: 'asc' } })).map((u) => u.configuration)
   const parkingFields = await prisma.parkingField.findMany({ where: { projectId: id }, orderBy: { sequence: 'asc' } })
   const companies = await prisma.company.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, contactNumbers: true } })
 
@@ -43,7 +45,8 @@ export default async function EditProjectPage(props: PageProps<'/projects/[id]/e
           charges={
             <OtherChargesPanel
               projectId={id}
-              initial={charges.map((c) => ({ name: c.name, amountType: c.amountType as 'FIXED' | 'PER_SQFT' | 'AS_DETERMINED', amount: c.amountType === 'AS_DETERMINED' ? '' : String(c.amount), appliesTo: c.appliesTo as 'BOTH' | 'RESIDENTIAL' | 'COMMERCIAL' }))}
+              initial={charges.map((c) => ({ name: c.name, amountType: c.amountType as 'FIXED' | 'PER_SQFT' | 'AS_DETERMINED', amount: c.amountType === 'AS_DETERMINED' ? '' : String(c.amount), appliesTo: c.appliesTo as 'BOTH' | 'RESIDENTIAL' | 'COMMERCIAL', configuration: c.configuration ?? '', gstPercent: c.gstPercent ? String(c.gstPercent) : '' }))}
+              configurations={configurations}
             />
           }
           bank={canEditBank ? <BankAccountsPanel projectId={id} initial={bankAccounts as BankAccount[]} /> : undefined}

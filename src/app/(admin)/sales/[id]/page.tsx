@@ -190,7 +190,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
                   </summary>
                   {otherChargeItems.length > 0 ? (
                     <ul className="charge-list kv-expand-list">
-                      {otherChargeItems.map((c, i) => <li key={i}><span>{c.name}</span><span className="nowrap">{c.amount != null ? formatCurrency(c.amount) : c.text}</span></li>)}
+                      {otherChargeItems.map((c, i) => <li key={i}><span>{c.name}</span><span className="nowrap">{c.amount != null ? `${formatCurrency(c.amount)}${c.gst ? ` + GST ${formatCurrency(c.gst)}` : ''}` : c.text}</span></li>)}
                     </ul>
                   ) : <p className="kv-expand-list mb-0">The list of charges was not kept for this sale</p>}
                 </details>

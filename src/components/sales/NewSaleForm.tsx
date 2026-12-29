@@ -138,11 +138,12 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const prefillProjectType = projects.find(p => p.id === (prefill?.projectId ?? preselect?.projectId))?.type
   const [saleType, setSaleType] = useState(editing?.saleType ?? switching?.saleType ?? (prefillProjectType && prefillProjectType !== 'MIXED' ? prefillProjectType : 'FRESH'))
   const [unitId, setUnitId] = useState(editing?.unitId ?? prefill?.unitId ?? preselect?.unitId ?? '')
-  const chosenUnit = selectedProject?.units.find((u: { id: string }) => u.id === unitId) as { unitNumber: string; category: string; carpetAreaSqft: number } | undefined
+  const chosenUnit = selectedProject?.units.find((u: { id: string }) => u.id === unitId) as { unitNumber: string; category: string; carpetAreaSqft: number; configuration: string } | undefined
   // What the buyer pays besides the price: due with the last milestone, and shown on the review step as one expandable row
   const otherCharges = chosenUnit && selectedProject
-    ? computeOtherCharges(selectedProject.charges ?? [], { carpetAreaSqft: chosenUnit.carpetAreaSqft, commercial: chosenUnit.category === 'SHOP' || chosenUnit.category === 'OFFICE' })
-    : { items: [], total: 0 }
+    ? computeOtherCharges(selectedProject.charges ?? [], { carpetAreaSqft: chosenUnit.carpetAreaSqft, commercial: chosenUnit.category === 'SHOP' || chosenUnit.category === 'OFFICE', configuration: chosenUnit.configuration })
+    : { items: [], total: 0, gst: 0 }
+  const otherPayable = round2(otherCharges.total + otherCharges.gst)
   const planCombo = chosenUnit ? { saleType: (saleType === 'REDEVELOPMENT' ? 'REDEVELOPMENT' : 'FRESH') as PlanSaleType, unitType: unitTypeOfCategory(chosenUnit.category) } : null
   const comboPlans = planCombo ? plansFor<PlanOption>(selectedProject?.paymentPlans ?? [], planCombo) : []
   const paymentPlan = comboPlans.find((p) => p.id === planChoice) ?? comboPlans[0] ?? null
@@ -379,10 +380,10 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
       })
     }
 
-    // Other charges: one row on the last milestone of the plan (Possession / OC), no GST
+    // Other charges: one row on the last milestone of the plan (Possession / OC), with the GST its charges carry
     if (otherCharges.total > 0) {
       const lastItem = [...(plan?.items ?? [])].sort((x, y) => x.sequence - y.sequence).pop()
-      rows.push({ milestoneId: lastItem?.milestoneId ?? '', description: OTHER_CHARGES_LABEL, principalAmount: otherCharges.total, gstAmount: 0, sequence: 997 })
+      rows.push({ milestoneId: lastItem?.milestoneId ?? '', description: OTHER_CHARGES_LABEL, principalAmount: otherCharges.total, gstAmount: otherCharges.gst, sequence: 997 })
     }
 
     // Add car parking as a separate row if it is charged separately — NO GST on parking
@@ -412,7 +413,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
     if (booking > 0) rows.push({ milestoneId: '', description: BOOKING_LABEL, sequence: 0, principalAmount: booking, gstAmount: gstOn(pricing, booking), isBooking: true, percentOfAV: Number(((booking / agreementValue) * 100).toFixed(2)) })
     rows.push(...instalments)
     if (stampDuty > 0 || regCharges > 0) rows.push({ milestoneId: '', description: STAMP_DUTY_LABEL, principalAmount: stampDuty + regCharges, gstAmount: 0, sequence: 998 })
-    if (otherCharges.total > 0) rows.push({ milestoneId: '', description: OTHER_CHARGES_LABEL, principalAmount: otherCharges.total, gstAmount: 0, sequence: 997 })
+    if (otherCharges.total > 0) rows.push({ milestoneId: '', description: OTHER_CHARGES_LABEL, principalAmount: otherCharges.total, gstAmount: otherCharges.gst, sequence: 997 })
     if (separateParking && parkingCost > 0) rows.push({ milestoneId: '', description: carParkingCount > 1 ? `Car Parking (${carParkingCount} spaces)` : 'Car Parking', principalAmount: parkingCost, gstAmount: 0, sequence: 999 })
     return mergeSaved(rows)
   }
@@ -603,7 +604,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const totalGst = schedules.reduce((s, r) => s + r.gstAmount, 0)
   const grandTotal = totalPrincipal + totalGst
 
-  // A date-based plan totals only the agreement value (booking and instalments); the stamp duty, other charges and parking are shown apart, with no GST
+  // A date-based plan totals only the agreement value (booking and instalments); the stamp duty, other charges and parking are shown apart
+  // The other charges can carry a GST rate of their own: the column is then not all at the sale's rate
+  const gstLabel = schedules.some(r => r.percentOfAV === undefined && r.gstAmount > 0) ? 'GST' : `GST ${gstRate}%`
   const planGst = schedules.reduce((s, r) => s + (r.percentOfAV !== undefined ? r.gstAmount : 0), 0)
   const chargeOf = (label: string) => schedules.filter(r => r.description.startsWith(label)).reduce((s, r) => s + r.principalAmount + r.gstAmount, 0)
   const totalPercent = Number(schedules.reduce((s, r) => s + (r.percentOfAV || 0), 0).toFixed(2))
@@ -893,7 +896,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
               [`Stamp Duty (${stampPct}%)`, stampDuty],
               [`Registration${separateParking ? ' (incl. parking)' : ''}`, regCharges],
               ...(separateParking ? [[`Car Parking (${carParkingCount})`, parkingCost]] : []),
-              ...(otherCharges.total > 0 ? [['Other Charges (due with the last milestone)', otherCharges.total]] : []),
+              ...(otherCharges.total > 0 ? [[`Other Charges${otherCharges.gst > 0 ? ' with GST' : ''} (due with the last milestone)`, otherPayable]] : []),
             ].map(([label, amount]) => (
               <div key={String(label)} className="flex justify-between text-base mb-1">
                 <span className="text-secondary">{label}</span>
@@ -902,7 +905,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
             ))}
             <div className="pt-2 mt-2 flex justify-between font-bold border-top">
               <span>Total Payable</span>
-              <div className="text-brand text-right">{fmt(agreementValue + gst + stampDuty + regCharges + parkingCost + otherCharges.total)}<AmountInWords value={agreementValue + gst + stampDuty + regCharges + parkingCost + otherCharges.total} /></div>
+              <div className="text-brand text-right">{fmt(agreementValue + gst + stampDuty + regCharges + parkingCost + otherPayable)}<AmountInWords value={agreementValue + gst + stampDuty + regCharges + parkingCost + otherPayable} /></div>
             </div>
           </div>
 
@@ -962,7 +965,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                   {dated ? <th>Date (demand sent)</th> : <th className="text-right" title="% of the agreement value">%</th>}
                   <th className="text-right">{dated ? 'Value (₹)' : 'Amount (₹)'}</th>
                   {dated && <th className="text-right" title="% of the agreement value, worked out from the value">% of AV</th>}
-                  <th className="text-right">GST {gstRate}% (₹)</th>
+                  <th className="text-right">{gstLabel} (₹)</th>
                   {!dated && <th className="text-right">Total (₹)</th>}
                   {dated && <th aria-label="Remove" />}
                 </tr>
@@ -983,7 +986,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                           {received && <div className="text-xs text-muted">{fmt(row.paidPrincipal ?? 0)} already received: it cannot be made smaller</div>}
                           {row.description === OTHER_CHARGES_LABEL && (
                             <details className="charge-details">
-                              <summary>Raised with the last instalment · {otherCharges.items.length} charges</summary>
+                              <summary>Raised with the last instalment · {otherCharges.items.length} {otherCharges.items.length === 1 ? 'charge' : 'charges'}</summary>
                               <ul className="charge-list">
                                 {otherCharges.items.map((c, k) => (
                                   <li key={k}><span>{c.name}</span><span className="nowrap">{c.text}</span></li>
@@ -1006,7 +1009,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                         <Td label="% of AV" className="text-right text-muted">
                           {row.percentOfAV !== undefined && agreementValue > 0 ? `${Number(((row.principalAmount / agreementValue) * 100).toFixed(2))}%` : <span className="text-muted text-sm">—</span>}
                         </Td>
-                        <Td label={`GST ${gstRate}% (₹)`} className="text-right text-muted">
+                        <Td label={`${gstLabel} (₹)`} className="text-right text-muted">
                           {row.gstAmount > 0 ? fmt(row.gstAmount) : <span className="text-muted text-sm">—</span>}
                         </Td>
                         <Td label="">
@@ -1023,7 +1026,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                         {(row.paidPrincipal ?? 0) > 0 && <div className="text-xs text-muted">{fmt(row.paidPrincipal ?? 0)} already received: it cannot be made smaller</div>}
                         {row.description === OTHER_CHARGES_LABEL && (
                           <details className="charge-details">
-                            <summary>Due with the last milestone · {otherCharges.items.length} charges</summary>
+                            <summary>Due with the last milestone · {otherCharges.items.length} {otherCharges.items.length === 1 ? 'charge' : 'charges'}</summary>
                             <ul className="charge-list">
                               {otherCharges.items.map((c, k) => (
                                 <li key={k}><span>{c.name}</span><span className="nowrap">{c.text}</span></li>
@@ -1064,7 +1067,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                           onChange={e => updateScheduleAmount(idx, Number(e.target.value) || 0)}
                         />}
                       </Td>
-                      <Td label={`GST ${gstRate}% (₹)`} className="text-right text-muted">
+                      <Td label={`${gstLabel} (₹)`} className="text-right text-muted">
                         {row.gstAmount > 0 ? fmt(row.gstAmount) : <span className="text-muted text-sm">—</span>}
                       </Td>
                       <Td label="Total (₹)" className="text-right font-semibold">{fmt(rowTotal)}</Td>
@@ -1077,7 +1080,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                   <Td label="" colSpan={3} className="text-right pt-3">TOTALS</Td>
                   <Td label="Amount (₹)" className="text-right pt-3">{fmt(dated ? totalMilestoneAmount : totalPrincipal)}</Td>
                   {dated && <Td label="% of AV" className="text-right pt-3">{agreementValue > 0 ? Number(((totalMilestoneAmount / agreementValue) * 100).toFixed(2)) : 0}%</Td>}
-                  <Td label={`GST ${gstRate}% (₹)`} className="text-right pt-3">{fmt(dated ? planGst : totalGst)}</Td>
+                  <Td label={`${gstLabel} (₹)`} className="text-right pt-3">{fmt(dated ? planGst : totalGst)}</Td>
                   {dated ? <Td label=""> </Td> : <Td label="Total (₹)" className="text-right pt-3 text-brand text-md">{fmt(grandTotal)}</Td>}
                 </tr>
               </tfoot>
@@ -1094,7 +1097,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           <dl className="totals-words">
             {(dated
               ? [['Total agreement value', totalMilestoneAmount], [`GST ${gstRate}%`, planGst], ['Stamp duty and registration', chargeOf(STAMP_DUTY_LABEL)], ['Other charges', chargeOf(OTHER_CHARGES_LABEL) + chargeOf('Car Parking')], ['Grand total', grandTotal]] as const
-              : [['Amount', totalPrincipal], [`GST ${gstRate}%`, totalGst], ['Total', grandTotal]] as const
+              : [['Amount', totalPrincipal], [gstLabel, totalGst], ['Total', grandTotal]] as const
             ).filter(([label, value]) => dated ? value > 0 || label === 'Total agreement value' : true).map(([label, value]) => amountInWords(value) && (
               <div key={label}><dt>{label}</dt><dd>{fmt(value)} <span className="text-muted">· {amountInWords(value)}</span></dd></div>
             ))}

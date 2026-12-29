@@ -8,10 +8,10 @@ import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { scrollToFirstInvalid } from '@/lib/client/forms'
 import { AMOUNT_TYPES, APPLIES_TO, ChargeSchema, type AmountType, type AppliesTo } from '@/lib/other-charges'
 
-export interface ChargeRow { name: string; amountType: AmountType; amount: string; appliesTo: AppliesTo }
+export interface ChargeRow { name: string; amountType: AmountType; amount: string; appliesTo: AppliesTo; configuration: string; gstPercent: string }
 
 /** The project's other charges: what a buyer pays besides the price, due with the last milestone (Possession / OC). */
-export default function OtherChargesPanel({ projectId, initial }: { projectId: string; initial: ChargeRow[] }) {
+export default function OtherChargesPanel({ projectId, initial, configurations }: { projectId: string; initial: ChargeRow[]; configurations: string[] }) {
   const router = useRouter()
   const toast = useToast()
   const [rows, setRows] = useState<ChargeRow[]>(initial)
@@ -30,7 +30,7 @@ export default function OtherChargesPanel({ projectId, initial }: { projectId: s
     return next
   })
   const remove = (i: number) => { setRows((r) => r.filter((_, k) => k !== i)); setErrors({}) }
-  const add = () => setRows((r) => [...r, { name: '', amountType: 'FIXED', amount: '', appliesTo: 'BOTH' }])
+  const add = () => setRows((r) => [...r, { name: '', amountType: 'FIXED', amount: '', appliesTo: 'BOTH', configuration: '', gstPercent: '' }])
 
   const save = async () => {
     setError('')
@@ -58,6 +58,7 @@ export default function OtherChargesPanel({ projectId, initial }: { projectId: s
       <CardHeader title="Other charges" actions={<Button size="sm" onClick={add}><Plus /> Add charge</Button>} />
       <p className="form-hint mb-4">
         What a buyer pays besides the price. All of it falls due together with the last milestone (Possession / OC) and is printed in the PAYABLES table of the sale agreement.
+        For an amount that differs by configuration, add one charge for each: a unit pays only the ones for its own.
         A sale keeps the charges it was made with, so a change here applies to new sales only.
       </p>
 
@@ -84,6 +85,20 @@ export default function OtherChargesPanel({ projectId, initial }: { projectId: s
               <SelectField label="Paid by" value={row.appliesTo} onChange={(e) => change(i, { appliesTo: e.target.value as AppliesTo })}>
                 {APPLIES_TO.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </SelectField>
+              <SelectField label="Configuration" value={row.configuration} error={errors[`${i}-configuration`]} onChange={(e) => change(i, { configuration: e.target.value })}>
+                <option value="">Every configuration</option>
+                {[...new Set([...configurations, row.configuration])].filter(Boolean).map((c) => <option key={c} value={c}>{c} only</option>)}
+              </SelectField>
+              <TextField
+                label="GST on it (%)"
+                type="number"
+                inputMode="decimal"
+                placeholder="0"
+                value={row.amountType === 'AS_DETERMINED' ? '' : row.gstPercent}
+                disabled={row.amountType === 'AS_DETERMINED'}
+                error={errors[`${i}-gstPercent`]}
+                onChange={(e) => change(i, { gstPercent: e.target.value })}
+              />
             </div>
             <div className="flex gap-2 justify-end">
               <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up"><ArrowUp aria-hidden="true" /></Button>

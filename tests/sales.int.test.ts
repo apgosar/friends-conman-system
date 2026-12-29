@@ -141,6 +141,24 @@ describeDb('creating a sale', () => {
     expect(saved.map((c) => [c.name, c.text])).toEqual([['Legal charges', 'Rs. 15,000/-'], ['MCGM betterment', 'Rs. 4,20,000/-'], ['Shop deposit', 'Nil']])
   })
 
+  it('demands the other charges of the unit\'s own configuration, with their GST', async () => {
+    const { createSale } = await import('@/lib/sales/create-sale')
+    const prisma = await getPrisma()
+    const user = await seedUser('ADMIN')
+    const { project, units } = await seedProject({ name: 'Charges Three', units: 1 }) // 2BHK units
+    const possession = await prisma.constructionMilestone.create({ data: { projectId: project.id, name: 'Possession', sequence: 1 } })
+    await prisma.projectCharge.createMany({ data: [['1BHK', 100_000], ['2BHK', 225_000], ['3BHK', 350_000]].map(([configuration, amount], i) => ({ projectId: project.id, name: 'Other charges', amountType: 'FIXED', amount: amount as number, appliesTo: 'RESIDENTIAL', configuration: configuration as string, gstPercent: 18, sequence: i })) })
+    const sale = await createSale(baseInput(project.id, units[0].id, {
+      paymentSchedules: [
+        { description: 'Booking', principalAmount: 1_000_000, gstAmount: 50_000, isBooking: true },
+        { description: 'Possession', milestoneId: possession.id, principalAmount: 9_000_000, gstAmount: 450_000 },
+      ],
+    }), user.id)
+    const row = await prisma.paymentSchedule.findFirstOrThrow({ where: { saleId: sale.id, description: 'Other Charges' } })
+    expect(row).toMatchObject({ principalAmount: 225_000, gstAmount: 40_500 })
+    expect((await prisma.sale.findUniqueOrThrow({ where: { id: sale.id } })).otherCharges).toHaveLength(1)
+  })
+
   it('puts the other charges on the last milestone when the screen did not send the row', async () => {
     const { createSale } = await import('@/lib/sales/create-sale')
     const prisma = await getPrisma()

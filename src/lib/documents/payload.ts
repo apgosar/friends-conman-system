@@ -8,7 +8,7 @@ import { floorLabel, floorOrdinal, ordinal } from '@/lib/building-structure'
 import { dateOfDay, interestNote, interestPolicyOf, interestStartDay, standingOfSchedule } from '@/lib/interest'
 import { formatPhoneList } from '@/lib/phone'
 import { revealPii } from '@/lib/pii' // agreements carry the real numbers; nothing else does
-import { computeOtherCharges, rsText, type ChargeItem } from '@/lib/other-charges'
+import { chargeTotals, computeOtherCharges, rsText, type ChargeItem } from '@/lib/other-charges'
 import { legacyParkingTexts, slotLabel, type ParkingValues } from '@/lib/parking'
 
 /**
@@ -30,6 +30,8 @@ const joinNames = (names: string[]) => {
   const list = names.filter(Boolean)
   return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : (list[0] ?? '')
 }
+/** What an amount is of the price, in percent with at most two decimals (15, 7.5). */
+const percentOfPrice = (amount: number, agreement: number) => (agreement > 0 ? Number(((amount / agreement) * 100).toFixed(2)) : 0)
 const sum = (rows: Schedule[], f: (s: Schedule) => number) => rows.reduce((total, s) => total + f(s), 0)
 
 /** The demand a letter is about: the one named by the caller if given, else the first that is due. */
@@ -66,6 +68,7 @@ export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocu
     scheduledDate: l.scheduledDate, // a date-based plan: the day the instalment is raised (empty for a milestone)
     percentOfAV: l.pct > 0 ? `${l.pct}%` : '—',
     principalAmount: formatMoney(l.principal),
+    principalAmountWords: numberToWords(l.principal),
     gstAmount: formatMoney(l.gst),
     totalAmount: formatMoney(l.principal + l.gst),
   })
@@ -115,9 +118,9 @@ export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocu
   const first = buyers[0]
   const commercial = unit.category === 'SHOP' || unit.category === 'OFFICE'
   // The other charges the sale was made with; a sale from before they were kept is worked out from the project's list now
-  const otherCharges: { items: ChargeItem[]; total: number } = Array.isArray(sale.otherCharges)
-    ? { items: sale.otherCharges as unknown as ChargeItem[], total: sumRupees((sale.otherCharges as unknown as ChargeItem[]).map((c) => c.amount)) }
-    : computeOtherCharges(project.charges ?? [], { carpetAreaSqft: unit.carpetAreaSqft, commercial })
+  const otherCharges: { items: ChargeItem[]; total: number; gst: number } = Array.isArray(sale.otherCharges)
+    ? { items: sale.otherCharges as unknown as ChargeItem[], ...chargeTotals(sale.otherCharges as unknown as ChargeItem[]) }
+    : computeOtherCharges(project.charges ?? [], { carpetAreaSqft: unit.carpetAreaSqft, commercial, configuration: unit.configuration })
   // The parking spaces the sale took from the project's list; a sale from before the list reads its own text fields instead
   const parkingFields = project.parkingFields ?? []
   const parkingSlots = (sale.parkingSlots ?? []).map((s) => {
@@ -131,6 +134,7 @@ export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocu
   const balanceAfterAdvance = agreement - advance
 
   return {
+    saleNumber: sale.saleNumber,
     companyName: company.name,
     companyAddress: company.address,
     companyGstin: company.gstin ?? '',
@@ -197,6 +201,7 @@ export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocu
     parkingSlots: parkingSlots.map((s, i) => ({ ...s.values, index: i + 1, label: s.label, type: s.type, hasNext: i < parkingSlots.length - 1 })),
     bookingAmount: formatMoney(bookingAmount),
     bookingAmountWords: numberToWords(bookingAmount),
+    bookingPercent: `${percentOfPrice(bookingAmount, agreement)}%`,
     balanceAmount: formatMoney(agreement - bookingAmount),
     balanceAmountWords: numberToWords(agreement - bookingAmount),
     tdsAmount: formatMoney(tds),
@@ -225,7 +230,7 @@ export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocu
     receivedTotal: formatMoney(receivedTotal),
     receivedTotalWords: numberToWords(receivedTotal),
     otherCharges: otherCharges.items.map((c, i) => ({ index: i + 1, name: c.name, amount: c.text })),
-    otherChargesTotal: rsText(otherCharges.total),
+    otherChargesTotal: rsText(sumRupees([otherCharges.total, otherCharges.gst])),
     paymentPlanTotalAmount: formatMoney(sum(schedules, (s) => Number(s.principalAmount))),
     paymentPlanTotalGst: formatMoney(sum(schedules, (s) => Number(s.gstAmount))),
     paymentPlanGrandTotal: formatMoney(sum(schedules, (s) => Number(s.principalAmount) + Number(s.gstAmount))),
@@ -253,6 +258,8 @@ const demandPosition = (sale: SaleForDocument, schedule: Schedule) => {
   const raised = sale.paymentSchedules.filter((ps) => !isOfflineCharge(ps.description) && (ps.status !== 'UPCOMING' || ps.id === schedule.id))
   const principalDue = raised.reduce((total, ps) => total + Number(ps.principalAmount), 0)
   const gstDue = raised.reduce((total, ps) => total + Number(ps.gstAmount ?? 0), 0)
+  // How much of the price has been asked for: the parking and the other charges are not a part of the price
+  const priceDue = raised.filter((ps) => !isStandaloneCharge(ps.description)).reduce((total, ps) => total + Number(ps.principalAmount), 0)
   const outstandingPrincipal = Math.max(0, principalDue - paid)
   const outstandingGst = Math.max(0, gstDue - gstPaid)
   // Interest owed today on the demands raised, and on this one (for the letter)
@@ -273,7 +280,7 @@ const demandPosition = (sale: SaleForDocument, schedule: Schedule) => {
   const ownUnpaid = Math.max(0, Number(schedule.principalAmount) + Number(schedule.gstAmount ?? 0) - ownPaid) + own0.outstanding
 
   return {
-    percentOfAV: `${agreement > 0 ? Number(((Number(schedule.principalAmount) / agreement) * 100).toFixed(2)) : 0}%`,
+    percentOfAV: `${percentOfPrice(Number(schedule.principalAmount), agreement)}%`,
     // This demand alone, still unpaid (after any payment and any TDS adjusted against it), principal and GST apart
     principalDue: formatMoney(ownPrincipalDue),
     gstDue: formatMoney(ownGstDue),
@@ -281,8 +288,19 @@ const demandPosition = (sale: SaleForDocument, schedule: Schedule) => {
     dueNowWords: numberToWords(ownPrincipalDue + ownGstDue),
     tdsAdjusted: formatMoney(ownTds),
     receivedTillDate: formatMoney(paid),
+    gstReceivedTillDate: formatMoney(gstPaid),
+    totalReceivedTillDate: formatMoney(paid + gstPaid),
+    // Every demand raised so far, this one included
+    principalDueTillDate: formatMoney(principalDue),
+    gstDueTillDate: formatMoney(gstDue),
+    totalDueTillDate: formatMoney(principalDue + gstDue),
+    percentDueTillDate: `${percentOfPrice(priceDue, agreement)}%`,
+    raisedDate: schedule.demandGeneratedDate ? formatDate(schedule.demandGeneratedDate) : '',
+    dueDate: schedule.dueDate ? formatDate(schedule.dueDate) : '',
+    graceDays: String(policy.graceDays),
     outstandingPrincipal: formatMoney(outstandingPrincipal),
     outstandingGst: formatMoney(outstandingGst),
+    outstandingWithoutInterest: formatMoney(outstandingPrincipal + outstandingGst),
     totalOutstanding: formatMoney(outstanding),
     gstOutstanding: formatMoney(outstandingGst), // the same as outstandingGst, kept for templates that already use it
     previousOutstanding: formatMoney(Math.max(0, outstanding - ownUnpaid)),

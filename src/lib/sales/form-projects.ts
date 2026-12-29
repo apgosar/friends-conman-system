@@ -56,7 +56,7 @@ export async function loadSaleFormProjects(own: { unitId?: string; saleId?: stri
       saleApproval: p.saleApproval, // a new sale of this project waits for an administrator
       carParkingCharges: p.carParkingCharges,
       carParkingIncluded: p.carParkingIncluded,
-      charges: p.charges.map((c) => ({ name: c.name, amountType: c.amountType, amount: c.amount, appliesTo: c.appliesTo })), // the other charges, due with the last milestone
+      charges: p.charges.map((c) => ({ name: c.name, amountType: c.amountType, amount: c.amount, appliesTo: c.appliesTo, configuration: c.configuration, gstPercent: c.gstPercent })), // the other charges, due with the last milestone
       parkingFields: p.parkingFields.map((f) => ({ key: f.key, name: f.name })),
       parkingSlots: p.parkingSlots.map((s) => ({ id: s.id, values: (s.values ?? {}) as ParkingValues, type: s.type })),
       partners: p.company.partners, // the active partners a sale agreement can name
