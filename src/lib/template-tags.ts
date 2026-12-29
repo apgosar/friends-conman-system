@@ -176,7 +176,7 @@ export const LOOPS: LoopDef[] = [
   { name: 'otherCharges', desc: 'One row per other charge of the sale (the PAYABLES table of a sale agreement), in the order of the project\'s list', fields: [
     { tag: 'index', desc: 'Number' }, { tag: 'name', desc: 'The charge' }, { tag: 'amount', desc: 'Amount as printed: Rs. 4,98,000/-, Nil or As Determined at the time of assessment' },
   ] },
-  { name: 'instalments', desc: 'One row per instalment of the price (no charges): the payment schedule table of a sale agreement', fields: [
+  { name: 'instalments', desc: 'One row per instalment of the price (no charges): the payment schedule table. A sale agreement lists every stage of the payment plan, also those already completed', fields: [
     { tag: 'index', desc: 'Number' }, { tag: 'description', desc: 'Milestone' }, { tag: 'scheduledDate', desc: 'Date-based plan: the date of the instalment (empty for a milestone)' }, { tag: 'percentOfAV', desc: '% of agreement value' },
     { tag: 'principalAmount', desc: 'Amount' }, { tag: 'gstAmount', desc: 'GST' }, { tag: 'totalAmount', desc: 'Total' },
   ] },
@@ -185,7 +185,7 @@ export const LOOPS: LoopDef[] = [
     { tag: 'mode', desc: 'Payment mode (NEFT, Cheque, Cash...)' }, { tag: 'bank', desc: 'Bank' }, { tag: 'branch', desc: 'Branch (not recorded: empty)' },
     { tag: 'reference', desc: 'Cheque no. / UTR' }, { tag: 'date', desc: 'Date' }, { tag: 'amount', desc: 'Amount received (with GST)' },
   ] },
-  { name: 'paymentPlan', desc: 'One row per payment plan instalment', fields: [
+  { name: 'paymentPlan', desc: 'One row per payment plan instalment, and the charges. A sale agreement lists every stage of the payment plan, also those already completed', fields: [
     { tag: 'index', desc: 'Number' }, { tag: 'description', desc: 'Milestone' }, { tag: 'scheduledDate', desc: 'Date-based plan: the date of the instalment (empty for a milestone)' }, { tag: 'percentOfAV', desc: '% of agreement value' },
     { tag: 'principalAmount', desc: 'Principal' }, { tag: 'gstAmount', desc: 'GST' }, { tag: 'totalAmount', desc: 'Total' },
   ] },

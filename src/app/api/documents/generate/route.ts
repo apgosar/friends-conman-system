@@ -7,7 +7,7 @@ import { DOCUMENT_FOLDER } from '@/lib/storage/files'
 import { TEMPLATE_TYPE_VALUES, isMultiTemplateType, templateLabel } from '@/lib/template-constants'
 import { POSSESSION_NOT_READY, possessionReady } from '@/lib/status'
 import { buildDemandPayload, pickDemand } from '@/lib/documents/payload'
-import { findActiveTemplate, findActiveTemplates, loadSaleForDocument } from '@/lib/documents/queries'
+import { findActiveTemplate, findActiveTemplates, loadPlansForSale, loadSaleForDocument } from '@/lib/documents/queries'
 import { renderToFile } from '@/lib/documents/render'
 import { checkAgreementPartners, namesPartners } from '@/lib/companies'
 import { documentFileUrl } from '@/lib/documents/file-name'
@@ -67,7 +67,9 @@ export const POST = route('admin', async ({ body }) => {
     partners = partnerIds.map((id) => active.find((p) => p.id === id)!)
   }
 
-  const fileUrl = await renderAndStore(template, buildDemandPayload(sale, pickDemand(sale), partners), type, sale.saleNumber)
+  // The sale agreement lists the whole payment plan; the sale itself keeps the completed stages as one demand
+  const plans = type === 'SALE_AGREEMENT' ? await loadPlansForSale(sale) : undefined
+  const fileUrl = await renderAndStore(template, buildDemandPayload(sale, pickDemand(sale), partners, plans), type, sale.saleNumber)
 
   const document = await prisma.document.create({
     data: { saleId: sale.id, templateId: template.id, type, status: 'GENERATED', pdfUrl: fileUrl, partnerIds: partners.map((p) => p.id) },
