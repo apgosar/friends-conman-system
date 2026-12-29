@@ -18,8 +18,9 @@ import { logger } from '@/lib/logger'
  * {{3}} unit, {{4}} payment name, {{5}} amount outstanding, {{6}} due date, {{7}} days overdue, {{8}} company, {{9}} contact
  * numbers. LEDGER_TEMPLATE: {{1}} buyer, {{2}} project, {{3}} unit, {{4}} statement date, {{5}} total billed, {{6}} total received,
  * {{7}} balance outstanding, {{8}} company, {{9}} contact numbers. All have a PDF as the header.
- * To the staff, with no header: APPROVAL_NEEDED_TEMPLATE: {{1}} administrator, {{2}} unit, {{3}} project, {{4}} who entered the sale.
- * APPROVAL_RESULT_TEMPLATE: {{1}} who entered it, {{2}} unit, {{3}} project, {{4}} "approved", "sent back for changes" or "rejected".
+ * To the staff, with no header: APPROVAL_NEEDED_TEMPLATE: {{1}} administrator, {{2}} unit, {{3}} project, {{4}} who entered the sale,
+ * {{5}} link to it. APPROVAL_RESULT_TEMPLATE: {{1}} who entered it, {{2}} unit, {{3}} project, {{4}} "approved", "sent back for
+ * changes" or "rejected", {{5}} link to it.
  * Note for Gupshup/Meta template wording: never place a {{variable}} at the very start or very end of a template body (even followed only by punctuation).
  */
 export const DEMAND_TEMPLATE = 'demands_and_receipts_v2'

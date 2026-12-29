@@ -36,7 +36,7 @@ describeDb('messages about sales waiting for approval', () => {
     expect(html).toContain(`href="https://neev.example/sales/approvals/${request.id}"`)
     expect(html).toContain('Neha &lt;Joshi&gt;')
     // the exact variables of the approved template; only one of them has a number
-    expect(whatsapp.mock.calls.map(([m]) => [m.to, m.templateName, m.templateBodyParams])).toEqual([['919876500001', 'sale_approval_needed', ['Vikram Patil', unit, 'Sea View', 'Neha <Joshi>']]])
+    expect(whatsapp.mock.calls.map(([m]) => [m.to, m.templateName, m.templateBodyParams])).toEqual([['919876500001', 'sale_approval_needed', ['Vikram Patil', unit, 'Sea View', 'Neha <Joshi>', `https://neev.example/sales/approvals/${request.id}`]]])
 
     mail.mockClear()
     await noticeWaiting(request.id, vikram.id) // corrected by an administrator: the others are told
@@ -49,7 +49,7 @@ describeDb('messages about sales waiting for approval', () => {
     await noticeDecided(request.id, vikram.id)
     expect(mail.mock.calls.map(([m]) => [m.to, m.subject])).toEqual([[neha.email, `Sale ${said}: ${unit}, Sea View`]])
     expect(mail.mock.calls[0][0].html).not.toContain('Asha') // the note may name a buyer: it is read in the app
-    expect(whatsapp.mock.calls[0][0]).toMatchObject({ to: '919876500002', templateName: 'sale_approval_result', templateBodyParams: ['Neha <Joshi>', unit, 'Sea View', said] })
+    expect(whatsapp.mock.calls[0][0]).toMatchObject({ to: '919876500002', templateName: 'sale_approval_result', templateBodyParams: ['Neha <Joshi>', unit, 'Sea View', said, `https://neev.example/sales/approvals/${request.id}`] })
     mail.mockClear()
     await noticeDecided(request.id, neha.id) // decided by the person who entered it
     expect(mail).not.toHaveBeenCalled()
@@ -63,7 +63,17 @@ describeDb('messages about sales waiting for approval', () => {
     const { noticeDecided } = await import('@/lib/sales/approval-notice')
     await noticeDecided(request.id, vikram.id)
     expect(mail.mock.calls[0][0].html).toContain(`href="https://neev.example/sales/${sale.id}"`)
+    expect(whatsapp.mock.calls[0][0].templateBodyParams?.[4]).toBe(`https://neev.example/sales/${sale.id}`)
     expect(unit).toBeTruthy()
+  })
+
+  it('still fills every variable of the WhatsApp message on a server with no address set', async () => {
+    const { neha, request } = await setup()
+    delete process.env.APP_URL
+    const { noticeWaiting } = await import('@/lib/sales/approval-notice')
+    await noticeWaiting(request.id, neha.id)
+    expect(whatsapp.mock.calls[0][0].templateBodyParams?.[4]).toBe('Approvals in Neev CMS')
+    expect(mail.mock.calls[0][0].html).not.toContain('href=')
   })
 
   it('says nothing about one decided meanwhile, skips a channel that is not set up, and survives a failure', async () => {
