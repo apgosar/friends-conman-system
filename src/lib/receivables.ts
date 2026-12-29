@@ -38,11 +38,20 @@ export function daysOverdue(s: { dueDate: Date | null; demandGeneratedDate?: Dat
 /** Management steps in (escalation and the stern reminder) only when a demand is MORE than this many days overdue. */
 export const ESCALATION_AFTER_DAYS = 30
 
-export type AgingBucket = 'current' | '8-15' | '16-30' | '30plus'
+/** How late, from not at all to very: the groups of the dashboard and the receivables screen. `current` is not late, not even by a day. */
+export const AGING_BUCKETS = ['current', '1-7', '8-15', '16-30', '30plus'] as const
+export type AgingBucket = (typeof AGING_BUCKETS)[number]
+export const AGING_LABEL: Record<AgingBucket, string> = {
+  current: 'Not late yet',
+  '1-7': '1–7 days late',
+  '8-15': '8–15 days late',
+  '16-30': '16–30 days late',
+  '30plus': 'Over 30 days late',
+}
 
-/** The ageing group of the dashboard and the receivables screen. */
 export function agingBucket(days: number): AgingBucket {
-  if (days <= 7) return 'current'
+  if (days <= 0) return 'current'
+  if (days <= 7) return '1-7'
   if (days <= 15) return '8-15'
   return days <= 30 ? '16-30' : '30plus'
 }

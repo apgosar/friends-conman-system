@@ -9,7 +9,7 @@ type View = '3d' | 'table'
 
 // One BuildingViewer, two ways to look at it. Both share the same data, filters and unit panel
 // (floor plan, quotes, inquiries), so nothing differs between the views except the layout.
-export default function UnitsView({ projectId }: { projectId: string }) {
+export default function UnitsView({ projectId, openUnitId }: { projectId: string; /** Opens with this unit's panel */ openUnitId?: string }) {
   const [view, setView] = useState<View>('3d')
 
   const toggleBtn = (v: View, label: string) => (
@@ -33,7 +33,7 @@ export default function UnitsView({ projectId }: { projectId: string }) {
           </>
         }
       />
-      <BuildingViewer projectId={projectId} view={view} />
+      <BuildingViewer projectId={projectId} view={view} openUnitId={openUnitId} />
     </Card>
   )
 }

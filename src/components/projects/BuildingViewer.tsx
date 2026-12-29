@@ -21,13 +21,14 @@ import { statusMatches, type UnitData, type WingData } from './building-model'
 
 const EMPTY_QUOTE = { customerName: '', mobileNumber: '', email: '', source: '', sourceDetail: '', validityDays: '7', agreementValue: '', rate: '', parkingIncluded: false }
 const DEFAULT_RATE_PER_SQFT = 12000
+const quoteFor = (unit: UnitData) => ({ ...EMPTY_QUOTE, agreementValue: String(unit.carpetAreaSqft * DEFAULT_RATE_PER_SQFT), rate: String(DEFAULT_RATE_PER_SQFT) })
 const TABLET_MAX = '(max-width: 1100px)' // keep in step with the breakpoint in building.css
 
 /**
  * The project's units, as a 3D building or a table, with filters and a side panel for the selected unit
  * (floor plan, quotes and inquiries). Data loading and the quote/inquiry workflow live here; the pieces live next to it.
  */
-export default function BuildingViewer({ projectId, view = '3d' }: { projectId: string; view?: '3d' | 'table' }) {
+export default function BuildingViewer({ projectId, view = '3d', openUnitId }: { projectId: string; view?: '3d' | 'table'; openUnitId?: string }) {
   const toast = useToast()
   const confirm = useConfirm()
   const { data: session } = useSession()
@@ -81,10 +82,21 @@ export default function BuildingViewer({ projectId, view = '3d' }: { projectId: 
 
   useEffect(() => {
     fetchJson(`/api/projects/${projectId}/building-view`)
-      .then(applyBuilding)
+      .then((data) => {
+        applyBuilding(data)
+        // A link to one unit (from the dashboard's inquiries) opens its wing and its panel
+        const wings: WingData[] = data.wings ?? []
+        const wing = openUnitId ? wings.findIndex((w) => w.floors.some((f) => f.units.some((u) => u.id === openUnitId))) : -1
+        const unit = wings[wing]?.floors.flatMap((f) => f.units).find((u) => u.id === openUnitId)
+        if (unit) {
+          setSelectedWingIdx(wing)
+          setSelectedUnit(unit)
+          setQuoteData(quoteFor(unit))
+        }
+      })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false))
-  }, [projectId, applyBuilding])
+  }, [projectId, applyBuilding, openUnitId])
 
   const loadInquiries = useCallback(async (unitId: string) => {
     try {
@@ -127,10 +139,13 @@ export default function BuildingViewer({ projectId, view = '3d' }: { projectId: 
   const quotePhone = normalizePhone(quoteData.mobileNumber)
   const repeatMatches = showQuoteForm && quotePhone.ok && matchState.mobile === quotePhone.value ? matchState.items : []
 
-  // On a phone or tablet the panel sits below the building: bring it into view when a unit is picked
+  // On a phone or tablet the panel sits below the building: bring it into view when a unit is picked, and on any screen when a link opened it
   const panelRef = useRef<HTMLDivElement>(null)
+  const openedByLink = useRef(!!openUnitId)
   useEffect(() => {
-    if (selectedId && window.matchMedia?.(TABLET_MAX).matches) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (!selectedId) return
+    if (openedByLink.current || window.matchMedia?.(TABLET_MAX).matches) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    openedByLink.current = false
   }, [selectedId])
 
   // ── Actions ──
@@ -138,7 +153,7 @@ export default function BuildingViewer({ projectId, view = '3d' }: { projectId: 
     setSelectedUnit(unit)
     setShowFloorPlan(false)
     setShowQuoteForm(false)
-    setQuoteData({ ...EMPTY_QUOTE, agreementValue: String(unit.carpetAreaSqft * DEFAULT_RATE_PER_SQFT), rate: String(DEFAULT_RATE_PER_SQFT) })
+    setQuoteData(quoteFor(unit))
   }
 
   async function reloadBuilding() {

@@ -58,11 +58,10 @@ export default function Sidebar() {
   const { open, close } = useNav()
   const role = normalizeRole(session?.user?.role)
 
-  // Show exactly what the role may open (same policy table the proxy enforces), plus the long-standing rule
-  // that the finance dashboard is not shown to the sales role.
+  // Show exactly what the role may open (same policy table the proxy enforces)
   const visibleNavItems = NAV_ITEMS.map((section) => ({
     ...section,
-    items: section.items.filter((i) => canAccessPath(role, i.href) && !(role === 'SALES' && i.href === '/dashboard')),
+    items: section.items.filter((i) => canAccessPath(role, i.href)),
   })).filter((section) => section.items.length > 0)
 
   const activeHref = activeNavHref(pathname, visibleNavItems.flatMap((s) => s.items.map((i) => i.href)))

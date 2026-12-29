@@ -6,6 +6,7 @@
 import { prisma } from '@/lib/db'
 import { daysOverdue, outstandingAmount, ESCALATION_AFTER_DAYS, OUTSTANDING_PAYMENTS } from '@/lib/receivables'
 import { activeSale } from '@/lib/soft-delete'
+import { isOfflineCharge } from '@/lib/payment-plans'
 
 export interface EscalationRow {
   id: string
@@ -22,9 +23,9 @@ export interface EscalationRow {
   sternSent: boolean
 }
 
-export async function listEscalations(asOf: Date = new Date()): Promise<EscalationRow[]> {
+export async function listEscalations(asOf: Date = new Date(), projectId?: string): Promise<EscalationRow[]> {
   const schedules = await prisma.paymentSchedule.findMany({
-    where: { managementEscalated: true, status: { notIn: ['PAID'] }, sale: activeSale },
+    where: { managementEscalated: true, status: { notIn: ['PAID'] }, sale: { ...activeSale, projectId } },
     include: {
       payments: OUTSTANDING_PAYMENTS,
       sale: {
@@ -39,6 +40,7 @@ export async function listEscalations(asOf: Date = new Date()): Promise<Escalati
     orderBy: { demandGeneratedDate: 'asc' },
   })
   return schedules
+    .filter((s) => !isOfflineCharge(s.description)) // stamp duty and registration are paid outside this application
     .map((s) => ({
       id: s.id,
       saleId: s.saleId,

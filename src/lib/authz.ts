@@ -10,6 +10,8 @@ export const PERMISSIONS = {
   any: ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'],
   /** Anyone who works with customers: may work with a sale's documents. Not read-only viewers. */
   staff: ['SUPER_ADMIN', 'ADMIN', 'SALES'],
+  /** The money of the business on the dashboard: to collect, late, received. Everyone but Sales. */
+  finance: ['SUPER_ADMIN', 'ADMIN', 'VIEWER'],
   /** Create / change business records: projects, sales, payments, documents, communications, reports. */
   admin: ['SUPER_ADMIN', 'ADMIN'],
   /** Users, settings, audit log, deleting sales, adding companies and projects, and building setup. */

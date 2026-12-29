@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
 import { cn } from './cn'
 
@@ -5,11 +6,16 @@ export interface SplitPart {
   label: string
   /** The amount, already formatted */
   value: ReactNode
+  /** The exact amount, shown on hover when `value` is a short one */
+  exact?: string
   /** Share of the whole, 0-100 */
   percent: number
   /** What the amount is made of, in small print under it */
   note?: ReactNode
-  tone: 'success' | 'warning' | 'danger' | 'muted'
+  /** Where the part's own list is: the whole line opens it */
+  href?: string
+  /** `late-1` to `late-4`: how late money is, a little to very, from light to dark */
+  tone: 'success' | 'warning' | 'danger' | 'muted' | 'late-1' | 'late-2' | 'late-3' | 'late-4'
 }
 
 /**
@@ -27,9 +33,12 @@ export function SplitBar({ parts }: { parts: SplitPart[] }) {
       </div>
       <dl className="split-list">
         {parts.map((p) => (
-          <div key={p.label} className="split-row">
-            <dt className="split-label"><span className={cn('split-swatch', `split-${p.tone}`)} aria-hidden="true" />{p.label}</dt>
-            <dd className="split-value">{p.value}</dd>
+          <div key={p.label} className={cn('split-row', p.href && 'split-row-link')}>
+            <dt className="split-label">
+              <span className={cn('split-swatch', `split-${p.tone}`)} aria-hidden="true" />
+              {p.href ? <Link href={p.href}>{p.label}</Link> : p.label}
+            </dt>
+            <dd className="split-value" title={p.exact}>{p.value}</dd>
             <dd className="split-percent">{p.percent}%</dd>
             {p.note && <dd className="split-note">{p.note}</dd>}
           </div>

@@ -5,7 +5,7 @@ import { requireRole } from '@/lib/guard'
 import { prisma } from '@/lib/db'
 import { activeSale } from '@/lib/soft-delete'
 import { formatDate } from '@/lib/format'
-import { TDS_MODE } from '@/lib/status'
+import { MONEY_RECEIVED, receivedOf } from '@/lib/payments/received'
 import { byUnitNumber } from '@/lib/sort'
 
 function escapeCsv(val: any): string {
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
       // Payment model has: scheduleId, saleId, amount, gstPaid, mode, referenceNumber, bankName, remark, paymentDate, receiptNumber
       // We join with sale and schedule via separate queries for simplicity
       const payments = await prisma.payment.findMany({
-        where: { deletedAt: null, mode: { not: TDS_MODE }, sale: activeSale },
+        where: MONEY_RECEIVED,
         include: {
           sale: {
             include: {
@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
         },
         orderBy: { paymentDate: 'desc' },
       })
-      const headers = ['Receipt #', 'Payment Date', 'Project', 'Unit', 'Buyer', 'Milestone', 'Amount', 'GST Paid', 'Total', 'Mode', 'Reference #', 'Bank']
+      const headers = ['Receipt #', 'Payment Date', 'Project', 'Unit', 'Buyer', 'Milestone', 'Principal', 'GST Paid', 'Interest Paid', 'Total', 'Mode', 'Reference #', 'Bank']
       const rows = payments.map(p => [
         p.receiptNumber ?? '',
         formatDate(p.paymentDate),
@@ -90,7 +90,8 @@ export async function GET(req: NextRequest) {
         p.schedule?.description ?? '',
         String(p.amount),
         String(p.gstPaid ?? 0),
-        String(p.amount + (p.gstPaid ?? 0)),
+        String(p.interestPaid ?? 0),
+        String(receivedOf(p)),
         p.mode ?? '',
         p.referenceNumber ?? '',
         p.bankName ?? '',
