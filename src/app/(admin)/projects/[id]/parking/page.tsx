@@ -21,7 +21,7 @@ export default async function ProjectParkingPage(props: PageProps<'/projects/[id
         parkingFields: { orderBy: { sequence: 'asc' } },
         parkingSlots: {
           orderBy: { sequence: 'asc' },
-          include: { sale: { select: { id: true, saleNumber: true, unit: { select: { unitNumber: true } }, buyers: { where: { isPrimary: true }, select: { fullName: true }, take: 1 } } } },
+          include: { sale: { select: { id: true, saleNumber: true, unit: { select: { unitNumber: true } }, buyers: { where: { isPrimary: true }, select: { fullName: true }, take: 1 } } }, request: { select: { unit: { select: { unitNumber: true } } } } },
         },
       },
     }),
@@ -38,6 +38,7 @@ export default async function ProjectParkingPage(props: PageProps<'/projects/[id
     allottedTo: s.allottedTo,
     registered: s.registered,
     sale: s.sale ? { id: s.sale.id, saleNumber: s.sale.saleNumber, unitNumber: s.sale.unit.unitNumber, buyer: s.sale.buyers[0]?.fullName ?? '' } : null,
+    heldFor: s.request?.unit.unitNumber ?? null,
   }))
 
   return (

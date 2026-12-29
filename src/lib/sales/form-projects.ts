@@ -1,21 +1,25 @@
 import { prisma } from '@/lib/db'
 import { pricingFromProject } from '@/lib/pricing'
 import type { ParkingValues } from '@/lib/parking'
+import { OPEN_REQUEST, freeSlots } from '@/lib/sales/holds'
 
 /**
  * The projects, with what the new sale screen needs of each: the units still for sale, the free parking spaces, the other charges,
- * the payment plans. The edit screen of a sale uses the same, and also lists the sale's own unit and its own parking spaces.
+ * the payment plans. The edit screen of a sale uses the same, and also lists the sale's own unit and its own parking spaces, and so
+ * does the screen that corrects a new sale waiting for approval (`requestId`). `projectId`: just that
+ * project; `approvalOnly`: just the projects whose new sales wait for approval.
  */
-export async function loadSaleFormProjects(own: { unitId?: string; saleId?: string } = {}) {
+export async function loadSaleFormProjects(own: { unitId?: string; saleId?: string; requestId?: string; projectId?: string; approvalOnly?: boolean } = {}) {
   const projects = await prisma.project.findMany({
+    where: { id: own.projectId, ...(own.approvalOnly && { saleApproval: true }) },
     include: {
       wings: {
         include: {
           floors: {
             include: {
               units: {
-                // INQUIRY_RECEIVED units are still unsold, so they must stay selectable
-                where: { OR: [{ status: { in: ['AVAILABLE', 'INQUIRY_RECEIVED'] } }, ...(own.unitId ? [{ id: own.unitId }] : [])] }
+                // INQUIRY_RECEIVED units are still unsold, so they must stay selectable; one on hold for a sale waiting for approval is not
+                where: { OR: [{ status: { in: ['AVAILABLE', 'INQUIRY_RECEIVED'] }, requests: { none: OPEN_REQUEST } }, ...(own.unitId ? [{ id: own.unitId }] : [])] }
               }
             }
           }
@@ -24,8 +28,8 @@ export async function loadSaleFormProjects(own: { unitId?: string; saleId?: stri
       tenants: true,
       charges: { orderBy: { sequence: 'asc' } },
       parkingFields: { orderBy: { sequence: 'asc' } },
-      // Only the spaces still free: none sold, none allotted outside the app
-      parkingSlots: { where: { OR: [{ saleId: null, OR: [{ allottedTo: null }, { allottedTo: '' }] }, ...(own.saleId ? [{ saleId: own.saleId }] : [])] }, orderBy: { sequence: 'asc' } },
+      // Only the spaces still free: none sold, on hold, or allotted outside the app
+      parkingSlots: { where: { OR: [freeSlots(own.requestId), ...(own.saleId ? [{ saleId: own.saleId }] : [])] }, orderBy: { sequence: 'asc' } },
       company: { select: { partners: { where: { isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } } } },
       paymentPlans: {
         orderBy: { name: 'asc' },
@@ -49,6 +53,7 @@ export async function loadSaleFormProjects(own: { unitId?: string; saleId?: stri
       id: p.id,
       name: p.name,
       type: p.type,
+      saleApproval: p.saleApproval, // a new sale of this project waits for an administrator
       carParkingCharges: p.carParkingCharges,
       carParkingIncluded: p.carParkingIncluded,
       charges: p.charges.map((c) => ({ name: c.name, amountType: c.amountType, amount: c.amount, appliesTo: c.appliesTo })), // the other charges, due with the last milestone

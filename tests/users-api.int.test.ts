@@ -14,7 +14,7 @@ describeDb('users API rules', () => {
   beforeEach(async () => {
     await resetDb()
     const root = await seedUser('SUPER_ADMIN')
-    actor = { ...actor, id: root.id }
+    actor = { ...actor, id: root.id, role: 'SUPER_ADMIN' }
   })
 
   it('refuses to demote or suspend yourself', async () => {
@@ -57,5 +57,21 @@ describeDb('users API rules', () => {
     const { GET } = await import('@/app/api/users/route')
     actor = { ...actor, role: 'ADMIN' as unknown as 'SUPER_ADMIN' }
     expect((await GET()).status).toBe(403)
+  })
+
+  it('keeps a mobile number for messages to staff: checked, stored one way, and only changed when it is sent', async () => {
+    const { PATCH } = await import('@/app/api/users/[id]/route')
+    const { POST } = await import('@/app/api/users/route')
+    const prisma = await getPrisma()
+    const made = await (await POST(req('POST', { name: 'Neha', email: 'neha@example.com', role: 'SALES', password: 'Riverbank42lamp', whatsappNumber: '+91 98765 43210' }))).json()
+    expect(made).toMatchObject({ data: { whatsappNumber: '9876543210' } })
+    const saved = async () => (await prisma.user.findUniqueOrThrow({ where: { id: made.data.id } })).whatsappNumber
+    await PATCH(req('PATCH', { name: 'Neha Joshi' }), ctx(made.data.id))
+    expect(await saved()).toBe('9876543210')
+    expect((await PATCH(req('PATCH', { whatsappNumber: '12345' }), ctx(made.data.id))).status).toBe(400)
+    expect(await saved()).toBe('9876543210')
+    await PATCH(req('PATCH', { whatsappNumber: '+91 ' }), ctx(made.data.id))
+    expect(await saved()).toBeNull()
+    expect(JSON.stringify(await prisma.auditLog.findMany())).not.toContain('9876543210')
   })
 })

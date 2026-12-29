@@ -1,5 +1,6 @@
 import { z, ZodSchema } from 'zod'
 import { apiError } from '@/lib/api-error'
+import { PHONE_ERROR, normalizePhone } from '@/lib/phone'
 
 /** "scheduleId" -> "Schedule id" */
 const humanize = (field: string) => {
@@ -40,5 +41,12 @@ export async function parseBody<T>(
     }
   }
 }
+
+/** A mobile number as it was typed, turned into the way it is stored; blank becomes null. For one that may be left out: `zPhone.nullish()`. */
+export const zPhone = z.string().transform((v, ctx) => {
+  const phone = normalizePhone(v)
+  if (!phone.ok) { ctx.addIssue({ code: 'custom', message: PHONE_ERROR }); return z.NEVER }
+  return phone.value
+})
 
 export { z }

@@ -11,6 +11,7 @@ import { wingTitle } from '@/lib/building-structure'
 import { checkAgreementPartners } from '@/lib/companies'
 import { formatAadhaar } from '@/lib/buyers'
 import { OTHER_CHARGES_LABEL, computeOtherCharges } from '@/lib/other-charges'
+import { useAgreementPayments, type Demands } from './AgreementPayments'
 import AgreementPartnerPicker, { defaultPartnerIds, type PartnerChoice } from './AgreementPartnerPicker'
 import { BOOKING_LABEL, STAMP_DUTY_LABEL, catchUpPrincipal, isStandaloneCharge, SALE_TYPE_LABEL, UNIT_TYPE_LABEL, comboLabel, plansFor, schemeOf, unitTypeOfCategory, type PlanSaleType, type PlanSummary } from '@/lib/payment-plans'
 import { scrollToFirstInvalid } from '@/lib/client/forms'
@@ -53,6 +54,8 @@ type PlanKind = 'MILESTONE' | 'DATED'
 
 /** A sale being edited: what the screen starts with. Money and parking are as saved; buyers carry only the masked PAN and Aadhaar. */
 export interface EditingSale {
+  /** Set for a new sale that still waits for approval: it is not a sale yet, so it has no id, number, demands or payments */
+  request?: { id: string; version: number; sentBack: boolean; note: string | null }
   saleId: string
   saleNumber: string
   projectId: string
@@ -78,7 +81,7 @@ export interface EditingSale {
 const emptyBuyer = (): Buyer => ({ fullName: '', panNumber: '', aadhaarNumber: '', address: '', email: '', whatsappNumber: '' })
 
 // ─── Step indicator ──────────────────────────────────────────
-import { Alert, AmountInWords, Button, CheckboxField, Input, PhoneField, SelectField, StepBar, Stepper, Table, Td, TextField, Textarea, TextareaField, useConfirm } from '@/components/ui'
+import { Alert, AmountInWords, Button, CheckboxField, Input, PhoneField, SelectField, StepBar, Stepper, Table, Td, TextField, Textarea, TextareaField, useConfirm, useToast } from '@/components/ui'
 import { ApiError, errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import KycPasswordModal from './KycPasswordModal'
 import NameMismatchModal from './NameMismatchModal'
@@ -102,8 +105,12 @@ const joinSlots = (slots: ParkingSlot[], field: 'podium' | 'floor' | 'number') =
 
 type Prefill = { inquiryId: string; projectId: string; unitId: string; agreementValue: number; carParking: boolean; buyerName: string; mobileNumber: string } | null
 
-export default function NewSaleWizard({ projects, prefill = null, preselect = null, editing = null }: { projects: any[]; prefill?: Prefill; preselect?: { projectId: string; unitId: string } | null; editing?: EditingSale | null }) {
+export default function NewSaleWizard({ projects, prefill = null, preselect = null, editing = null, admin = true }: { projects: any[]; prefill?: Prefill; preselect?: { projectId: string; unitId: string } | null; editing?: EditingSale | null; /** Someone who may set up the project and make sales without approval */ admin?: boolean }) {
   const router = useRouter()
+  const toast = useToast()
+  // `editing` is a sale already made, or a new one that waits for approval (`request`); only the first has demands and payments to keep
+  const request = editing?.request
+  const madeSale = request ? null : editing
   const confirm = useConfirm()
   const [step, setStep] = useState(1)
   const [error, setError] = useState('')
@@ -115,6 +122,8 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const [projectId, setProjectId] = useState(editing?.projectId ?? prefill?.projectId ?? preselect?.projectId ?? '')
   const selectedProject = projects.find(p => p.id === projectId)
   const unitsByWing = unitsGroupedByWing(selectedProject?.units ?? [])
+  // Such a sale is sent to an administrator, whoever enters it (the server decides the same)
+  const needsApproval = !!request || (!madeSale && !!selectedProject?.saleApproval)
   // The payment plan follows the sale type and the kind of unit: its default is chosen, and the user can switch to another plan
   const [planChoice, setPlanChoice] = useState('')
   // Milestone plan (chosen from the project's plans) or date-based (instalments typed here, each raised on its date)
@@ -171,7 +180,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const [gstRateChoice, setGstRateChoice] = useState<number | null>(editing?.gstRate ?? null)
   const gstRate = gstRateChoice ?? defaultGstRate
   const [stampPctInput, setStampPctInput] = useState<number | '' | null>(null) // null = the project's %
-  const [stampAmtInput, setStampAmtInput] = useState<number | '' | null>(editing ? editing.stampDuty : null) // set when a rupee amount was typed
+  // set when a rupee amount was typed. A sale waiting for approval that has the project's standard keeps following the price; any other saved amount stays
+  const standardStampDuty = !!editing?.request && round2(editing.stampDuty) === round2(percentOf(editing.agreementValue, projectPricing.stampDutyPercent))
+  const [stampAmtInput, setStampAmtInput] = useState<number | '' | null>(editing && !standardStampDuty ? editing.stampDuty : null)
   const pricing: PricingConfig = { ...projectPricing, gstRatePercent: gstRate }
   // Parking inside the agreement value adds no parking charge and no extra registration fee
   const separateParking = carParking && !parkingIncluded
@@ -195,6 +206,15 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   // Step 3 state
   const [createdSaleId, setCreatedSaleId] = useState('')
   const [generatedDoc, setGeneratedDoc] = useState<any>(null)
+  const [createdDemands, setCreatedDemands] = useState<Demands>([])
+  const openLastStep = async (saleId: string) => {
+    setCreatedSaleId(saleId)
+    try {
+      setCreatedDemands((await fetchJson(`/api/sales/${saleId}`)).data.paymentSchedules)
+    } catch { /* the sale is saved: only the reminder about the payment is left out */ }
+    setStep(3)
+  }
+  const payments = useAgreementPayments({ saleId: createdSaleId, schedules: createdDemands, active: admin, onRecorded: () => { void openLastStep(createdSaleId) } })
   // The partners named in the agreement: chosen on this step (all of them when there are no more than an agreement names)
   const agreementPartners: PartnerChoice[] = selectedProject?.partners ?? []
   const [partnerChoice, setPartnerChoice] = useState<string[] | null>(null)
@@ -392,9 +412,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
 
   // Editing: a row of the plan built again that is already a demand of the sale takes that demand's id and never goes below what was received
   const mergeSaved = (built: ScheduleRow[]): ScheduleRow[] => {
-    if (!editing) return built
+    if (!madeSale) return built
     const keptIds = new Set(built.flatMap(b => (b.id ? [b.id] : [])))
-    const left = new Map(editing.rows.filter(r => !keptIds.has(r.id!)).map(r => [r.id!, r]))
+    const left = new Map(madeSale.rows.filter(r => !keptIds.has(r.id!)).map(r => [r.id!, r]))
     const out = built.map(b => {
       if (b.id) return b // an instalment of a date-based plan: already the sale's own
       const chargeLike = b.description === OTHER_CHARGES_LABEL || b.description === STAMP_DUTY_LABEL || b.description === BOOKING_LABEL || b.description.startsWith('Car Parking') // tied to the plan type, not to a milestone
@@ -430,7 +450,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
     // Editing and nothing that sets the plan changed: the plan stays as saved. Otherwise it is worked out again.
     if (editing && !moneyChanged && planKind === savedPlanKind) { setSchedules(editing.rows); setStep(2); return }
     // Date-based: the instalments typed so far stay. A project with no milestone plan for this unit can only sell on dates.
-    if (dated || (!paymentPlan && !editing)) { setPlanKind('DATED'); setSchedules(buildDatedSchedule(schedules.length > 0 ? schedules : editing?.rows ?? [])); setStep(2); return }
+    if (dated || (!paymentPlan && !madeSale)) { setPlanKind('DATED'); setSchedules(buildDatedSchedule(schedules.length > 0 ? schedules : editing?.rows ?? [])); setStep(2); return }
     if (!paymentPlan) { setError('There is no payment plan for this sale type and unit type. Add one under Payment Plans first'); return }
 
     setSchedules(rowsFor(paymentPlan))
@@ -478,7 +498,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const lastInstalmentDate = [...schedules].reverse().find(isInstalment)?.raiseOn
   const goToStep3 = async () => {
     setError('')
-    if (editing && reason.trim().length < 3) { setReasonError('Say why the sale is being changed'); scrollToFirstInvalid(); return }
+    if (madeSale && reason.trim().length < 3) { setReasonError('Say why the sale is being changed'); scrollToFirstInvalid(); return }
     setGenerating(true)
     try {
       const payload = {
@@ -516,18 +536,29 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           }
         })
       }
-      if (editing) {
+      if (request) {
+        await fetchJson('/api/sale-requests/' + request.id, jsonRequest('PUT', { ...payload, version: request.version }))
+        toast.success(admin && !request.sentBack ? 'Corrections saved' : 'Sent for approval')
+        router.push('/sales/approvals/' + request.id)
+        router.refresh()
+        return
+      }
+      if (madeSale) {
         const changes: Record<string, unknown> = { ...payload, reason: reason.trim(), sendRevisedLetters: sendRevised }
         delete changes.inquiryId // the project and the buyers' details were not chosen again; the server keeps the sale's project
         delete changes.projectId
-        await fetchJson('/api/sales/' + editing.saleId, jsonRequest('PUT', changes))
-        setCreatedSaleId(editing.saleId)
-        setStep(3)
+        await fetchJson('/api/sales/' + madeSale.saleId, jsonRequest('PUT', changes))
+        await openLastStep(madeSale.saleId)
         return
       }
       const data = await fetchJson('/api/sales', jsonRequest('POST', payload))
-      setCreatedSaleId(data.data.id)
-      setStep(3)
+      if (data.data.requestId) {
+        toast.success('Sent for approval')
+        router.push('/sales/approvals/' + data.data.requestId)
+        router.refresh() // the menu counts it
+        return
+      }
+      await openLastStep(data.data.id)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -580,7 +611,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   // ── Render ────────────────────────────────────────────────
   return (
     <div className="max-w-xl mx-auto form-floating">
-      <StepBar step={step} steps={['Sale Details', 'Payment Plan', 'Agreement']} />
+      <StepBar step={step} steps={['Sale Details', 'Payment Plan', needsApproval ? 'Approval' : 'Agreement']} />
+
+      {request?.sentBack && request.note && <Alert variant="warning" className="mb-4" title="Sent back to be fixed">{request.note}</Alert>}
 
       {passwordAsk && (
         <KycPasswordModal
@@ -621,7 +654,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
  setStampPctInput(null)
  setStampAmtInput(null)
  }}><option value="">Select project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
-            <SelectField label="Sale Type" required hint={selectedProject ? undefined : 'Select project first'} value={saleType} onChange={e => setSaleType(e.target.value)} disabled={!selectedProject || selectedProject.type !== 'MIXED' || !!editing}><option value="FRESH">Fresh Sale</option><option value="REDEVELOPMENT">Redevelopment (PAAA)</option></SelectField>
+            <SelectField label="Sale Type" required hint={selectedProject ? undefined : 'Select project first'} value={saleType} onChange={e => setSaleType(e.target.value)} disabled={!selectedProject || selectedProject.type !== 'MIXED' || !!madeSale}><option value="FRESH">Fresh Sale</option><option value="REDEVELOPMENT">Redevelopment (PAAA)</option></SelectField>
             <div className="form-group">
               <SelectField label="Unit" value={unitId} required hint={selectedProject ? undefined : 'Select project first'} error={fieldErrors.unit} disabled={!selectedProject} onChange={e => { clearFieldError('unit'); setUnitId(e.target.value) }}>
                 <option value="">Select unit</option>
@@ -767,7 +800,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           </div>
           {unitId && comboPlans.length === 0 && planCombo && (
             <Alert variant="warning" className="mb-4" title={`No payment plan for ${SALE_TYPE_LABEL[planCombo.saleType]} · ${UNIT_TYPE_LABEL[planCombo.unitType]}`}>
-              Add one under <Link href={`/projects/${projectId}/payment-plan`} className="text-brand">Payment Plans</Link> before creating this sale.
+              {admin
+                ? <>Add one under <Link href={`/projects/${projectId}/payment-plan`} className="text-brand">Payment Plans</Link> before creating this sale.</>
+                : 'Ask an administrator to add one, or enter the instalments by date on the next step.'}
             </Alert>
           )}
           <p className="text-sm text-muted mb-5">Stamp duty starts at the project rate. Type an amount and the % updates, or type a %.</p>
@@ -865,17 +900,19 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           </div>
           {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
           <p className="text-base text-muted mb-5">
-            {editing
+            {request
+              ? 'This is the payment plan as it was entered. If you changed the price, the unit or the charges, the amounts below are worked out again from the payment plan: check them before saving.'
+              : madeSale
               ? 'These are the demands of the sale. A demand that has had payments cannot be made smaller than what was received. If you changed the price, the unit or the charges, the amounts below are worked out again from the payment plan: check them before saving.'
               : dated
-                ? "Add the instalments of this sale with the date each is due to be raised. On that date the demand letter is sent to the buyers and its due date is the project's due days later. A date that is today or already past is due straight away, when you save. The amounts must add up to the Agreement Value."
+                ? `Add the instalments of this sale with the date each is due to be raised. On that date the demand letter is sent to the buyers and its due date is the project's due days later. A date that is today or already past is due straight away, when ${needsApproval ? 'the sale is approved' : 'you save'}. The amounts must add up to the Agreement Value.`
                 : "Review the milestone-based payment schedule below. Amounts are pre-calculated from the project's payment plan and your Agreement Value. You may adjust them before confirming."}
           </p>
 
           {(
             <div className="mb-5">
               <SelectField label="Plan type" required value={planKind} onChange={e => changePlanKind(e.target.value as PlanKind)}
-                hint={comboPlans.length === 0 ? 'This project has no milestone plan for this sale and unit type' : editing ? 'Switching keeps every demand already sent or paid on; the others are replaced. Check that the amounts add up to the agreement value' : 'Milestone plans follow the construction; a date-based plan follows dates you enter'}>
+                hint={comboPlans.length === 0 ? 'This project has no milestone plan for this sale and unit type' : madeSale ? 'Switching keeps every demand already sent or paid on; the others are replaced. Check that the amounts add up to the agreement value' : 'Milestone plans follow the construction; a date-based plan follows dates you enter'}>
                 <option value="MILESTONE" disabled={comboPlans.length === 0}>Construction milestones</option>
                 <option value="DATED">Date-based</option>
               </SelectField>
@@ -1050,10 +1087,14 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
             </Alert>
           )}
 
-          {editing && (
+          {needsApproval && !request && (
+            <Alert variant="info" className="mb-4">New sales of {selectedProject?.name} are checked by an administrator first. The unit is on hold until then, and nothing is sent to the buyers.</Alert>
+          )}
+
+          {madeSale && (
             <div className="panel mb-4 flex dir-col gap-3">
               <TextField label="Why is the sale being changed?" required value={reason} error={reasonError || undefined} onChange={e => { setReason(e.target.value); setReasonError('') }} placeholder="e.g. Agreement value entered wrongly" hint="Kept in the audit log" />
-              {editing.commsEnabled
+              {madeSale.commsEnabled
                 ? <CheckboxField label="Send each buyer a revised demand letter for the demands that changed" hint="Only for demands already raised that still have something to pay" checked={sendRevised} onChange={e => setSendRevised(e.target.checked)} />
                 : <p className="text-sm text-muted m-0">Communication is off for this sale, so no revised letters are sent. They go out, made from the saved amounts, when communication is turned on.</p>}
             </div>
@@ -1062,13 +1103,18 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           <div className="flex justify-end gap-3">
             <Button type="button" variant="secondary" onClick={() => setStep(1)}><ArrowLeft /> Back</Button>
             <Button type="button" variant="primary" onClick={goToStep3} disabled={generating || !isValidPlan}>
-              {generating ? (editing ? 'Saving...' : 'Creating Sale...') : editing ? 'Save changes' : <>Confirm &amp; Continue <ArrowRight /></>}
+              {request
+                ? generating ? 'Saving...' : admin && !request.sentBack ? 'Save corrections' : 'Send for approval'
+                : needsApproval
+                ? generating ? 'Sending...' : 'Send for approval'
+                : generating ? (madeSale ? 'Saving...' : 'Creating Sale...') : madeSale ? 'Save changes' : <>Confirm &amp; Continue <ArrowRight /></>}
             </Button>
           </div>
         </div>
       )}
 
       {/* ══════════════ STEP 3 ══════════════ */}
+      {step === 3 && payments.dialogs}
       {step === 3 && (
         <div className="card">
           <div className="card-header">
@@ -1085,11 +1131,12 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                   ? 'The changes are saved. The agreement made earlier does not change: generate it again if it should show the new details.'
                   : `The sale has been recorded with all ${schedules.length} payment milestones. Now generate the agreement document.`}
               </p>
+              {payments.notice && <div className="mb-6">{payments.notice}</div>}
               <AgreementPartnerPicker partners={agreementPartners} value={partnerIds} error={partnerError} onChange={(ids) => { setPartnerError(''); setPartnerChoice(ids) }} />
               <Button
                 type="button"
                 size="lg" variant="primary"
-                onClick={generateAgreement}
+                onClick={() => payments.beforeAgreement(generateAgreement)}
                 loading={generating}
               >
                 {generating ? 'Generating...' : <><FileText /> {saleType === 'FRESH' ? 'Generate Sale Agreement (DOCX)' : 'Generate PAAA (DOCX)'}</>}

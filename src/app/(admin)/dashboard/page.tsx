@@ -23,7 +23,7 @@ export default async function DashboardPage(props: PageProps<'/dashboard'>) {
   const { project } = await props.searchParams // a promise in this version of Next.js
   const now = new Date()
   const thisMonth = dateInMonth(monthOf(now)) // the month in India, whatever clock the server keeps
-  const data = await loadDashboard(session.user.role, typeof project === 'string' ? project : undefined, now)
+  const data = await loadDashboard(session.user.role, typeof project === 'string' ? project : undefined, now, session.user.id)
   const { money, projects, projectId, lines } = data
   const several = projects.length > 1
   const chosen = projectId || !several ? lines[0] : undefined

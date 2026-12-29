@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Button, cn } from '@/components/ui'
 import { wingTitle } from '@/lib/building-structure'
 import { useTheme } from '@/lib/client/theme'
-import { unitStatusLabel } from '@/lib/status'
+import { ON_HOLD_STATUS, unitStatusLabel } from '@/lib/status'
 import { FILTER_STATUSES, getStatusColor, type WingData } from './building-model'
 
 export interface FilterState { status: string; type: string }
@@ -79,7 +79,7 @@ export default function UnitFilters({ wings, singleWing, selectedWingIdx, onSele
           >
             Available<Count n={statusCount('UNSOLD')} />
           </button>
-          {FILTER_STATUSES.map((status) => (
+          {FILTER_STATUSES.filter((status) => status !== ON_HOLD_STATUS || filters.status === status || statusCount(status) > 0).map((status) => (
             <button
               key={status}
               type="button"

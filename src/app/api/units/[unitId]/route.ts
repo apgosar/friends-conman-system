@@ -8,6 +8,7 @@ import { MANUAL_UNIT_STATUSES, parseBooker } from '@/lib/status'
 import { syncUnitInquiryStatus } from '@/lib/inquiry'
 import { NOT_FOR_SALE_STATUS } from '@/lib/status'
 import { activeSale } from '@/lib/soft-delete'
+import { OPEN_REQUEST, UNIT_ON_HOLD } from '@/lib/sales/holds'
 
 const PatchSchema = z.object({
   unitNumber: z.string().trim().min(1).max(30).optional(),
@@ -25,7 +26,7 @@ const PatchSchema = z.object({
 const projectOf = (unitId: string) =>
   prisma.unit.findUnique({
     where: { id: unitId },
-    include: { floor: { include: { wing: true } }, _count: { select: { sales: { where: activeSale }, inquiries: true } } },
+    include: { floor: { include: { wing: true } }, _count: { select: { sales: { where: activeSale }, requests: { where: OPEN_REQUEST }, inquiries: true } } },
   })
 
 // PATCH — correct a single unit. Once a unit has a sale, its number, type and areas are locked
@@ -44,6 +45,7 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ unitId:
   if (unit._count.sales > 0) {
     return apiError('conflict', 'This unit has a sale, so its details are locked. Cancel or delete the sale first')
   }
+  if (unit._count.requests > 0) return apiError('conflict', `${UNIT_ON_HOLD}, so its details are locked`)
 
   if (data.unitNumber && data.unitNumber.toLowerCase() !== unit.unitNumber.toLowerCase()) {
     const clash = await prisma.unit.findFirst({
@@ -111,6 +113,7 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ unitI
   const unit = await projectOf(unitId)
   if (!unit) return apiError('notFound', 'Unit not found')
   if (unit._count.sales > 0) return apiError('conflict', 'This unit has a sale and cannot be deleted')
+  if (unit._count.requests > 0) return apiError('conflict', `${UNIT_ON_HOLD}, so it cannot be deleted`)
   // A cancelled sale stays on the books and still points at the unit, so the unit cannot be removed either
   if ((await prisma.sale.count({ where: { unitId } })) > 0) return apiError('conflict', 'This unit has a cancelled sale on record, so it cannot be deleted')
   if (unit._count.inquiries > 0) return apiError('conflict', `This unit has ${unit._count.inquiries} inquiry(ies). Delete those first`)

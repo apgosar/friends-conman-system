@@ -6,12 +6,14 @@
  *   npx tsx prisma/seed.ts                    then the demo data, then:
  *   npx tsx scripts/seed-ui-check.ts stress   the worst case a screen has to survive: crore-scale amounts, long names,
  *                                             long emails, three co-buyers, every overdue bucket, escalations, loans,
- *                                             failed messages, open inquiries
+ *                                             failed messages, open inquiries, new sales waiting for approval
+ *                                             (these need the app's own PII_ENCRYPTION_KEY)
  *
  * It is what made the dashboard figures run out of their cards visible (they fitted the small demo amounts).
  */
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { sealForm } from '@/lib/sales/request-form'
 
 const prisma = new PrismaClient()
 const DAY = 86_400_000
@@ -179,6 +181,34 @@ async function seedStress() {
         source: 'BROKER', sourceDetail: 'Square Yards Realty Consultants Pvt Ltd', validUntil: new Date(Date.now() + 3 * DAY),
       },
     })
+  }
+
+  // New sales waiting for approval, on the two units left: one to check, one sent back
+  const noteText = 'The agreement value does not match the quotation given to the buyer, and the second co-buyer has the same mobile number as the first. Please check both with the site office and send it again'
+  await prisma.project.update({ where: { id: project.id }, data: { saleApproval: true } })
+  for (const [k, unit] of units.slice(sold.length).entries()) {
+    const av = 456_789_012.34
+    const sentBack = k === 1
+    const request = await prisma.saleRequest.create({
+      data: {
+        projectId: project.id, unitId: unit.id, agreementValue: av, createdById: admin.id, status: sentBack ? 'SENT_BACK' : 'WAITING',
+        ...(sentBack && { note: noteText, checkedById: admin.id, checkedAt: ago(0) }),
+        form: sealForm({
+          projectId: project.id, unitId: unit.id, saleType: 'FRESH', agreementValue: av, gstAmount: av * 0.05, stampDuty: av * 0.05, registrationCharges: 30_000,
+          carParking: true, carParkingCount: 2, carParkingCharges: 1_500_000, bookingAmount: 1_000_000, bookingDate: ago(1).toISOString().slice(0, 10),
+          buyers: LONG_NAMES.slice(0, 3).map((fullName, i) => ({
+            id: `buyer-${i}`, fullName, panNumber: 'AAAAA0000A', email: 'buyer.with.a.very.long.address@example-domain-for-testing.com', whatsappNumber: '9000012120', receiveComms: true,
+            address: 'Flat 1203, Tower B, Some Very Long Residential Complex Name, Off Western Express Highway, Goregaon (East), Mumbai 400063',
+          })),
+          paymentSchedules: [
+            { description: 'Booking Amount (10%) — received on the day of booking at the site office', principalAmount: av * 0.1, gstAmount: av * 0.005, isBooking: true },
+            ...milestones.slice(0, 6).map((m) => ({ milestoneId: m.id, description: m.name, principalAmount: av * 0.15, gstAmount: av * 0.0075 })),
+          ],
+        }),
+      },
+    })
+    const steps: [string, object][] = [['submitted', { unitId: unit.id, agreementValue: av }], ['changed', { changes: [{ what: 'Agreement value', from: '₹43,21,09,876.54', to: '₹45,67,89,012.34' }, { what: 'Buyer 2: mobile number' }] }], ...(sentBack ? [['sent_back', { note: noteText }] as [string, object]] : [])]
+    for (const [action, newValues] of steps) await prisma.auditLog.create({ data: { userId: admin.id, projectId: project.id, entityType: 'sale_request', entityId: request.id, action, newValues } })
   }
   return sold.length
 }

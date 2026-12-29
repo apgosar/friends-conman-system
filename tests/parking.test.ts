@@ -40,6 +40,8 @@ describe('parking details', () => {
     expect(isSlotAvailable({ saleId: null, allottedTo: '  ' })).toBe(true)
     expect(isSlotAvailable({ saleId: null, allottedTo: 'SHOP 05' })).toBe(false)
     expect(isSlotAvailable({ saleId: 's1', allottedTo: null })).toBe(false)
+    expect(isSlotAvailable({ saleId: null, allottedTo: null, requestId: 'r1' })).toBe(false)
+    expect(slotStatus({ saleId: null, allottedTo: null, requestId: 'r1' })).toBe('HELD')
     expect(slotStatus({ saleId: 's1', allottedTo: null })).toBe('SOLD')
     expect(slotStatus({ saleId: null, allottedTo: 'Tinekar' })).toBe('ALLOTTED')
   })

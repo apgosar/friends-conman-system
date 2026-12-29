@@ -1,4 +1,5 @@
 import { parkingColor } from '@/lib/status'
+import type { SlotState } from '@/lib/parking'
 import type { Theme } from '@/lib/theme'
 import { scenePalette } from '@/components/projects/scene-palette'
 import type { StageOverlay } from '@/components/projects/IsoStage'
@@ -24,7 +25,6 @@ const CAR_H = 12 // height of a car (body and cabin)
 const PAD = 24
 const MAX_PER_ROW = 12
 
-export type SlotState = 'AVAILABLE' | 'SOLD' | 'ALLOTTED'
 export interface BaySlot { id: string; number: string; status: SlotState }
 export interface LevelInput { label: string; slots: BaySlot[] }
 

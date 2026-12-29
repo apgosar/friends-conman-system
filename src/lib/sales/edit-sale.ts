@@ -14,9 +14,10 @@ import { transaction } from '@/lib/db'
 import { fail } from '@/lib/errors'
 import { activeSale } from '@/lib/soft-delete'
 import { fromPaise, sumRupees, toPaise } from '@/lib/money'
-import { GST_RATE_OPTIONS, computeCharges, pricingFromProject } from '@/lib/pricing'
+import { GST_RATE_OPTIONS } from '@/lib/pricing'
 import { dueDateAfter } from '@/lib/payment-plans'
-import { computeOtherCharges } from '@/lib/other-charges'
+import { saleCharges } from '@/lib/sales/sale-charges'
+import { UNIT_ON_HOLD, isUnitOnHold } from '@/lib/sales/holds'
 import { getOverdueBucket } from '@/lib/interest'
 import { syncAccruals } from '@/lib/interest-ledger'
 import { syncSaleLifecycle } from '@/lib/sale-lifecycle'
@@ -28,8 +29,9 @@ import { buildCommContent, sanitizeInline } from '@/lib/comms-content'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format'
 import { PLAN_TOLERANCE_RATIO, PaymentScheduleSchema, SALE_TYPES, checkDatedRows, SaleBuyerSchema, requirePrimaryContact, zMoney } from '@/lib/sales/create-sale'
 
-const EditBuyerSchema = SaleBuyerSchema.extend({
-  id: z.string().optional(), // set for a buyer the sale already has
+/** A buyer on a screen that opened something already saved (a sale, or a new sale waiting for approval). */
+export const EditBuyerSchema = SaleBuyerSchema.extend({
+  id: z.string().optional(), // set for a buyer that was already saved
   // A buyer the sale already has keeps the PAN saved (it is never sent to the screen) when this is left blank
   panNumber: z.string().trim().toUpperCase().refine((v) => v === '' || PAN_PATTERN.test(v), PAN_ERROR).optional(),
 })
@@ -90,23 +92,14 @@ export async function updateSale(saleId: string, input: SaleEditInput, actorId: 
       if ((await tx.sale.count({ where: { unitId: next.id, ...activeSale } })) > 0 || !UNSOLD_UNIT_STATUSES.includes(next.status)) {
         throw fail('conflict', `This unit is no longer available (${unitStatusLabel(next.status)}). Choose another unit`)
       }
+      if (await isUnitOnHold(tx, next.id)) throw fail('conflict', `${UNIT_ON_HOLD}. Choose another unit`)
       await tx.unit.update({ where: { id: sale.unitId }, data: { status: 'AVAILABLE', statusManual: false, bookedByName: null, bookedByMobile: null } })
       unit = next
     }
 
     // 2. Money
-    const carParkingCount = input.carParkingCount ?? 0
-    const carParking = carParkingCount > 0
-    const parkingIncluded = carParking && project.carParkingIncluded
-    const pricing = { ...pricingFromProject(project), ...(input.gstRatePercent !== undefined ? { gstRatePercent: input.gstRatePercent } : {}) }
-    const standard = computeCharges(pricing, input.agreementValue, carParking && !parkingIncluded)
-    const gstAmount = input.gstAmount ?? standard.gst
-    const stampDuty = input.stampDuty ?? standard.stampDuty
-    const registrationCharges = input.registrationCharges ?? standard.registration
-    const parkingCharge = carParking && !parkingIncluded ? (input.carParkingCharges ?? project.carParkingCharges * carParkingCount) : 0
-    if (stampDuty > input.agreementValue || registrationCharges > input.agreementValue) throw fail('invalid', 'Stamp duty and registration charges cannot be more than the agreement value')
     const projectCharges = await tx.projectCharge.findMany({ where: { projectId: sale.projectId }, orderBy: { sequence: 'asc' } })
-    const other = computeOtherCharges(projectCharges, { carpetAreaSqft: unit.carpetAreaSqft, commercial: unit.category === 'SHOP' || unit.category === 'OFFICE' })
+    const { carParking, carParkingCount, parkingIncluded, gstAmount, stampDuty, registrationCharges, parkingCharge, other } = saleCharges(project, projectCharges, unit, input)
     const rows = input.paymentSchedules
     if (rows.length > 0) {
       const payable = sumRupees([input.agreementValue, stampDuty, registrationCharges, parkingCharge, other.total])

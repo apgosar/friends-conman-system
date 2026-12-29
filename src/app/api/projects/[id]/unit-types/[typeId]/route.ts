@@ -8,6 +8,7 @@ import { deleteFile } from '@/lib/storage'
 import { keyFromFileUrl } from '@/lib/storage/files'
 import { FloorPlanError } from '@/lib/floor-plan'
 import { UNSOLD_UNIT_STATUSES } from '@/lib/status'
+import { OPEN_REQUEST } from '@/lib/sales/holds'
 import { parseUnitTypeForm, storeFloorPlan } from '@/lib/unit-type-form'
 
 type Ctx = { params: Promise<{ id: string; typeId: string }> }
@@ -19,7 +20,7 @@ async function removeStoredFile(url: string | null) {
 
 // PATCH multipart/form-data: same fields as create, plus
 //   removeFloorPlan=1   clear the floor plan
-//   applyToUnits=1      also update this type's unsold units (sold units are never changed)
+//   applyToUnits=1      also update this type's unsold units (sold units, and units on hold for a new sale, are never changed)
 export async function PATCH(req: NextRequest, props: Ctx) {
   const guard = await requireRole('superadmin')
   if ('error' in guard) return guard.error
@@ -56,7 +57,7 @@ export async function PATCH(req: NextRequest, props: Ctx) {
     let unitsUpdated = 0
     if (form.get('applyToUnits') === '1') {
       const res = await prisma.unit.updateMany({
-        where: { unitTypeId: typeId, status: { in: UNSOLD_UNIT_STATUSES } },
+        where: { unitTypeId: typeId, status: { in: UNSOLD_UNIT_STATUSES }, requests: { none: OPEN_REQUEST } },
         data: {
           configuration: updated.configuration,
           carpetAreaSqft: updated.carpetAreaSqft,

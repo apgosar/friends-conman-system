@@ -76,10 +76,11 @@ export function slotDetailLabel(fields: ParkingFieldDef[], values: ParkingValues
   return type?.trim() ? `${text} (${type.trim()})` : text
 }
 
-export interface ParkingSlotLike { saleId: string | null; allottedTo: string | null }
+/** `requestId`: on hold for a new sale that waits for approval. */
+export interface ParkingSlotLike { saleId: string | null; allottedTo: string | null; requestId?: string | null }
 
-/** Free to sell: no sale holds it and it was not allotted outside the app. */
-export const isSlotAvailable = (s: ParkingSlotLike) => !s.saleId && !s.allottedTo?.trim()
+/** Free to sell: no sale holds it, it was not allotted outside the app, and it is not on hold. */
+export const isSlotAvailable = (s: ParkingSlotLike) => !s.saleId && !s.allottedTo?.trim() && !s.requestId
 
 /** The kind of space as the app keeps it: "Tandem Parking" in a sheet becomes "Tandem", so a template adds its own words. */
 export const parkingTypeName = (type: string) => type.trim().replace(/\s+(car\s+)?parking$/i, '').trim()
@@ -177,7 +178,8 @@ export function parkingLevels<S extends { values: ParkingValues; sequence?: numb
 }
 
 /** The status shown for a space (see PARKING_STATUS). */
-export const slotStatus = (s: ParkingSlotLike): 'AVAILABLE' | 'SOLD' | 'ALLOTTED' => (s.saleId ? 'SOLD' : s.allottedTo?.trim() ? 'ALLOTTED' : 'AVAILABLE')
+export type SlotState = 'AVAILABLE' | 'HELD' | 'SOLD' | 'ALLOTTED'
+export const slotStatus = (s: ParkingSlotLike): SlotState => (s.saleId ? 'SOLD' : s.allottedTo?.trim() ? 'ALLOTTED' : s.requestId ? 'HELD' : 'AVAILABLE')
 
 // ── Choosing a space detail by detail (the new-sale form) ─────────────────────
 // A person picks a value for any parking detail (Floor, Level, Number...). The other details narrow to what still fits, and a detail

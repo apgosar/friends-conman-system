@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { SessionProvider } from 'next-auth/react'
 import type { Session } from 'next-auth'
 import Sidebar from '@/components/layout/Sidebar'
+import type { ApprovalMenu } from '@/lib/sales/request-view'
 import { FeedbackProvider, FormEffects } from '@/components/ui'
 import { cn } from '@/components/ui/cn'
 
@@ -31,7 +32,7 @@ export const useNav = (): NavState => {
 }
 
 /** Everything around a signed-in page: session, sidebar (and its phone drawer), toasts and confirm dialogs. */
-export default function AppShell({ session, children }: { session: Session; children: ReactNode }) {
+export default function AppShell({ session, approvals, children }: { session: Session; approvals: ApprovalMenu; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const collapsed = useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false) // the desktop side bar as a narrow rail
   const pathname = usePathname()
@@ -60,7 +61,7 @@ export default function AppShell({ session, children }: { session: Session; chil
         <FeedbackProvider>
           <FormEffects />
           <div className={cn('admin-layout', collapsed && 'collapsed')}>
-            <Sidebar />
+            <Sidebar approvals={approvals} />
             <div className="admin-main">{children}</div>
           </div>
         </FeedbackProvider>

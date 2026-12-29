@@ -50,7 +50,15 @@ describeDb('upgrading an existing database', () => {
     // The project's company details became a company, which the project is linked to
     expect(psql('neev_upgrade_ok', `SELECT c.name || ':' || c.address FROM projects p JOIN companies c ON c.id = p."companyId"`)).toBe('Co:Addr')
     expect(psql('neev_upgrade_ok', `SELECT count(*) FROM pg_indexes WHERE indexname = 'sales_one_active_per_unit'`)).toBe('1')
+    // approval of new sales is off for a project that existed before
+    expect(psql('neev_upgrade_ok', `SELECT "saleApproval" FROM projects`)).toBe('f')
     // the new guards really bite
+    const request = (id: string, form: string) => `INSERT INTO sale_requests (id, "projectId", "unitId", "agreementValue", form, "createdById", "updatedAt") VALUES ('${id}','p1','un1',1,${form},'u2',now())`
+    expect(() => psql('neev_upgrade_ok', request('r0', 'NULL'))).toThrow(/sale_requests_form_check/)
+    psql('neev_upgrade_ok', request('r1', `'sealed'`))
+    expect(() => psql('neev_upgrade_ok', request('r2', `'sealed'`))).toThrow(/sale_requests_one_open_per_unit/)
+    psql('neev_upgrade_ok', `UPDATE sale_requests SET status = 'REJECTED', form = NULL WHERE id = 'r1'`)
+    psql('neev_upgrade_ok', request('r2', `'sealed'`))
     expect(() => psql('neev_upgrade_ok', `INSERT INTO users (id, name, email, password, role, "updatedAt") VALUES ('u3','x','x@example.com','x','GOD',now())`)).toThrow(/users_role_check/)
     expect(() => psql('neev_upgrade_ok', `INSERT INTO sales (id, "saleNumber", "projectId", "unitId", "agreementValue", "gstAmount", "bookingDate", "updatedAt") VALUES ('s2','OP-002','p1','un1',1,0,now(),now())`)).toThrow(/sales_one_active_per_unit/)
   })

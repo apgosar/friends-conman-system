@@ -5,12 +5,8 @@ import { can } from '@/lib/authz'
 import TopNav from '@/components/layout/TopNav'
 import NewSaleForm, { type EditingSale } from '@/components/sales/NewSaleForm'
 import { loadSaleFormProjects } from '@/lib/sales/form-projects'
-import { GST_RATE_OPTIONS, gstRateOfSale } from '@/lib/pricing'
-import { BOOKING_LABEL, SCHEDULE_ORDER, isStandaloneCharge } from '@/lib/payment-plans'
-import { OTHER_CHARGES_LABEL } from '@/lib/other-charges'
-import { round2 } from '@/lib/money'
-import { maskedAadhaar, maskedPan } from '@/lib/pii'
-import { phoneFieldValue } from '@/lib/phone'
+import { buyerForForm, gstRateFor, percentOfPrice } from '@/lib/sales/editing-sale'
+import { BOOKING_LABEL, SCHEDULE_ORDER } from '@/lib/payment-plans'
 import { activeSale } from '@/lib/soft-delete'
 
 /**
@@ -35,8 +31,6 @@ export default async function EditSalePage(props: PageProps<'/sales/[id]/edit'>)
 
   const projects = await loadSaleFormProjects({ unitId: sale.unitId, saleId: sale.id })
   const agreementValue = Number(sale.agreementValue)
-  const rate = Number(gstRateOfSale(agreementValue, Number(sale.gstAmount)))
-  const gstRate = (GST_RATE_OPTIONS as readonly number[]).includes(rate) ? rate : sale.project.gstRatePercent
 
   const editing: EditingSale = {
     saleId: sale.id,
@@ -46,7 +40,7 @@ export default async function EditSalePage(props: PageProps<'/sales/[id]/edit'>)
     saleType: sale.saleType,
     tenantId: sale.tenantId ?? '',
     agreementValue,
-    gstRate,
+    gstRate: gstRateFor(agreementValue, Number(sale.gstAmount), sale.project.gstRatePercent),
     gstAmount: Number(sale.gstAmount),
     stampDuty: Number(sale.stampDuty ?? 0),
     registrationCharges: Number(sale.registrationCharges ?? 0),
@@ -56,14 +50,9 @@ export default async function EditSalePage(props: PageProps<'/sales/[id]/edit'>)
     parkingCount: sale.carParkingCount,
     parkingSlotIds: sale.parkingSlots.map((p) => p.id),
     parkingTexts: { podium: sale.parkingPodiumLevel ?? '', floor: sale.parkingFloor ?? '', number: sale.parkingNumber ?? '' },
-    buyers: sale.buyers.map((b) => ({
-      id: b.id, fullName: b.fullName, email: b.email ?? '', whatsappNumber: phoneFieldValue(b.whatsappNumber), address: b.address ?? '',
-      panNumber: '', aadhaarNumber: '', receiveComms: b.receiveComms,
-      savedPan: b.panNumber ? maskedPan(b.panNumber) : null, savedAadhaar: b.aadhaarNumber ? maskedAadhaar(b.aadhaarNumber) : null,
-    })),
+    buyers: sale.buyers.map(buyerForForm),
     rows: sale.paymentSchedules.map((s, i) => {
       const principal = Number(s.principalAmount)
-      const instalment = !isStandaloneCharge(s.description) // a share of the price: has a % of the agreement value
       return {
         id: s.id,
         milestoneId: s.milestoneId ?? '',
@@ -72,7 +61,7 @@ export default async function EditSalePage(props: PageProps<'/sales/[id]/edit'>)
         gstAmount: Number(s.gstAmount),
         isBooking: !s.milestoneId && s.description === BOOKING_LABEL ? true : undefined,
         sequence: i,
-        percentOfAV: instalment && s.description !== OTHER_CHARGES_LABEL && agreementValue > 0 ? round2((principal / agreementValue) * 100) : undefined,
+        percentOfAV: percentOfPrice(s.description, principal, agreementValue),
         // A date-based plan: the date the demand is sent (fixed once it has been raised)
         autoRaise: s.autoRaise || undefined,
         raiseOn: s.raiseOn ? s.raiseOn.toISOString().split('T')[0] : undefined,

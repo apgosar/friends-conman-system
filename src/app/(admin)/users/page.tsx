@@ -3,13 +3,16 @@
 import { Plus } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import TopNav from '@/components/layout/TopNav'
-import { Alert, Badge, Button, EmptyRow, Modal, PageHeader, Select, SelectField, Table, Td, TextField, useConfirm, useToast } from '@/components/ui'
+import { Alert, Badge, Button, EmptyRow, Modal, PageHeader, PhoneField, Select, SelectField, Table, Td, TextField, useConfirm, useToast } from '@/components/ui'
 import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, type Role } from '@/lib/roles'
 import { PASSWORD_RULES } from '@/lib/password-rules'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { formatDate } from '@/lib/format'
+import { formatPhone, phoneFieldValue } from '@/lib/phone'
 
-interface UserRow { id: string; name: string; email: string; role: Role; isActive: boolean; createdAt: string }
+interface UserRow { id: string; name: string; email: string; role: Role; isActive: boolean; whatsappNumber: string | null; createdAt: string }
+
+const PHONE_HINT = 'Optional. For WhatsApp messages about sales waiting for approval'
 
 export default function UsersPage() {
   const toast = useToast()
@@ -24,8 +27,12 @@ export default function UsersPage() {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('SALES')
   const [password, setPassword] = useState('')
+  const [phone, setPhone] = useState(phoneFieldValue(null))
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState('')
+
+  // Edit dialog
+  const [editing, setEditing] = useState<{ id: string; name: string; phone: string; error: string; saving: boolean } | null>(null)
 
   // Reset password dialog
   const [resetFor, setResetFor] = useState<{ id: string; name: string } | null>(null)
@@ -52,9 +59,9 @@ export default function UsersPage() {
     setCreating(true)
     setCreateError('')
     try {
-      await fetchJson('/api/users', jsonRequest('POST', { name, email, role, password }))
+      await fetchJson('/api/users', jsonRequest('POST', { name, email, role, password, whatsappNumber: phone }))
       setShowCreate(false)
-      setName(''); setEmail(''); setRole('SALES'); setPassword('')
+      setName(''); setEmail(''); setRole('SALES'); setPassword(''); setPhone(phoneFieldValue(null))
       toast.success('User created')
       fetchUsers()
     } catch (err) {
@@ -72,6 +79,20 @@ export default function UsersPage() {
       toast.error(errorMessage(err))
     }
     fetchUsers()
+  }
+
+  async function handleEdit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!editing) return
+    setEditing({ ...editing, saving: true, error: '' })
+    try {
+      await fetchJson(`/api/users/${editing.id}`, jsonRequest('PATCH', { name: editing.name, whatsappNumber: editing.phone }))
+      setEditing(null)
+      toast.success('Details saved')
+      fetchUsers()
+    } catch (err) {
+      setEditing({ ...editing, saving: false, error: errorMessage(err) })
+    }
   }
 
   async function toggleStatus(user: UserRow) {
@@ -125,7 +146,7 @@ export default function UsersPage() {
         <div className="card p-0 overflow-hidden">
           <Table flush stack>
             <thead>
-              <tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th>Actions</th></tr>
+              <tr><th>Name</th><th>Email and mobile</th><th>Role</th><th>Status</th><th>Joined</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {loading ? (
@@ -135,7 +156,7 @@ export default function UsersPage() {
               ) : users.map((user) => (
                 <tr key={user.id}>
                   <Td label="Name" className="font-medium">{user.name}</Td>
-                  <Td label="Email" className="text-muted">{user.email}</Td>
+                  <Td label="Email and mobile" className="text-muted"><div>{user.email}{user.whatsappNumber && <div className="text-sm">{formatPhone(user.whatsappNumber)}</div>}</div></Td>
                   <Td label="Role">
                     <Select small className="w-auto" aria-label={`Role of ${user.name}`} value={user.role} onChange={(e) => changeRole(user, e.target.value as Role)}>
                       {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
@@ -144,6 +165,7 @@ export default function UsersPage() {
                   <Td label="Status"><Badge variant={user.isActive ? 'success' : 'danger'}>{user.isActive ? 'Active' : 'Suspended'}</Badge></Td>
                   <Td label="Joined" className="text-sm text-muted">{formatDate(user.createdAt)}</Td>
                   <Td label="" className="nowrap">
+                    <Button size="sm" variant="ghost" onClick={() => setEditing({ id: user.id, name: user.name, phone: phoneFieldValue(user.whatsappNumber), error: '', saving: false })}>Edit</Button>
                     <Button size="sm" variant={user.isActive ? 'ghost' : 'primary'} onClick={() => toggleStatus(user)}>{user.isActive ? 'Suspend' : 'Activate'}</Button>
                     <Button size="sm" variant="ghost" onClick={() => { setResetFor({ id: user.id, name: user.name }); setNewPassword(''); setResetError('') }}>Reset password</Button>
                   </Td>
@@ -171,10 +193,32 @@ export default function UsersPage() {
             {createError && <Alert variant="danger">{createError}</Alert>}
             <TextField label="Full Name" required value={name} onChange={(e) => setName(e.target.value)} />
             <TextField label="Email Address" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <PhoneField label="Mobile Number" value={phone} onValueChange={setPhone} hint={PHONE_HINT} />
             <SelectField label="Role" required value={role} onChange={(e) => setRole(e.target.value as Role)} hint={ROLE_DESCRIPTIONS[role]}>
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
             </SelectField>
             <TextField label="Temporary Password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} hint={PASSWORD_RULES} />
+          </form>
+        </Modal>
+      )}
+
+      {editing && (
+        <Modal
+          title="Edit user"
+          size="sm"
+          onClose={() => setEditing(null)}
+          dismissible={!editing.saving}
+          footer={
+            <>
+              <Button onClick={() => setEditing(null)}>Cancel</Button>
+              <Button type="submit" form="edit-user-form" variant="primary" loading={editing.saving}>Save</Button>
+            </>
+          }
+        >
+          <form id="edit-user-form" className="stack" onSubmit={handleEdit}>
+            {editing.error && <Alert variant="danger">{editing.error}</Alert>}
+            <TextField label="Full Name" required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+            <PhoneField label="Mobile Number" value={editing.phone} onValueChange={(v) => setEditing({ ...editing, phone: v })} hint={PHONE_HINT} />
           </form>
         </Modal>
       )}

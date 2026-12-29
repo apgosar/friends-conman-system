@@ -20,6 +20,7 @@ model User {
   isActive          Boolean    @default(true)
   tokenVersion      Int        @default(0) // bumped on password change / deactivation / role change: invalidates every open session
   passwordChangedAt DateTime?
+  whatsappNumber    String? // for messages to staff: a new sale waiting for approval, and what was decided
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
   auditLogs         AuditLog[]
@@ -102,6 +103,7 @@ model Project {
   carParkingCharges    Decimal   @default(500000) @db.Decimal(15, 2) // Default car parking price from project template
   carParkingIncluded   Boolean   @default(false) // parking is part of the agreement value: new sales carry no parking charge
   milestoneOrderManual Boolean   @default(false) // a super-admin set the milestone order by hand: plan changes no longer re-sort it
+  saleApproval         Boolean   @default(false) // every new sale waits until an administrator approves it (see SaleRequest)
   paymentPlanOptOuts   String[]  @default([]) // sale type + unit type combinations this project will not sell ("REDEVELOPMENT:COMMERCIAL"), so no payment plan is asked for
   /// Proposed 2D building elevation/render shown in the Customer Portal's construction progress view, with Plinth and Roofline vertical % markers
   elevationImageUrl      String?
@@ -122,6 +124,7 @@ model Project {
   templates     Template[]
   tenants       Tenant[]
   sales         Sale[]
+  saleRequests  SaleRequest[]
   auditLogs     AuditLog[]
 
   @@map("projects")
@@ -153,16 +156,19 @@ model ParkingSlot {
   allottedTo String? // allotted outside the app (a shop, a buyer's name): not for sale here
   registered Boolean  @default(false)
   saleId     String?
+  requestId  String? // kept for a new sale that is waiting for approval (SaleRequest): not free, not sold yet
   sequence   Int      @default(0)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  sale    Sale?   @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sale    Sale?        @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  request SaleRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
 
   @@unique([projectId, uniqueKey])
   @@index([projectId])
   @@index([saleId])
+  @@index([requestId])
   @@map("parking_slots")
 }
 
@@ -236,6 +242,7 @@ model Unit {
   floor     Floor     @relation(fields: [floorId], references: [id], onDelete: Cascade)
   unitType  UnitType? @relation(fields: [unitTypeId], references: [id], onDelete: SetNull)
   sales     Sale[]
+  requests  SaleRequest[]
   inquiries Inquiry[]
   tenant    Tenant?
 
@@ -317,12 +324,42 @@ model Sale {
   communicationLogs CommunicationLog[]
   loans             Loan[]
   parkingSlots      ParkingSlot[]
+  request           SaleRequest? // the approval it was made from, when the project asks for one
 
   @@index([projectId])
   @@index([unitId])
   @@index([status])
   @@index([deletedAt])
   @@map("sales")
+}
+
+/// A new sale waiting for an administrator, in a project with saleApproval on. It is not a sale (nothing counts it): approving it makes one.
+/// The database allows one open request (WAITING or SENT_BACK) per unit: index sale_requests_one_open_per_unit.
+model SaleRequest {
+  id             String    @id @default(cuid())
+  projectId      String
+  unitId         String
+  status         String    @default("WAITING") // WAITING | SENT_BACK | APPROVED | REJECTED | WITHDRAWN
+  version        Int       @default(1) // goes up with every change, so an approval is of exactly what was looked at
+  agreementValue Decimal   @db.Decimal(15, 2)
+  form           String? // the whole New Sale form, encrypted (lib/pii.ts); removed once it is approved, rejected or withdrawn
+  note           String? // the last note between the administrator and the person who entered it
+  createdById    String
+  checkedById    String?
+  checkedAt      DateTime?
+  saleId         String?   @unique
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  unit         Unit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  sale         Sale?         @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  parkingSlots ParkingSlot[] // the parking spaces kept for it
+
+  @@index([projectId])
+  @@index([unitId])
+  @@index([status])
+  @@map("sale_requests")
 }
 
 // ─────────────────────────────────────────────

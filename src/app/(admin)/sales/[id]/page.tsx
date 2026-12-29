@@ -10,6 +10,7 @@ import DeleteSaleButton from '@/components/sales/DeleteSaleButton'
 import SaleCommsSwitch from '@/components/sales/SaleCommsSwitch'
 import PaymentScheduleTable from '@/components/sales/PaymentScheduleTable'
 import RecordPaymentModal from '@/components/sales/RecordPaymentModal'
+import AgreementPaymentReminder from '@/components/sales/AgreementPayments'
 import RecordTdsModal from '@/components/sales/RecordTdsModal'
 import { tdsLimitOf } from '@/lib/payments/record-tds'
 import { isTdsPayment } from '@/lib/status'
@@ -30,6 +31,7 @@ import { floorLabel } from '@/lib/building-structure'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { interestPolicyOf, standingOfSchedule, withInterestPolicy } from '@/lib/interest'
 import { Alert, Badge, ButtonLink, Card, CardHeader, PageHeader, StatusBadge, Table, Td } from '@/components/ui'
+import { namesPartners } from '@/lib/companies'
 import { documentFileUrl, documentTitle, latestDocuments } from '@/lib/documents/file-name'
 
 async function getSale(id: string) {
@@ -52,6 +54,7 @@ async function getSale(id: string) {
       },
       loans: { include: { disbursements: true } },
       tenant: true,
+      request: true, // the approval it came from, when the project asks for one
     },
   })
 }
@@ -89,6 +92,11 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const interestPaid = sale.paymentSchedules
     .flatMap((s) => s.payments.filter((p) => !p.deletedAt && !isTdsPayment(p)))
     .reduce((a, p) => a + Number(p.interestPaid ?? 0), 0)
+  const approval = sale.request && {
+    entered: await prisma.user.findUnique({ where: { id: sale.request.createdById }, select: { name: true } }),
+    checked: sale.request.checkedById ? await prisma.user.findUnique({ where: { id: sale.request.checkedById }, select: { name: true } }) : null,
+    mayOpen: canEditSale || sale.request.createdById === session?.user?.id,
+  }
   const proofsToCheck = can(session?.user?.role, 'staff') ? await prisma.paymentProof.count({ where: { saleId: id, status: 'SENT' } }) : 0
   const schedulesForScreen = withInterestPolicy(plain(sale.paymentSchedules), sale.project)
   // The rate this sale was actually charged at (the project's rate may have changed since)
@@ -126,6 +134,10 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
             </>
           }
         />
+
+        {canEditSale && sale.status !== 'CANCELLED' && !sale.deletedAt && !sale.agreementDate && !sale.documents.some((d) => namesPartners(d.type)) && (
+          <AgreementPaymentReminder saleId={id} schedules={schedulesForScreen} />
+        )}
 
         <Card className="mb-6">
           <CardHeader title={`Buyers (${sale.buyers.length})`} actions={sale.status !== 'CANCELLED' && !sale.deletedAt ? <SaleCommsSwitch saleId={id} enabled={sale.commsEnabled} canEdit={canEditSale} /> : undefined} />
@@ -171,6 +183,8 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
               {detailRow('Reg. Charges', sale.registrationCharges ? formatCurrency(Number(sale.registrationCharges)) : '—')}
               {detailRow('Total', formatCurrency(detailsTotal), 'kv-row-total')}
               {sale.carParkingCount > 0 && detailRow('Parking', <>{parkingLines.map((l) => <div key={l}>{l}</div>)}</>)}
+              {approval && detailRow('Entered by', approval.entered?.name ?? '—')}
+              {approval && detailRow('Approved by', <>{approval.checked?.name ?? '—'}{sale.request?.checkedAt && ` on ${formatDate(sale.request.checkedAt)}`}{approval.mayOpen && <> · <Link href={`/sales/approvals/${sale.request!.id}`}>What happened</Link></>}</>)}
               {detailRow('Booking Date', formatDate(sale.bookingDate))}
               {detailRow('Agreement Date', sale.agreementDate ? formatDate(sale.agreementDate) : 'Pending')}
               {detailRow('Handover Date', sale.possessionDate ? formatDate(sale.possessionDate) : 'Pending')}

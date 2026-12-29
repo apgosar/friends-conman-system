@@ -93,8 +93,8 @@ export const POST = route<{ id: string }>('superadmin', async ({ req, params, us
   if (errors.length > 0) return apiError('invalid', errors[0], { errors: errors.slice(0, 25), totalErrors: errors.length })
 
   const result = await transaction(async (tx) => {
-    // "Replace": the spaces no sale holds are taken out first, so a list imported the wrong way can be brought in again
-    const removed = mapping.replace === true ? (await tx.parkingSlot.deleteMany({ where: { projectId: params.id, saleId: null } })).count : 0
+    // "Replace": the spaces no sale holds (nor a new one waiting for approval) are taken out first, so a list imported the wrong way can be brought in again
+    const removed = mapping.replace === true ? (await tx.parkingSlot.deleteMany({ where: { projectId: params.id, saleId: null, requestId: null } })).count : 0
     const existing = await tx.parkingSlot.findMany({ where: { projectId: params.id }, select: { uniqueKey: true, sequence: true } })
     const taken = new Set(existing.map((s) => s.uniqueKey))
     let sequence = existing.reduce((m, s) => Math.max(m, s.sequence), 0)

@@ -4,6 +4,7 @@ import { deploymentConfig } from '@/lib/deployment-config'
 import { getLicenseStatus, isBlocked } from '@/lib/license/verify'
 import { isInternalRequest } from '@/lib/internal-auth'
 import { canAccessPath, FALLBACK_PATH } from '@/lib/authz'
+import { RETURN_PARAM, loginPath, safeReturnPath } from '@/lib/return-path'
 import { readPortalPhoneFromRequest, skipsPortalLogin } from '@/lib/portal/session'
 
 export default auth(async (req) => {
@@ -49,15 +50,15 @@ export default auth(async (req) => {
     return NextResponse.next()
   }
 
-  // Login page: redirect logged-in users to dashboard
+  // Login page: someone signed in already goes on to the page they asked for, else the dashboard
   if (pathname === '/login') {
-    if (isLoggedIn) return NextResponse.redirect(new URL('/dashboard', req.url))
+    if (isLoggedIn) return NextResponse.redirect(new URL(safeReturnPath(req.nextUrl.searchParams.get(RETURN_PARAM)) ?? '/dashboard', req.url))
     return NextResponse.next()
   }
 
-  // Everything else requires authentication
+  // Everything else requires authentication; signing in then opens the page they asked for
   if (!isLoggedIn) {
-    return NextResponse.redirect(new URL('/login', req.url))
+    return NextResponse.redirect(new URL(loginPath(pathname + req.nextUrl.search), req.url))
   }
 
   // Page-level access by role. Hiding a sidebar link is not access control: without this a read-only user could

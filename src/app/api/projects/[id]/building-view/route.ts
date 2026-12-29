@@ -2,13 +2,16 @@ import { route, fail } from '@/lib/route'
 import { prisma } from '@/lib/db'
 import { activeSale } from '@/lib/soft-delete'
 import { byUnitNumber } from '@/lib/sort'
+import { can } from '@/lib/authz'
+import { ON_HOLD_STATUS, isUnsold } from '@/lib/status'
+import { OPEN_REQUEST } from '@/lib/sales/holds'
 
 const EXPIRY_WARNING_DAYS = 3
 
 // GET — everything the building view needs to draw the project, kept deliberately small:
 // per-unit inquiry COUNTS and flags only. The full inquiry list for a unit is fetched when it is selected
 // (/api/units/[unitId]/inquiries), so the payload doesn't grow as inquiries pile up.
-export const GET = route<{ id: string }>('any', async ({ params }) => {
+export const GET = route<{ id: string }>('any', async ({ params, user }) => {
   const { id } = params
 
   const [project, inquiryRows] = await Promise.all([
@@ -40,6 +43,7 @@ export const GET = route<{ id: string }>('any', async ({ params }) => {
                       },
                       take: 1,
                     },
+                    requests: { where: OPEN_REQUEST, take: 1, select: { id: true, createdById: true } },
                   },
                 },
               },
@@ -85,6 +89,7 @@ export const GET = route<{ id: string }>('any', async ({ params }) => {
       units: floor.units.map((unit) => {
         const sale = unit.sales[0] ?? null
         const counts = perUnit.get(unit.id)
+        const request = unit.requests[0] ?? null // a new sale of it waits for approval
         return {
           id: unit.id,
           unitNumber: unit.unitNumber,
@@ -93,7 +98,8 @@ export const GET = route<{ id: string }>('any', async ({ params }) => {
           carpetAreaSqft: unit.carpetAreaSqft,
           builtupAreaSqft: unit.builtupAreaSqft,
           floorPlanUrl: unit.unitType?.floorPlanUrl ?? null,
-          status: unit.status,
+          status: request && isUnsold(unit.status) ? ON_HOLD_STATUS : unit.status,
+          requestId: request && (can(user.role, 'admin') || request.createdById === user.id) ? request.id : null,
           saleId: sale?.id ?? null,
           saleNumber: sale?.saleNumber ?? null,
           saleStatus: sale?.status ?? null,
@@ -108,5 +114,5 @@ export const GET = route<{ id: string }>('any', async ({ params }) => {
       }),
     })),
   }))
-  return Response.json({ wings, singleWing: project.singleWing, projectParkingCharge: project.carParkingCharges, projectParkingIncluded: project.carParkingIncluded, repeatMobiles })
+  return Response.json({ wings, singleWing: project.singleWing, saleApproval: project.saleApproval, projectParkingCharge: project.carParkingCharges, projectParkingIncluded: project.carParkingIncluded, repeatMobiles })
 })

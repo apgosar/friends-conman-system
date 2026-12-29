@@ -2,6 +2,7 @@ import { route } from '@/lib/route'
 import { prisma } from '@/lib/db'
 import { fail } from '@/lib/errors'
 import { createAuditLog } from '@/lib/audit'
+import { PARKING_ON_HOLD } from '@/lib/sales/holds'
 import { ParkingSlotSchema, cleanValues, slotLabel, slotUniqueKey } from '@/lib/parking'
 
 type Params = { id: string; slotId: string }
@@ -20,6 +21,7 @@ export const PATCH = route<Params>('admin', async ({ params, user, body }) => {
   if (slot.saleId && uniqueKey !== slot.uniqueKey) throw fail('conflict', 'This space is sold, so its details cannot be changed')
   const allottedTo = input.allottedTo?.trim() || null
   if (slot.saleId && allottedTo) throw fail('conflict', 'This space is sold in the app, so it cannot also be allotted outside it')
+  if (slot.requestId && (uniqueKey !== slot.uniqueKey || allottedTo)) throw fail('conflict', `${PARKING_ON_HOLD}, so it cannot be changed or allotted`)
   const clash = await prisma.parkingSlot.findFirst({ where: { projectId: params.id, uniqueKey, NOT: { id: slot.id } }, select: { id: true } })
   if (clash) throw fail('conflict', `${slotLabel(fields, values)} is already in the list`)
 
@@ -33,6 +35,7 @@ export const DELETE = route<Params>('admin', async ({ params, user }) => {
   const slot = await prisma.parkingSlot.findFirst({ where: { id: params.slotId, projectId: params.id } })
   if (!slot) throw fail('notFound', 'Parking space not found')
   if (slot.saleId) throw fail('conflict', 'This space is sold, so it cannot be removed')
+  if (slot.requestId) throw fail('conflict', `${PARKING_ON_HOLD}, so it cannot be removed`)
   await prisma.parkingSlot.delete({ where: { id: slot.id } })
   await createAuditLog({ userId: user.id, projectId: params.id, entityType: 'parking', entityId: slot.id, action: 'slot_deleted', oldValues: { values: slot.values, type: slot.type, allottedTo: slot.allottedTo } })
   return Response.json({ success: true })

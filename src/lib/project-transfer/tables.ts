@@ -44,6 +44,7 @@ export const TABLES: TransferTable[] = [
   { model: 'Tenant', delegate: 'tenant', scope: (projectId) => ({ projectId }) },
   { model: 'Inquiry', delegate: 'inquiry', scope: (projectId) => ({ unit: { floor: { wing: { projectId } } } }) },
   { model: 'Sale', delegate: 'sale', scope: (projectId) => ({ projectId }) },
+  { model: 'SaleRequest', delegate: 'saleRequest', scope: (projectId) => ({ projectId }), users: ['createdById', 'checkedById'], pii: ['form'] },
   { model: 'ParkingSlot', delegate: 'parkingSlot', scope: (projectId) => ({ projectId }) },
   { model: 'Buyer', delegate: 'buyer', scope: (projectId) => inSale(projectId), pii: ['panNumber', 'aadhaarNumber'] },
   { model: 'KycDocument', delegate: 'kycDocument', scope: (projectId) => ({ buyer: inSale(projectId) }), files: ['fileUrl'] },
