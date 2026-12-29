@@ -102,7 +102,7 @@ export async function loadRequest(id: string, user: Actor) {
   }
 }
 
-async function describeForm(form: StoredForm, { project, unit }: { project: Parameters<typeof saleCharges>[0] & { charges: Parameters<typeof saleCharges>[1] }; unit: { category: string; carpetAreaSqft: number } }) {
+async function describeForm(form: StoredForm, { project, unit }: { project: Parameters<typeof saleCharges>[0] & { charges: Parameters<typeof saleCharges>[1] }; unit: { category: string; carpetAreaSqft: number; configuration: string } }) {
   const charges = saleCharges(project, project.charges, unit, form)
   const present = (values: (string | null | undefined)[]) => values.filter((v): v is string => !!v?.trim())
   const phones = present(form.buyers.map((b) => b.whatsappNumber)), emails = present(form.buyers.map((b) => b.email))

@@ -17,7 +17,7 @@ export const PUT = route<{ id: string }>('admin', async ({ params, user, body })
     await tx.projectCharge.deleteMany({ where: { projectId: params.id } })
     if (charges.length > 0) {
       await tx.projectCharge.createMany({
-        data: charges.map((c, i) => ({ projectId: params.id, name: c.name, amountType: c.amountType, amount: c.amountType === 'AS_DETERMINED' ? 0 : c.amount, appliesTo: c.appliesTo, sequence: i })),
+        data: charges.map((c, i) => ({ projectId: params.id, name: c.name, amountType: c.amountType, amount: c.amountType === 'AS_DETERMINED' ? 0 : c.amount, appliesTo: c.appliesTo, configuration: c.configuration, gstPercent: c.amountType === 'AS_DETERMINED' ? 0 : c.gstPercent, sequence: i })),
       })
     }
   })

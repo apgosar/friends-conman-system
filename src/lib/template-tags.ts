@@ -68,6 +68,7 @@ export const TAG_GROUPS: TagGroup[] = [
     { tag: 'buyerNames', desc: 'All buyers: "A, B and C"' },
   ] },
   { group: 'Sale amounts & dates', tags: [
+    { tag: 'saleNumber', desc: 'Sale number, e.g. SVH-0001' },
     { tag: 'agreementValue', desc: 'Agreement value' },
     { tag: 'agreementValueWords', desc: 'Agreement value in words' },
     { tag: 'gstAmount', desc: 'GST on agreement value' },
@@ -75,6 +76,7 @@ export const TAG_GROUPS: TagGroup[] = [
     { tag: 'gstRatePercent', desc: 'GST rate of the sale with the percent sign, e.g. 5%' },
     { tag: 'bookingAmount', desc: 'Booking amount' },
     { tag: 'bookingAmountWords', desc: 'Booking amount in words' },
+    { tag: 'bookingPercent', desc: 'Booking amount as % of the agreement value, e.g. 15%' },
     { tag: 'balanceAmount', desc: 'Balance after booking' },
     { tag: 'balanceAmountWords', desc: 'Balance in words' },
     { tag: 'bookingDate', desc: 'Booking date' },
@@ -102,7 +104,7 @@ export const TAG_GROUPS: TagGroup[] = [
     { tag: 'tdsAdjusted', desc: 'TDS credited against the price so far (recorded with Record TDS)', types: NOT_RECEIPT },
     { tag: 'receivedTotal', desc: 'All money received so far (with GST), for the receipt at the end', types: NOT_RECEIPT },
     { tag: 'receivedTotalWords', desc: 'Money received so far, in words', types: NOT_RECEIPT },
-    { tag: 'otherChargesTotal', desc: 'PAYABLES: total amount payable (all the other charges), e.g. Rs. 7,88,600/-', types: NOT_RECEIPT },
+    { tag: 'otherChargesTotal', desc: 'PAYABLES: total amount payable (all the other charges, with the GST on them), e.g. Rs. 7,88,600/-', types: NOT_RECEIPT },
   ] },
   { group: 'Redevelopment (PAAA)', tags: [
     { tag: 'oldFlatNumber', desc: 'Tenant’s old flat number', types: NOT_RECEIPT },
@@ -132,6 +134,16 @@ export const TAG_GROUPS: TagGroup[] = [
     { tag: 'payment.scheduledDate', desc: 'Date-based plan: the date of the instalment in the plan, e.g. 1st September 2026 (empty for a milestone)', types: ['DEMAND_LETTER'] },
     { tag: 'payment.percentOfAV', desc: 'Demand principal as % of the agreement value', types: ['DEMAND_LETTER'] },
     { tag: 'payment.receivedTillDate', desc: 'Principal paid so far', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.raisedDate', desc: 'Date the demand was raised (empty when it is not raised yet)', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.dueDate', desc: 'Date the demand is to be paid by (empty when it is not raised yet)', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.graceDays', desc: 'Days after the due date without interest, e.g. 7', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.percentDueTillDate', desc: '% of the agreement value demanded so far, this demand included', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.principalDueTillDate', desc: 'Principal demanded so far, this demand included', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.gstDueTillDate', desc: 'GST demanded so far, this demand included', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.totalDueTillDate', desc: 'Principal + GST demanded so far, this demand included', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.gstReceivedTillDate', desc: 'GST paid so far', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.totalReceivedTillDate', desc: 'Principal + GST paid so far', types: ['DEMAND_LETTER'] },
+    { tag: 'payment.outstandingWithoutInterest', desc: 'Principal + GST outstanding, without the interest', types: ['DEMAND_LETTER'] },
     { tag: 'payment.totalOutstanding', desc: 'Total outstanding (principal + GST + interest): this demand plus any earlier unpaid demands, as in the sale page Payment Summary', types: ['DEMAND_LETTER'] },
     { tag: 'payment.outstandingPrincipal', desc: 'Outstanding principal (this demand plus earlier unpaid demands)', types: ['DEMAND_LETTER'] },
     { tag: 'payment.outstandingGst', desc: 'Outstanding GST (this demand plus earlier unpaid demands)', types: ['DEMAND_LETTER'] },
@@ -174,11 +186,11 @@ export const LOOPS: LoopDef[] = [
     { tag: 'address', desc: 'Address' }, { tag: 'panNumber', desc: 'PAN' },
   ] },
   { name: 'otherCharges', desc: 'One row per other charge of the sale (the PAYABLES table of a sale agreement), in the order of the project\'s list', fields: [
-    { tag: 'index', desc: 'Number' }, { tag: 'name', desc: 'The charge' }, { tag: 'amount', desc: 'Amount as printed: Rs. 4,98,000/-, Nil or As Determined at the time of assessment' },
+    { tag: 'index', desc: 'Number' }, { tag: 'name', desc: 'The charge' }, { tag: 'amount', desc: 'Amount as printed: Rs. 4,98,000/-, Rs. 1,00,000/- plus 18% GST, Nil or As Determined at the time of assessment' },
   ] },
   { name: 'instalments', desc: 'One row per instalment of the price (no charges): the payment schedule table. A sale agreement lists every stage of the payment plan, also those already completed', fields: [
     { tag: 'index', desc: 'Number' }, { tag: 'description', desc: 'Milestone' }, { tag: 'scheduledDate', desc: 'Date-based plan: the date of the instalment (empty for a milestone)' }, { tag: 'percentOfAV', desc: '% of agreement value' },
-    { tag: 'principalAmount', desc: 'Amount' }, { tag: 'gstAmount', desc: 'GST' }, { tag: 'totalAmount', desc: 'Total' },
+    { tag: 'principalAmount', desc: 'Amount' }, { tag: 'principalAmountWords', desc: 'Amount in words' }, { tag: 'gstAmount', desc: 'GST' }, { tag: 'totalAmount', desc: 'Total' },
   ] },
   { name: 'receipts', desc: 'One row per payment recorded so far: the receipt table at the end of a sale agreement', fields: [
     { tag: 'index', desc: 'Number' }, { tag: 'milestone', desc: 'Milestone the payment is for' }, { tag: 'kind', desc: 'Principal, GST, Principal and interest or Interest' },
@@ -187,7 +199,7 @@ export const LOOPS: LoopDef[] = [
   ] },
   { name: 'paymentPlan', desc: 'One row per payment plan instalment, and the charges. A sale agreement lists every stage of the payment plan, also those already completed', fields: [
     { tag: 'index', desc: 'Number' }, { tag: 'description', desc: 'Milestone' }, { tag: 'scheduledDate', desc: 'Date-based plan: the date of the instalment (empty for a milestone)' }, { tag: 'percentOfAV', desc: '% of agreement value' },
-    { tag: 'principalAmount', desc: 'Principal' }, { tag: 'gstAmount', desc: 'GST' }, { tag: 'totalAmount', desc: 'Total' },
+    { tag: 'principalAmount', desc: 'Principal' }, { tag: 'principalAmountWords', desc: 'Principal in words' }, { tag: 'gstAmount', desc: 'GST' }, { tag: 'totalAmount', desc: 'Total' },
   ] },
 ]
 

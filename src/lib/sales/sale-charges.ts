@@ -22,7 +22,7 @@ export interface ChargesInput {
  * they are audited, and pointed out to the administrator who approves the sale.
  * The other charges come from the project's list for this unit, never from the screen.
  */
-export function saleCharges(project: ProjectRates, projectCharges: ProjectCharges, unit: { category: string; carpetAreaSqft: number }, input: ChargesInput) {
+export function saleCharges(project: ProjectRates, projectCharges: ProjectCharges, unit: { category: string; carpetAreaSqft: number; configuration: string }, input: ChargesInput) {
   const carParkingCount = input.carParkingCount ?? (input.carParking === true ? 1 : 0)
   const carParking = carParkingCount > 0
   // Whether parking is inside the agreement value is a project setting, not a per-sale choice
@@ -42,6 +42,6 @@ export function saleCharges(project: ProjectRates, projectCharges: ProjectCharge
   for (const [field, used, std] of [['gstAmount', gstAmount, standard.gst], ['stampDuty', stampDuty, standard.stampDuty], ['registrationCharges', registrationCharges, standard.registration]] as const) {
     if (Math.abs(used - std) > 1) overrides[field] = { standard: std, used }
   }
-  const other = computeOtherCharges(projectCharges, { carpetAreaSqft: unit.carpetAreaSqft, commercial: unit.category === 'SHOP' || unit.category === 'OFFICE' })
+  const other = computeOtherCharges(projectCharges, { carpetAreaSqft: unit.carpetAreaSqft, commercial: unit.category === 'SHOP' || unit.category === 'OFFICE', configuration: unit.configuration })
   return { carParking, carParkingCount, parkingIncluded, gstAmount, stampDuty, registrationCharges, parkingCharge, standardParking, other, overrides }
 }

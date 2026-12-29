@@ -132,7 +132,7 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | Any filter kept in the address | `useAddressFilter` | `src/lib/client/use-address-filter.ts` |
 | Demands waiting for management, and the stern reminder sent for one | `listEscalations`; `previewSternReminder`, `sendSternReminder`; `ESCALATION_AFTER_DAYS` (30) | `src/lib/escalations.ts`, `src/lib/stern-reminder.ts` |
 | Write a one-line address on two or three lines (letters), or a date as "15th April 2024" | `addressLines`; `formatDateLong` | `src/lib/buyers.ts`, `src/lib/format.ts` |
-| A project's other charges (society share money, MCGM charge, legal... due with the last milestone) | `computeOtherCharges`, `DEFAULT_OTHER_CHARGES`, `OTHER_CHARGES_LABEL` | `src/lib/other-charges.ts` |
+| A project's other charges (society share money, MCGM charge, legal... due with the last milestone; for every unit or one configuration such as 2BHK only, with or without GST) | `computeOtherCharges`, `chargeTotals`, `DEFAULT_OTHER_CHARGES`, `OTHER_CHARGES_LABEL` | `src/lib/other-charges.ts` |
 | Sale agreement PAYABLES (MCGM charge per sq ft, common area charge, fixed amounts) | `agreementPayables` | `src/lib/documents/payables.ts` |
 | Move a project to another server (Super Admin: one passphrase-locked file out, uploaded in pieces, imported in one transaction). What travels is `TABLES`; what does not is `LEFT_BEHIND` | `exportProject`; `readBundle`, `previewImport`, `importProject`; the file: `writePackage` / `readPackage`; the pieces: `stageChunk` | `src/lib/project-transfer/` |
 | Download a file the API answers with | `downloadFromApi` | `src/lib/client/api.ts` |

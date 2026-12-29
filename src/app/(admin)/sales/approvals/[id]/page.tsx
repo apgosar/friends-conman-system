@@ -103,7 +103,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadRequest>>>
 function Details({ sale: { form, charges, tenant }, loaded: { request } }: { sale: NonNullable<Loaded['sale']>; loaded: Loaded }) {
   const { project, unit } = request
   const plan = form.paymentSchedules ?? []
-  const total = sumRupees([form.agreementValue, charges.gstAmount, charges.stampDuty, charges.registrationCharges, charges.parkingCharge, charges.other.total])
+  const total = sumRupees([form.agreementValue, charges.gstAmount, charges.stampDuty, charges.registrationCharges, charges.parkingCharge, charges.other.total, charges.other.gst])
   const spaces = request.parkingSlots.length > 0
     ? request.parkingSlots.map((s) => slotDetailLabel(project.parkingFields, (s.values ?? {}) as ParkingValues, s.type))
     : [[form.parkingPodiumLevel, form.parkingFloor, form.parkingNumber].filter(Boolean).join(' · ') || `${charges.carParkingCount}`]
@@ -140,7 +140,7 @@ function Details({ sale: { form, charges, tenant }, loaded: { request } }: { sal
             <Row label="Stamp Duty">{formatCurrency(charges.stampDuty)}</Row>
             <Row label="Reg. Charges">{formatCurrency(charges.registrationCharges)}</Row>
             {charges.parkingCharge > 0 && <Row label="Car Parking">{formatCurrency(charges.parkingCharge)}</Row>}
-            {charges.other.total > 0 && <Row label="Other Charges">{formatCurrency(charges.other.total)}</Row>}
+            {charges.other.total > 0 && <Row label="Other Charges">{formatCurrency(sumRupees([charges.other.total, charges.other.gst]))}</Row>}
             <div className="kv-row kv-row-total"><span className="kv-label">Total</span><span className="kv-value">{formatCurrency(total)}</span></div>
           </div>
         </Card>

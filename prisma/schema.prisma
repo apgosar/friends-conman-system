@@ -727,17 +727,21 @@ model Template {
 /// An amount a buyer pays besides the price, due with the last milestone (society share money, deposits, MCGM betterment charge...).
 /// The sale keeps its own copy (Sale.otherCharges) when it is made.
 model ProjectCharge {
-  id         String   @id @default(cuid())
-  projectId  String
-  name       String
+  id            String   @id @default(cuid())
+  projectId     String
+  name          String
   /// FIXED: `amount` is rupees; PER_SQFT: `amount` is rupees per sq ft of RERA carpet area; AS_DETERMINED: no amount
-  amountType String   @default("FIXED")
-  amount     Decimal  @default(0) @db.Decimal(15, 2)
+  amountType    String   @default("FIXED")
+  amount        Decimal  @default(0) @db.Decimal(15, 2)
   /// BOTH, RESIDENTIAL or COMMERCIAL: who pays it (the others see Nil)
-  appliesTo  String   @default("BOTH")
-  sequence   Int      @default(0)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  appliesTo     String   @default("BOTH")
+  /// Only units of this configuration pay it, e.g. 1BHK (empty = every configuration)
+  configuration String?
+  /// GST charged on the amount, in percent (0 = none)
+  gstPercent    Float    @default(0)
+  sequence      Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 

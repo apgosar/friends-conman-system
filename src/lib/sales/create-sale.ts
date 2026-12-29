@@ -161,7 +161,7 @@ export async function createSaleIn(tx: DbTransaction, input: SaleCreateInput, ac
   // (the other charges of a plan that sent them on a date follow that date, not a milestone)
   const otherMilestoneId = sentOther?.autoRaise ? null : sentOther?.milestoneId ?? [...planRows].reverse().find((ps) => ps.milestoneId)?.milestoneId ?? null
   const schedules = other.total > 0 && planRows.length > 0
-    ? [...planRows, { milestoneId: otherMilestoneId, description: OTHER_CHARGES_LABEL, principalAmount: other.total, gstAmount: 0, raiseOn: sentOther?.raiseOn, autoRaise: sentOther?.autoRaise }]
+    ? [...planRows, { milestoneId: otherMilestoneId, description: OTHER_CHARGES_LABEL, principalAmount: other.total, gstAmount: other.gst, raiseOn: sentOther?.raiseOn, autoRaise: sentOther?.autoRaise }]
     : planRows
   if (schedules.length > 0) {
     const payable = sumRupees([input.agreementValue, stampDuty, registrationCharges, parkingCharge, other.total])

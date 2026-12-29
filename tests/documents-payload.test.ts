@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_OTHER_CHARGES } from '@/lib/other-charges'
+import { LOOPS, TAG_GROUPS } from '@/lib/template-tags'
 import { buildDemandPayload, buildReceiptPayload, buildSalePayload, pickDemand } from '@/lib/documents/payload'
 
 const at = (d: string) => new Date(d)
@@ -39,6 +40,9 @@ describe('buildSalePayload', () => {
   it('works out the booking amount from the booking demand and the balance after it', () => {
     expect(p.bookingAmount).toBe('1,00,000.00')
     expect(p.balanceAmount).toBe('9,00,000.00')
+    expect(p.bookingPercent).toBe('10%')
+    expect(p.saleNumber).toBe('SVH-001')
+    expect(p.paymentPlan[1].principalAmountWords).toBe('Three Lakh Fifty Thousand Only')
     expect(p.tdsAmount).toBe('10,000.00')
   })
 })
@@ -55,6 +59,25 @@ describe('demand letters', () => {
     expect(p.milestone).toEqual({ name: 'Plinth Completion' })
     expect(p.payment).toMatchObject({ principalAmount: '3,50,000.00', gstAmount: '17,500.00', totalDue: '3,67,500.00' })
     expect(buildDemandPayload(sale, null)).toMatchObject({ milestone: null, payment: null })
+  })
+  it('says what has been demanded, received and left so far, principal and GST apart, and when it is to be paid', () => {
+    const raised: any = { ...sale.paymentSchedules[1], demandGeneratedDate: at('2026-04-01'), dueDate: at('2026-04-08') }
+    const other = schedule({ id: 'o', description: 'Other Charges', principalAmount: 200000, gstAmount: 36000, status: 'DUE' })
+    const s: any = { ...sale, project: { ...sale.project, interestGraceDays: 7 }, paymentSchedules: [sale.paymentSchedules[0], raised, sale.paymentSchedules[2], other] }
+    expect(buildDemandPayload(s, raised).payment).toMatchObject({
+      raisedDate: '01/04/2026', dueDate: '08/04/2026', graceDays: '7',
+      percentDueTillDate: '45%', // the booking and this demand: the other charges are not a part of the price
+      principalDueTillDate: '6,50,000.00', gstDueTillDate: '58,500.00', totalDueTillDate: '7,08,500.00',
+      receivedTillDate: '70,000.00', gstReceivedTillDate: '3,500.00', totalReceivedTillDate: '73,500.00',
+      outstandingPrincipal: '5,80,000.00', outstandingGst: '55,000.00', outstandingWithoutInterest: '6,35,000.00',
+    })
+    const notRaised = buildDemandPayload(sale, sale.paymentSchedules[1]).payment
+    expect(notRaised).toMatchObject({ raisedDate: '', dueDate: '' })
+  })
+  it('gives every tag of the demand letter, and of the tables, that the tag list offers', () => {
+    const p = buildDemandPayload(sale, sale.paymentSchedules[1]) as any
+    for (const { tag } of TAG_GROUPS.flatMap((g) => g.tags).filter((t) => t.tag.startsWith('payment.'))) expect(p.payment, tag).toHaveProperty(tag.slice('payment.'.length))
+    for (const loop of LOOPS.filter((l) => ['instalments', 'paymentPlan'].includes(l.name))) for (const { tag } of loop.fields) expect(p[loop.name][0], tag).toHaveProperty(tag)
   })
   it('says whether a demand comes from a date-based plan, and the date of its instalment', () => {
     const milestone = buildDemandPayload(sale, sale.paymentSchedules[1]).payment as Record<string, unknown>
@@ -140,6 +163,12 @@ describe('sale agreement figures', () => {
     const shop = buildSalePayload(withCharges({ unit: { ...flat.unit, category: 'SHOP' }, carParkingCount: 0 }))
     expect(shop.otherCharges[8].amount).toBe('Nil')
     expect(shop.otherChargesTotal).toBe('Rs. 6,40,600/-')
+  })
+  it('adds the GST on the other charges to their total', () => {
+    const charges = ['1BHK', '2BHK'].map((configuration, i) => ({ name: 'Other charges', amountType: 'FIXED', amount: (i + 1) * 100000, appliesTo: 'RESIDENTIAL', configuration, gstPercent: 18 }))
+    const p2 = buildSalePayload({ ...flat, project: { ...flat.project, charges } })
+    expect(p2.otherCharges).toEqual([{ index: 1, name: 'Other charges', amount: 'Rs. 2,00,000/- plus 18% GST' }])
+    expect(p2.otherChargesTotal).toBe('Rs. 2,36,000/-')
   })
   it('uses the charges the sale was made with, not the project\'s list as it is now', () => {
     const saved = [{ name: 'Legal', amountType: 'FIXED', rate: 15000, amount: 15000, text: 'Rs. 15,000/-' }]
