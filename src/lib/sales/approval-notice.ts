@@ -9,9 +9,9 @@ import { APPROVAL_NEEDED_TEMPLATE, APPROVAL_RESULT_TEMPLATE, resolveTemplateId, 
 
 /**
  * Messages to the staff about new sales that wait for approval: to the administrators when one waits, and to the person who entered
- * it when it is decided. By e-mail (with a link to it on this server) and WhatsApp (no link: a WhatsApp template cannot carry each
- * server's own address). They name the unit and the project, never a buyer. Call it after the answer has been sent: a message that
- * cannot be sent is logged and changes nothing.
+ * it when it is decided. By e-mail and WhatsApp, both with a link to it on this server (APP_URL). In WhatsApp the whole link is a
+ * variable of the text, so one template serves every server; a button could not, its address is fixed in the template. They name the
+ * unit and the project, never a buyer. Call it after the answer has been sent: a message that cannot be sent is logged and changes nothing.
  */
 interface Notice { template: string; subject: string; line: string; detail: string; path: string; button: string; params: string[] }
 interface Person { name: string; email: string; whatsappNumber: string | null }
@@ -24,6 +24,7 @@ const RESULT = {
 
 const load = (id: string) => prisma.saleRequest.findUnique({ where: { id }, include: { project: { select: { name: true } }, unit: { select: { unitNumber: true } } } })
 const PERSON = { name: true, email: true, whatsappNumber: true } as const
+const NO_LINK = 'Approvals in Neev CMS' // reads on after "Check it here:" where this server has no address set
 
 /** To every administrator but `actorId`, who has just entered or corrected it. */
 export async function noticeWaiting(id: string, actorId: string) {
@@ -61,6 +62,7 @@ export async function noticeDecided(id: string, actorId: string) {
 
 async function tell(requestId: string, people: Person[], notice: Notice) {
   const app = process.env.APP_URL?.trim().replace(/\/+$/, '')
+  const link = app && `${app}${notice.path}`
   const attempt = async (channel: string, send: () => Promise<unknown>) => {
     try { await send() } catch (err) { logger.warn({ err, requestId, channel }, 'A message about a sale approval could not be sent') }
   }
@@ -68,10 +70,10 @@ async function tell(requestId: string, people: Person[], notice: Notice) {
     emailConfigured() && attempt('EMAIL', () => sendEmail({
       to: person.email,
       subject: notice.subject,
-      html: `<p>Hello ${escapeHtml(person.name)},</p><p>${escapeHtml(notice.line)}</p><p>${escapeHtml(notice.detail)}</p>${app ? `<p>${emailButton(`${app}${notice.path}`, notice.button)}</p>` : ''}`,
+      html: `<p>Hello ${escapeHtml(person.name)},</p><p>${escapeHtml(notice.line)}</p><p>${escapeHtml(notice.detail)}</p>${link ? `<p>${emailButton(link, notice.button)}</p>` : ''}`,
     })),
     person.whatsappNumber && whatsappConfigured() && resolveTemplateId(notice.template) && attempt('WHATSAPP', () => sendWhatsApp({
-      to: whatsappDigits(person.whatsappNumber!), message: notice.line, templateName: notice.template, templateBodyParams: [person.name, ...notice.params],
+      to: whatsappDigits(person.whatsappNumber!), message: notice.line, templateName: notice.template, templateBodyParams: [person.name, ...notice.params, link || NO_LINK], // WhatsApp refuses an empty variable
     })),
   ]))
 }
