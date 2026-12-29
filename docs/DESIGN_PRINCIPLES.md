@@ -137,6 +137,7 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | Move a project to another server (Super Admin: one passphrase-locked file out, uploaded in pieces, imported in one transaction). What travels is `TABLES`; what does not is `LEFT_BEHIND` | `exportProject`; `readBundle`, `previewImport`, `importProject`; the file: `writePackage` / `readPackage`; the pieces: `stageChunk` | `src/lib/project-transfer/` |
 | Download a file the API answers with | `downloadFromApi` | `src/lib/client/api.ts` |
 | Turn HTML into a PDF | `renderHtmlToPdf` | `src/lib/pdf/renderer.ts` |
+| The payment schedule in a sale agreement: every stage of the plan with the sale's real booking amount, although the sale keeps the completed stages as one demand (only the agreement; demand letters, receipts and the ledger show the demands) | `agreementSchedule`, `loadPlansForSale` | `src/lib/documents/agreement-schedule.ts`, `src/lib/documents/queries.ts` |
 | A sale document's download name ("Project - Unit - Buyer - Sale Agreement.docx") and link; the latest of each kind | `documentFileUrl` / `contentDisposition` / `latestDocuments` | `src/lib/documents/file-name.ts` (served by `api/documents/[id]/file/[name]`) |
 | A quote's PDF: made after the answer, one render per quote, readers wait for it | `queueQuotePdf` / `readQuotePdf` / `generateAndSaveQuotePdf` | `src/lib/pdf-generator.ts` |
 | Send a quote by email / WhatsApp (now, or queued until its PDF is made) | `sendQuoteNow` / `queueQuoteShare` | `src/lib/quote-share.ts` |

@@ -16,6 +16,7 @@ import { legacyParkingTexts, slotLabel, type ParkingValues } from '@/lib/parking
  * receipts. The catalogue shown to users is lib/template-tags.ts: add a tag here and there together.
  */
 
+import { agreementSchedule, type AgreementPlan } from './agreement-schedule'
 import type { SaleForDocument, ReceiptPayment, ReceiptSchedule } from './queries'
 
 type Schedule = SaleForDocument['paymentSchedules'][number]
@@ -42,14 +43,17 @@ export function pickDemand(sale: SaleForDocument, milestoneName?: string | null)
 /** A partner as a document needs them (the PAN is still encrypted here: revealPii turns it into the real number). */
 export interface PartnerForDocument { name: string; address: string | null; panNumber: string | null }
 
-/** `partners`: the partners chosen for a sale agreement (none for other documents). */
-export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocument[] = []) {
+/**
+ * `partners`: the partners chosen for a sale agreement (none for other documents). `plans`: the project's payment plans for this
+ * kind of sale, given for a sale agreement only: its schedule lists every stage of the plan (see agreement-schedule.ts).
+ */
+export function buildSalePayload(sale: SaleForDocument, partners: PartnerForDocument[] = [], plans?: AgreementPlan[]) {
   const { project, unit, buyers, paymentSchedules: schedules } = sale
   const { company } = project
   const agreement = Number(sale.agreementValue)
 
   // Every line of the sale's payment schedule; charges (stamp duty, registration, parking) are not instalments of the price
-  const lines = schedules.filter((ps) => Number(ps.principalAmount) > 0).map((ps) => {
+  const lines = (plans ? agreementSchedule(sale, plans) : schedules).filter((ps) => Number(ps.principalAmount) > 0).map((ps) => {
     const principal = Number(ps.principalAmount)
     const gst = Number(ps.gstAmount)
     const isCharge = isStandaloneCharge(ps.description) // stamp duty, registration, parking and the other charges are not instalments of the price
@@ -295,9 +299,9 @@ const demandPosition = (sale: SaleForDocument, schedule: Schedule) => {
 }
 
 /** A sale document about one demand (a demand letter). `schedule` null = nothing is due, the payment tags are left empty. */
-export function buildDemandPayload(sale: SaleForDocument, schedule: Schedule | null, partners: PartnerForDocument[] = []) {
+export function buildDemandPayload(sale: SaleForDocument, schedule: Schedule | null, partners: PartnerForDocument[] = [], plans?: AgreementPlan[]) {
   return {
-    ...buildSalePayload(sale, partners),
+    ...buildSalePayload(sale, partners, plans),
     milestone: schedule ? { name: schedule.milestone?.name ?? schedule.description } : null,
     // dateBased: the demand comes from a date-based plan (nothing was "completed"); scheduledDate: the date of the plan it was due to be raised
     payment: schedule ? { ...demandFigures(schedule), ...demandPosition(sale, schedule), dateBased: schedule.autoRaise === true, scheduledDate: schedule.raiseOn ? formatDateLong(schedule.raiseOn) : '' } : null,
