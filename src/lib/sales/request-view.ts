@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db'
 import { can } from '@/lib/authz'
 import { duplicateContacts } from '@/lib/buyers'
+import { belowMinimum, type MinimumPrices } from '@/lib/minimum-price'
 import { activeSale } from '@/lib/soft-delete'
 import { OPEN_REQUEST } from '@/lib/sales/holds'
 import { saleCharges } from '@/lib/sales/sale-charges'
@@ -102,7 +103,7 @@ export async function loadRequest(id: string, user: Actor) {
   }
 }
 
-async function describeForm(form: StoredForm, { project, unit }: { project: Parameters<typeof saleCharges>[0] & { charges: Parameters<typeof saleCharges>[1] }; unit: { category: string; carpetAreaSqft: number; configuration: string } }) {
+async function describeForm(form: StoredForm, { project, unit }: { project: Parameters<typeof saleCharges>[0] & MinimumPrices & { charges: Parameters<typeof saleCharges>[1] }; unit: { category: string; carpetAreaSqft: number; configuration: string } }) {
   const charges = saleCharges(project, project.charges, unit, form)
   const present = (values: (string | null | undefined)[]) => values.filter((v): v is string => !!v?.trim())
   const phones = present(form.buyers.map((b) => b.whatsappNumber)), emails = present(form.buyers.map((b) => b.email))
@@ -117,6 +118,7 @@ async function describeForm(form: StoredForm, { project, unit }: { project: Para
   ])
   const points = pointsToCheck({
     agreementValue: form.agreementValue, buyers: form.buyers,
+    lowPrice: belowMinimum(project, form.agreementValue, unit, form.saleType),
     charges: saleCharges(project, project.charges, unit, { ...form, gstRatePercent: undefined }), // against the project's own rate, whatever rate was chosen
     quotation: quotation && { ...quotation, agreementValue: Number(quotation.agreementValue) },
     others: others.map((o) => ({ saleId: o.sale.id, saleNumber: o.sale.saleNumber, unit: o.sale.unit.unitNumber, project: o.sale.project.name, buyer: o.fullName, whatsappNumber: o.whatsappNumber, email: o.email })),

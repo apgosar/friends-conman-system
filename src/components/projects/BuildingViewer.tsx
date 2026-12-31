@@ -17,6 +17,7 @@ import UnitFilters from './UnitFilters'
 import UnitTableView, { type UnitRow } from './UnitTableView'
 import UnitDetailPanel, { floorPlanSrc } from './UnitDetailPanel'
 import InquiryCard, { type InquiryAction } from './InquiryCard'
+import type { MinimumPrices } from '@/lib/minimum-price'
 import { statusMatches, type UnitData, type WingData } from './building-model'
 
 const EMPTY_QUOTE = { customerName: '', mobileNumber: '', email: '', source: '', sourceDetail: '', validityDays: '7', agreementValue: '', rate: '', parkingIncluded: false }
@@ -37,6 +38,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
   const [wings, setWings] = useState<WingData[]>([])
   const [projectParkingCharge, setProjectParkingCharge] = useState(0)
   const [parkingInAgreement, setParkingInAgreement] = useState(false) // the project prices parking into the agreement value
+  const [minimumPrices, setMinimumPrices] = useState<MinimumPrices | null>(null) // a quote below these is warned about
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedWingIdx, setSelectedWingIdx] = useState(0)
@@ -80,6 +82,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
     setSaleApproval(data.saleApproval === true)
     if (data.projectParkingCharge) setProjectParkingCharge(data.projectParkingCharge)
     if (typeof data.projectParkingIncluded === 'boolean') setParkingInAgreement(data.projectParkingIncluded)
+    setMinimumPrices(data.minimumPrices ?? null)
     setRepeatMobiles(data.repeatMobiles ?? {})
   }, [])
 
@@ -339,6 +342,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
         isSubmittingQuote={isSubmittingQuote}
         projectParkingCharge={projectParkingCharge}
         parkingInAgreement={parkingInAgreement}
+        minimumPrices={minimumPrices}
         existingInquiries={repeatMatches}
       />
 

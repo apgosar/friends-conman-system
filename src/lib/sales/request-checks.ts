@@ -10,6 +10,8 @@ const CHARGE_LABEL: Record<string, string> = { gstAmount: 'GST', stampDuty: 'Sta
 
 export function pointsToCheck(sale: {
   agreementValue: number
+  /** From belowMinimum(): what to say when the price is below the project's minimum */
+  lowPrice: string[]
   buyers: { fullName: string; whatsappNumber?: string | null; email?: string | null }[]
   /** From saleCharges(), worked out at the project's own GST rate */
   charges: { overrides: Record<string, { standard: number; used: number }>; carParking: boolean; parkingIncluded: boolean; parkingCharge: number; standardParking: number }
@@ -18,7 +20,7 @@ export function pointsToCheck(sale: {
   others: SameContact[]
   duplicates: DuplicateContact[]
 }): PointToCheck[] {
-  const points: PointToCheck[] = []
+  const points: PointToCheck[] = sale.lowPrice.map((text) => ({ text }))
   const { quotation, charges } = sale
   if (quotation && quotation.agreementValue - sale.agreementValue >= 1) {
     points.push({ text: `The price is ${formatRupees(quotation.agreementValue - sale.agreementValue)} below the quotation given to ${quotation.customerName} on ${formatDate(quotation.createdAt)} (${formatRupees(quotation.agreementValue)})` })

@@ -102,6 +102,11 @@ model Project {
   interestOnDemand       String    @default("WHEN_ACCRUED")
   carParkingCharges      Decimal   @default(500000) @db.Decimal(15, 2) // Default car parking price from project template
   carParkingIncluded     Boolean   @default(false) // parking is part of the agreement value: new sales carry no parking charge
+  /// The lowest price this project sells at (empty = no minimum), for flats and for shops and offices: per sq ft of RERA carpet area, and as a whole agreement value. A sale below either is warned about, never refused
+  minRateResidential     Decimal?  @db.Decimal(15, 2)
+  minValueResidential    Decimal?  @db.Decimal(15, 2)
+  minRateCommercial      Decimal?  @db.Decimal(15, 2)
+  minValueCommercial     Decimal?  @db.Decimal(15, 2)
   milestoneOrderManual   Boolean   @default(false) // a super-admin set the milestone order by hand: plan changes no longer re-sort it
   saleApproval           Boolean   @default(false) // every new sale waits until an administrator approves it (see SaleRequest)
   paymentPlanOptOuts     String[]  @default([]) // sale type + unit type combinations this project will not sell ("REDEVELOPMENT:COMMERCIAL"), so no payment plan is asked for

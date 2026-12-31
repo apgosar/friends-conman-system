@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 /**
  * Validation for the per-project tax and pricing settings (Edit project). Accepts numbers or numeric strings, because the
- * New Project form posts raw form values. A blank registration cap means "no cap".
+ * New Project form posts raw form values. A blank registration cap means "no cap", a blank minimum price "no minimum".
  */
 const percent = (label: string) =>
   z.union([z.number(), z.string().trim().min(1).transform(Number)], { message: `${label} is required` })
@@ -11,6 +11,9 @@ const percent = (label: string) =>
 const rupees = (label: string) =>
   z.union([z.number(), z.string().trim().min(1).transform(Number)], { message: `${label} is required` })
     .pipe(z.number({ message: `${label} must be a number` }).finite(`${label} must be a number`).min(0, `${label} cannot be negative`).max(1_000_000_000, `${label} is too large`))
+
+/** A minimum price: blank or 0 means there is none. */
+const minimum = (label: string) => z.union([z.literal(''), z.null(), rupees(label)]).transform((v) => v || null).optional()
 
 const days = (label: string) =>
   z.union([z.number(), z.string().trim().min(1).transform(Number)], { message: `${label} is required` })
@@ -26,6 +29,10 @@ export const PricingSettingsSchema = z.object({
   bookingDueDays: days('Days to pay the booking amount').optional(),
   regParkingCharges: rupees('Registration charge for parking').optional(),
   regChargesCap: z.union([z.literal(''), z.null(), rupees('Registration charges cap')]).transform((v) => (v === '' ? null : v)).optional(),
+  minRateResidential: minimum('Residential minimum rate'),
+  minValueResidential: minimum('Residential minimum agreement value'),
+  minRateCommercial: minimum('Commercial minimum rate'),
+  minValueCommercial: minimum('Commercial minimum agreement value'),
 })
 
 export type PricingSettingsInput = z.infer<typeof PricingSettingsSchema>

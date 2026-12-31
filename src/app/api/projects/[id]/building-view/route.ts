@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { activeSale } from '@/lib/soft-delete'
 import { byUnitNumber } from '@/lib/sort'
 import { can } from '@/lib/authz'
+import { minimumPricesOf } from '@/lib/minimum-price'
 import { ON_HOLD_STATUS, isUnsold } from '@/lib/status'
 import { OPEN_REQUEST } from '@/lib/sales/holds'
 
@@ -114,5 +115,5 @@ export const GET = route<{ id: string }>('any', async ({ params, user }) => {
       }),
     })),
   }))
-  return Response.json({ wings, singleWing: project.singleWing, saleApproval: project.saleApproval, projectParkingCharge: project.carParkingCharges, projectParkingIncluded: project.carParkingIncluded, repeatMobiles })
+  return Response.json({ wings, singleWing: project.singleWing, saleApproval: project.saleApproval, projectParkingCharge: project.carParkingCharges, projectParkingIncluded: project.carParkingIncluded, minimumPrices: can(user.role, 'staff') ? minimumPricesOf(project) : null, repeatMobiles })
 })

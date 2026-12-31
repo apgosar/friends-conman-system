@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { minimumPricesOf } from '@/lib/minimum-price'
 import { pricingFromProject } from '@/lib/pricing'
 import type { ParkingValues } from '@/lib/parking'
 import { OPEN_REQUEST, freeSlots } from '@/lib/sales/holds'
@@ -61,6 +62,7 @@ export async function loadSaleFormProjects(own: { unitId?: string; saleId?: stri
       parkingSlots: p.parkingSlots.map((s) => ({ id: s.id, values: (s.values ?? {}) as ParkingValues, type: s.type })),
       partners: p.company.partners, // the active partners a sale agreement can name
       pricing: pricingFromProject(p),
+      minimumPrices: minimumPricesOf(p), // a price below these is warned about
       singleWing: p.singleWing, // no wing name is shown for the project
       units,
       tenants: p.tenants.map(t => ({ id: t.id, name: t.name, oldFlatNumber: t.oldFlatNumber })),
