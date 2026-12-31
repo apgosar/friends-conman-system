@@ -65,6 +65,10 @@ export const moneyExtension = Prisma.defineExtension({
       carParkingCharges: required('carParkingCharges'),
       regChargesCap: optional('regChargesCap'),
       regParkingCharges: required('regParkingCharges'),
+      minRateResidential: optional('minRateResidential'),
+      minValueResidential: optional('minValueResidential'),
+      minRateCommercial: optional('minRateCommercial'),
+      minValueCommercial: optional('minValueCommercial'),
     },
   },
 })

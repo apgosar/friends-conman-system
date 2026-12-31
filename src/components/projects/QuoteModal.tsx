@@ -4,6 +4,7 @@ import { INQUIRY_SOURCES, SOURCE_LABEL } from '@/lib/inquiry-constants'
 import { Alert, Button, CheckboxField, Modal, PhoneField, SelectField, TextField } from '@/components/ui'
 import { PHONE_ERROR, normalizePhone } from '@/lib/phone'
 import { formatDate, formatRupees } from '@/lib/format'
+import { belowMinimum } from '@/lib/minimum-price'
 
 const NEEDS_DETAIL = ['REFERRAL', 'BROKER']
 
@@ -17,6 +18,7 @@ export function QuoteModal({
   isSubmittingQuote,
   projectParkingCharge,
   parkingInAgreement = false,
+  minimumPrices = null,
   existingInquiries = [],
 }: any) {
   if (!showQuoteForm || !selectedUnit) return null
@@ -24,6 +26,8 @@ export function QuoteModal({
   const set = (patch: Record<string, unknown>) => setQuoteData({ ...quoteData, ...patch })
   const area = Number(selectedUnit.carpetAreaSqft)
   const agreement = Number(quoteData.agreementValue)
+
+  const lowPrice = minimumPrices ? belowMinimum(minimumPrices, agreement, selectedUnit) : []
 
   // Repeat-customer check: same mobile number already has an inquiry in this project
   const quotePhone = normalizePhone(quoteData.mobileNumber)
@@ -111,6 +115,10 @@ export function QuoteModal({
             onChange={(e) => set({ agreementValue: e.target.value, rate: e.target.value ? String(Math.round(Number(e.target.value) / area)) : '' })}
           />
         </div>
+
+        {lowPrice.length > 0 && (
+          <Alert variant="warning" title="Below the minimum price">{lowPrice.map((p) => <div key={p}>{p}</div>)}</Alert>
+        )}
 
         {!parkingInAgreement && (
           <CheckboxField

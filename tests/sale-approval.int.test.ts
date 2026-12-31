@@ -12,6 +12,7 @@ let person: Person = { id: '', role: 'VIEWER' }
 vi.mock('@/lib/guard', () => ({
   requireRole: async (min: 'any' | 'staff' | 'admin' | 'superadmin') => (can(person.role, min) ? { user: person } : { error: Response.json({ error: 'no' }, { status: 403 }) }),
 }))
+vi.mock('@/lib/auth', () => ({ auth: async () => null })) // the routes ask requireRole, above
 vi.mock('@/lib/after-response', () => ({ afterResponse: () => {} }))
 
 async function setup(units = 3) {
@@ -252,6 +253,27 @@ describeDb('approval of new sales', () => {
     expect(await approvalMenu(neha)).toEqual({ uses: false, open: true, count: 1 })
     await withdraw(neha, id)
     expect(await approvalMenu(neha)).toEqual({ uses: false, open: false, count: 0 })
+  })
+
+  it('points out a price below the minimum of the project, and still lets it be approved', async () => {
+    const { prisma, admin, neha, project, units } = await setup() // flats of 700 sq ft
+    const { loadRequest } = await import('@/lib/sales/request-view')
+    const patch = (json: unknown) => call(() => import('@/app/api/projects/[id]/route'), 'PATCH', admin, { id: project.id }, json)
+    const seenBy = async (who: Person) => (await call(() => import('@/app/api/projects/[id]/building-view/route'), 'GET', who, { id: project.id })).body.minimumPrices
+
+    expect((await patch({ minRateResidential: '15000', minValueResidential: '' })).status).toBe(200)
+    expect(await prisma.project.findUniqueOrThrow({ where: { id: project.id } })).toMatchObject({ minRateResidential: 15_000, minValueResidential: null, minRateCommercial: null, minValueCommercial: null })
+    expect(await seenBy(neha)).toMatchObject({ minRateResidential: 15_000 })
+    expect(await seenBy({ id: 'viewer', role: 'VIEWER' })).toBeNull()
+
+    const id = (await post(neha, body(project.id, units[0].id))).body.data.requestId
+    const points = async () => (await loadRequest(id, admin))!.sale!.points.map((p) => p.text)
+    expect(await points()).toEqual(["₹14,285.71 per sq ft is below this project's residential minimum of ₹15,000. At the minimum, the agreement value would be ₹1,05,00,000"])
+    await patch({ minRateResidential: '' }) // cleared: there is no minimum any more
+    expect(await points()).toEqual([])
+    await patch({ minValueResidential: 10_000_001 })
+    expect(await points()).toHaveLength(1)
+    expect((await decide(admin, id, { decision: 'APPROVE', version: 1 })).status).toBe(200)
   })
 
   it('gives the checking screen what differs from the standard, and never a full PAN or Aadhaar to the form', async () => {

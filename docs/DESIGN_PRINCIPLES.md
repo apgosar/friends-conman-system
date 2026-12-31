@@ -68,6 +68,7 @@ The cost of breaking this is paid later and in bulk: a hand-styled button here, 
 | Decide who may do something | `can(role, permission)`; who may enter a new sale: `mayEnterSale(role, project.saleApproval)` | `src/lib/authz.ts`, `src/lib/roles.ts` |
 | Calculate with money | integer paise helpers | `src/lib/money.ts` |
 | Charge GST, stamp duty, registration | `computeCharges(pricingFromProject(project), …)` | `src/lib/pricing.ts` |
+| What a sale comes to per sq ft of carpet area, and the warning when it is below the project's minimum price (Edit project, Tax and pricing: a rate and an agreement value, for residential and for commercial). It warns and asks, never refuses; a redevelopment sale has no rate, its price is only for the extra area | `ratePerSqft`, `priceAtRate` (the agreement value at a typed rate), `belowMinimum`, `minimumPricesOf` | `src/lib/minimum-price.ts` |
 | What a sale costs besides its price (GST, stamp duty, registration, parking, other charges), and which of these differ from the project's standard | `saleCharges` | `src/lib/sales/sale-charges.ts` |
 | Write several rows that must succeed together | `transaction(async (tx) => …)` | `src/lib/db.ts` |
 | Hide cancelled / deleted sales | `activeSale`, `notDeleted` | `src/lib/soft-delete.ts` |
@@ -426,7 +427,7 @@ src/
     client/api.ts            fetchJson for screens
     authz.ts roles.ts auth.ts session-token.ts password*.ts    who may do what, sessions
     format.ts status.ts chart-theme.ts                          wording and presentation
-    money.ts money-extension.ts pricing.ts pricing-settings.ts numbering.ts interest.ts sale-summary.ts
+    money.ts money-extension.ts pricing.ts pricing-settings.ts minimum-price.ts numbering.ts interest.ts sale-summary.ts
     db.ts prisma-extension.ts soft-delete.ts audit.ts redact.ts sale-lifecycle.ts
     pii.ts pii-mask.ts pii-migration.ts dpdp-compliance.ts      personal data
     documents/ pdf/ pdf.ts pdf-generator.ts docx*.ts template-*.ts html-escape.ts

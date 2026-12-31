@@ -1,8 +1,9 @@
 import { DEFAULT_PRICING } from '@/lib/pricing'
 import { BOOKING_DUE_DAYS, DEMAND_DUE_DAYS } from '@/lib/payment-plans'
-import { Input } from '@/components/ui'
+import { Input, TextField } from '@/components/ui'
+import type { MinimumPrices } from '@/lib/minimum-price'
 
-interface Values {
+interface Values extends Partial<MinimumPrices> {
   gstRatePercent?: number | null
   stampDutyPercent?: number | null
   regChargesPercent?: number | null
@@ -64,6 +65,14 @@ export default function PricingFields({ values = {} }: { values?: Values }) {
           <Input id="bookingDueDays" name="bookingDueDays" type="number" min="0" max="365" step="1" defaultValue={v(values.bookingDueDays, BOOKING_DUE_DAYS)} />
           <span className="form-hint">The booking amount falls due this many days after the sale is created</span>
         </div>
+      </div>
+      <h4 className="mb-1">Minimum price</h4>
+      <p className="form-hint mb-4">A sale or quote below it shows a warning; it can still be made. The rate is per sq ft of carpet area. Commercial is shops and offices. Leave a box empty for no minimum.</p>
+      <div className="grid grid-2 gap-4 mb-4">
+        <TextField label="Residential rate (₹ per sq ft)" name="minRateResidential" type="number" min="0" step="0.01" placeholder="No minimum" defaultValue={values.minRateResidential ?? ''} />
+        <TextField label="Residential agreement value (₹)" name="minValueResidential" type="number" min="0" step="0.01" placeholder="No minimum" defaultValue={values.minValueResidential ?? ''} />
+        <TextField label="Commercial rate (₹ per sq ft)" name="minRateCommercial" type="number" min="0" step="0.01" placeholder="No minimum" defaultValue={values.minRateCommercial ?? ''} />
+        <TextField label="Commercial agreement value (₹)" name="minValueCommercial" type="number" min="0" step="0.01" placeholder="No minimum" defaultValue={values.minValueCommercial ?? ''} />
       </div>
     </>
   )

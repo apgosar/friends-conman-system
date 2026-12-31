@@ -51,6 +51,7 @@ async function seedStress() {
   await prisma.project.update({
     where: { id: project.id },
     data: {
+      minRateResidential: 9_876_543.21, minValueResidential: 567_890_123.45, // above every price below, so the warning shows
       contactNumbers: '9000000001, 9000000002', expectedCompletion: new Date(Date.now() + 400 * DAY),
       bankAccounts: {
         create: [

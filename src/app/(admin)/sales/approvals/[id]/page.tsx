@@ -7,6 +7,7 @@ import RequestActions from '@/components/sales/RequestActions'
 import { Alert, BackLink, Badge, ButtonLink, Card, CardHeader, PageHeader, StatusBadge, Table, Td } from '@/components/ui'
 import { floorLabel } from '@/lib/building-structure'
 import { formatCurrency, formatDate, formatDateTimeLong, formatRupees } from '@/lib/format'
+import { ratePerSqft } from '@/lib/minimum-price'
 import { sumRupees } from '@/lib/money'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { SALE_TYPE_LABEL, STAMP_DUTY_LABEL, type PlanSaleType } from '@/lib/payment-plans'
@@ -103,6 +104,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadRequest>>>
 function Details({ sale: { form, charges, tenant }, loaded: { request } }: { sale: NonNullable<Loaded['sale']>; loaded: Loaded }) {
   const { project, unit } = request
   const plan = form.paymentSchedules ?? []
+  const rate = ratePerSqft(form.agreementValue, unit, form.saleType)
   const total = sumRupees([form.agreementValue, charges.gstAmount, charges.stampDuty, charges.registrationCharges, charges.parkingCharge, charges.other.total, charges.other.gst])
   const spaces = request.parkingSlots.length > 0
     ? request.parkingSlots.map((s) => slotDetailLabel(project.parkingFields, (s.values ?? {}) as ParkingValues, s.type))
@@ -135,7 +137,7 @@ function Details({ sale: { form, charges, tenant }, loaded: { request } }: { sal
           <CardHeader title="Price" />
           <div className="kv-list">
             <Row label="Agreement Value">{formatCurrency(form.agreementValue)}</Row>
-            <Row label="Per sq ft (carpet)">{formatRupees(form.agreementValue / unit.carpetAreaSqft, 0)}</Row>
+            {rate !== null && <Row label="Per sq ft (carpet)">{formatRupees(rate)}</Row>}
             <Row label="GST">{formatCurrency(charges.gstAmount)}</Row>
             <Row label="Stamp Duty">{formatCurrency(charges.stampDuty)}</Row>
             <Row label="Reg. Charges">{formatCurrency(charges.registrationCharges)}</Row>

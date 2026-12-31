@@ -3,7 +3,8 @@ import { prisma } from '@/lib/db'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
-import { formatDate, formatCurrency, formatNumber } from '@/lib/format'
+import { formatDate, formatCurrency, formatNumber, formatRupees } from '@/lib/format'
+import { ratePerSqft } from '@/lib/minimum-price'
 import { auth } from '@/lib/auth'
 import { can } from '@/lib/authz'
 import CancelSaleButton from '@/components/sales/CancelSaleButton'
@@ -107,6 +108,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const demands = plain(sale.paymentSchedules)
   const schedulesForScreen = closed ? demandsOfClosedSale(demands) : withInterestPolicy(demands, sale.project)
   // The rate this sale was actually charged at (the project's rate may have changed since)
+  const rate = ratePerSqft(Number(sale.agreementValue), sale.unit, sale.saleType)
   const gstRateLabel = Number(sale.agreementValue) > 0 ? `${formatNumber((Number(sale.gstAmount) / Number(sale.agreementValue)) * 100)}%` : '—'
   // Only the newest of each kind of document (a sale agreement generated three times shows once); the Documents page keeps them all
   const latestDocs = latestDocuments(sale.documents)
@@ -181,6 +183,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
             <CardHeader title="Sale Details" />
             <div className="kv-list">
               {detailRow('Agreement Value', formatCurrency(Number(sale.agreementValue)))}
+              {rate !== null && detailRow('Per sq ft (carpet)', formatRupees(rate))}
               {detailRow(`GST (${gstRateLabel})`, formatCurrency(Number(sale.gstAmount)))}
               {otherCharges > 0 && (
                 <details className="kv-expand">

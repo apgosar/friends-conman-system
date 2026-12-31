@@ -11,6 +11,11 @@ describe('parsePricingSettings', () => {
     expect(parsePricingSettings({ name: 'x' }).data).toEqual({})
     expect(parsePricingSettings(undefined).data).toEqual({})
   })
+  it('takes a minimum price, and a blank box or 0 as no minimum', () => {
+    expect(parsePricingSettings({ minRateResidential: '11500.50', minValueResidential: '', minRateCommercial: null, minValueCommercial: '0' }).data)
+      .toEqual({ minRateResidential: 11500.5, minValueResidential: null, minRateCommercial: null, minValueCommercial: null })
+    expect(parsePricingSettings({ minRateCommercial: '-1' }).error).toBe('Commercial minimum rate cannot be negative')
+  })
   it.each([
     [{ gstRatePercent: -1 }, /GST rate cannot be negative/],
     [{ stampDutyPercent: 101 }, /Stamp duty cannot be more than 100/],

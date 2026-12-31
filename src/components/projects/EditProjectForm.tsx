@@ -53,6 +53,10 @@ export default function EditProjectForm({ project, companies }: { project: any; 
       tdsRatePercent: form.get('tdsRatePercent'),
       demandDueDays: form.get('demandDueDays'),
       bookingDueDays: form.get('bookingDueDays'),
+      minRateResidential: form.get('minRateResidential'),
+      minValueResidential: form.get('minValueResidential'),
+      minRateCommercial: form.get('minRateCommercial'),
+      minValueCommercial: form.get('minValueCommercial'),
       // A greyed-out box is not part of the form: keep the charge that is saved
       carParkingCharges: parkingIncluded ? Number(project.carParkingCharges ?? 500000) : Number(form.get('carParkingCharges')),
       carParkingIncluded: parkingIncluded,

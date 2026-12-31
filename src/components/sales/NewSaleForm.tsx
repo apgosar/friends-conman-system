@@ -5,7 +5,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { DEFAULT_PRICING, GST_RATE_OPTIONS, computeCharges, gstOn, type PricingConfig } from '@/lib/pricing'
-import { percentOf, round2 } from '@/lib/money'
+import { percentOf, round2, sumRupees } from '@/lib/money'
+import { belowMinimum, priceAtRate, ratePerSqft } from '@/lib/minimum-price'
 import { PHONE_ERROR, normalizePhone } from '@/lib/phone'
 import { wingTitle } from '@/lib/building-structure'
 import { checkAgreementPartners } from '@/lib/companies'
@@ -92,7 +93,7 @@ import KycPasswordModal from './KycPasswordModal'
 import NameMismatchModal from './NameMismatchModal'
 import { namesMatch } from '@/lib/names'
 import { NO_CHOICE, NO_VALUE, choose, explicitPick, pickedSlot, pickText, typesFitting, valuesFor, type Choice, type PickSlot } from '@/lib/parking'
-import { amountInWords, formatCurrency } from '@/lib/format'
+import { amountInWords, formatCurrency, formatNumber } from '@/lib/format'
 
 // ─── Main Wizard ─────────────────────────────────────────────
 // The project's units grouped by wing (A, B ... then the commercial block), each wing's units in natural order
@@ -149,6 +150,14 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   const paymentPlan = comboPlans.find((p) => p.id === planChoice) ?? comboPlans[0] ?? null
   const [tenantId, setTenantId] = useState(editing?.tenantId ?? switching?.tenantId ?? '')
   const [agreementValue, setAgreementValue] = useState(editing?.agreementValue ?? prefill?.agreementValue ?? (switching ? 0 : 10000000)) // a switch: the new price has to be typed
+  // The price per sq ft: worked out from the agreement value, or typed, and then the agreement value follows it (also when the unit changes)
+  const [rateInput, setRateInput] = useState<number | '' | null>(null) // null = worked out
+  const saleRate = chosenUnit ? ratePerSqft(agreementValue, chosenUnit, saleType) : null
+  const applyRate = (rate: number | '' | null, carpetAreaSqft: number | undefined) => {
+    if (rate && carpetAreaSqft) { clearFieldError('price'); setAgreementValue(priceAtRate(rate, carpetAreaSqft)) }
+  }
+  // What to say when the price is below the project's minimum: a warning, never a block
+  const lowPrice = chosenUnit && selectedProject ? belowMinimum(selectedProject.minimumPrices, agreementValue, chosenUnit, saleType) : []
   const [bookingAmount, setBookingAmount] = useState<number | ''>(editing?.bookingAmount ?? '')
   // Car parking: how many, whether it is inside the agreement value, and where each one is
   const emptySlot = (): ParkingSlot => ({ podium: '', floor: '', number: '', choice: NO_CHOICE })
@@ -210,6 +219,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
   // Whether anything that decides the payment plan was changed: if not, the plan stays exactly as saved
   const moneyChanged = !!editing && (unitId !== editing.unitId || saleType !== editing.saleType || agreementValue !== editing.agreementValue || gstRate !== editing.gstRate
     || round2(stampDuty) !== round2(editing.stampDuty) || carParkingCount !== editing.parkingCount || (bookingAmount === '' ? 0 : Number(bookingAmount)) !== (editing.bookingAmount ?? 0))
+  // Editing and nothing that sets the charges changed: the GST saved stays (a figure that was negotiated is not reset)
+  const gstDue = editing && !moneyChanged ? editing.gstAmount : gst
+  const totalPayable = sumRupees([agreementValue, gstDue, stampDuty, regCharges, parkingCost, otherPayable])
 
   // Step 3 state
   const [createdSaleId, setCreatedSaleId] = useState('')
@@ -369,6 +381,15 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
       }
     })
 
+    // Each stage is rounded to a rupee, so a price that is not a round figure (one worked out from a rate) can end a rupee or two
+    // off: the last stage takes the difference
+    const off = round2(agreementValue - sumRupees(rows.map(r => r.principalAmount)))
+    const lastStage = rows[rows.length - 1]
+    if (off !== 0 && Math.abs(off) <= rows.length && !lastStage.isBooking && lastStage.principalAmount + off > 0) {
+      lastStage.principalAmount = round2(lastStage.principalAmount + off)
+      lastStage.gstAmount = gstOn(pricing, lastStage.principalAmount)
+    }
+
     // Stamp duty and registration: a row of its own with no milestone. It is demanded by hand from the sale page
     if (stampDuty > 0 || regCharges > 0) {
       rows.push({
@@ -456,6 +477,9 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
     setFieldErrors(errs)
     if (Object.keys(errs).length > 0) { scrollToFirstInvalid(); return }
     if (buyers.some(b => !b.aadhaarNumber.trim() && !b.savedAadhaar) && !(await confirm({ message: 'No Aadhaar card added. Do you want to proceed?', confirmLabel: 'Proceed' }))) return
+    // Asked again for a sale already entered only when its price was changed, not when something else is corrected
+    const priceChosen = !editing || unitId !== editing.unitId || saleType !== editing.saleType || agreementValue !== editing.agreementValue
+    if (lowPrice.length > 0 && priceChosen && !(await confirm({ title: 'Below the minimum price', message: <>{lowPrice.map(p => <p key={p} className="mb-3">{p}</p>)}<p className="mb-0">Do you want to proceed?</p></>, confirmLabel: 'Proceed' }))) return
     // Editing and nothing that sets the plan changed: the plan stays as saved. Otherwise it is worked out again.
     if (editing && !moneyChanged && planKind === savedPlanKind) { setSchedules(editing.rows); setStep(2); return }
     // Date-based: the instalments typed so far stay. A project with no milestone plan for this unit can only sell on dates.
@@ -518,7 +542,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
         agreementValue,
         gstRatePercent: gstRate,
         // Editing and nothing that sets the charges changed: the amounts saved stay (a figure that was negotiated is not reset)
-        gstAmount: editing && !moneyChanged ? editing.gstAmount : gst,
+        gstAmount: gstDue,
         stampDuty,
         registrationCharges: editing && !moneyChanged ? editing.registrationCharges : regCharges,
         carParking,
@@ -679,10 +703,11 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
  setGstRateChoice(null)
  setStampPctInput(null)
  setStampAmtInput(null)
+ setRateInput(null)
  }}><option value="">Select project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</SelectField>
-            <SelectField label="Sale Type" required hint={selectedProject ? undefined : 'Select project first'} value={saleType} onChange={e => setSaleType(e.target.value)} disabled={!selectedProject || selectedProject.type !== 'MIXED' || !!madeSale || !!switching}><option value="FRESH">Fresh Sale</option><option value="REDEVELOPMENT">Redevelopment (PAAA)</option></SelectField>
+            <SelectField label="Sale Type" required hint={selectedProject ? undefined : 'Select project first'} value={saleType} onChange={e => { setSaleType(e.target.value); setRateInput(null) }} disabled={!selectedProject || selectedProject.type !== 'MIXED' || !!madeSale || !!switching}><option value="FRESH">Fresh Sale</option><option value="REDEVELOPMENT">Redevelopment (PAAA)</option></SelectField>
             <div className="form-group">
-              <SelectField label={switching ? 'New Unit' : 'Unit'} value={unitId} required hint={selectedProject ? undefined : 'Select project first'} error={fieldErrors.unit} disabled={!selectedProject} onChange={e => { clearFieldError('unit'); setUnitId(e.target.value) }}>
+              <SelectField label={switching ? 'New Unit' : 'Unit'} value={unitId} required hint={selectedProject ? undefined : 'Select project first'} error={fieldErrors.unit} disabled={!selectedProject} onChange={e => { clearFieldError('unit'); setUnitId(e.target.value); applyRate(rateInput, selectedProject?.units.find((u: { id: string }) => u.id === e.target.value)?.carpetAreaSqft) }}>
                 <option value="">Select unit</option>
                 {/* Grouped by wing (the unit number already says which wing), in natural order: B-601, B-602 ... B-1001. A project with no wings has nothing to group by */}
                 {unitsByWing.map(([wingName, wingUnits]) => {
@@ -801,25 +826,44 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           {/* Financials */}
           <h4 className="mb-5">Financials</h4>
           <div className="grid grid-2 gap-4 mb-4">
-            <TextField label="Agreement Value (₹)" required type="number" min={100000} step={1000} value={switching ? agreementValue || '' : agreementValue} error={fieldErrors.price} hint={amountInWords(agreementValue) || (switching ? `${switching.unitNumber} was sold for ${fmt(switching.cost.price)}` : undefined)} onChange={e => { clearFieldError('price'); setAgreementValue(Number(e.target.value)) }} />
-            <SelectField label="GST" value={String(gstRate)} onChange={e => setGstRateChoice(Number(e.target.value))}>
+            <TextField label="Agreement Value (₹)" required type="number" min={100000} step={1000} value={switching ? agreementValue || '' : agreementValue} error={fieldErrors.price} hint={amountInWords(agreementValue) || (switching ? `${switching.unitNumber} was sold for ${fmt(switching.cost.price)}` : undefined)} onChange={e => { clearFieldError('price'); setAgreementValue(Number(e.target.value)); setRateInput(null) }} />
+            <TextField
+              label="Rate (₹ per sq ft)"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={0.01}
+              value={rateInput ?? saleRate ?? ''}
+              disabled={!chosenUnit || saleType === 'REDEVELOPMENT'}
+              hint={saleType === 'REDEVELOPMENT' ? 'Not for a redevelopment sale: its price is only for the extra area' : chosenUnit ? `On ${formatNumber(chosenUnit.carpetAreaSqft)} sq ft carpet. Type a rate and the agreement value follows` : 'Select unit first'}
+              onChange={e => { const rate = e.target.value === '' ? '' : Number(e.target.value); setRateInput(rate); applyRate(rate, chosenUnit?.carpetAreaSqft) }}
+              onBlur={() => { if (!rateInput) setRateInput(null) }}
+            />
+          </div>
+          {lowPrice.length > 0 && (
+            <Alert variant="warning" className="mb-4" title="Below the minimum price">{lowPrice.map(p => <div key={p}>{p}</div>)}</Alert>
+          )}
+          <div className="grid grid-2 gap-4 mb-4">
+            <SelectField label="GST (%)" value={String(gstRate)} onChange={e => setGstRateChoice(Number(e.target.value))}>
               {GST_RATE_OPTIONS.map(r => <option key={r} value={r}>{r}%</option>)}
             </SelectField>
-            <TextField
-              label="Stamp Duty (₹)"
-              type="number"
-              min={0}
-              value={stampAmtInput !== null ? stampAmtInput : stampDuty}
-              hint={amountInWords(stampDuty)}
-              onChange={e => setStampAmtInput(e.target.value === '' ? '' : Number(e.target.value))}
-            />
+            <TextField label="GST Amount (₹)" readOnly value={formatNumber(gstDue)} hint={amountInWords(gstDue)} />
             <TextField
               label="Stamp Duty (%)"
+              hint="Starts at the project rate. Change the % or the amount"
               type="number"
               min={0}
               step={0.01}
               value={stampAmtInput !== null ? stampPct : (stampPctInput !== null ? stampPctInput : stampPct)}
               onChange={e => { setStampAmtInput(null); setStampPctInput(e.target.value === '' ? '' : Number(e.target.value)) }}
+            />
+            <TextField
+              label="Stamp Duty Amount (₹)"
+              type="number"
+              min={0}
+              value={stampAmtInput !== null ? stampAmtInput : stampDuty}
+              hint={amountInWords(stampDuty)}
+              onChange={e => setStampAmtInput(e.target.value === '' ? '' : Number(e.target.value))}
             />
             <TextField label="Booking Amount (₹)" type="number" placeholder="Leave blank to use default %" value={bookingAmount} hint={amountInWords(bookingAmount)} onChange={e => setBookingAmount(e.target.value ? Number(e.target.value) : '')} />
             <TextField label="Booking Date" required type="date" value={bookingDate} onChange={e => setBookingDate(e.target.value)} />
@@ -831,7 +875,6 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                 : 'Ask an administrator to add one, or enter the instalments by date on the next step.'}
             </Alert>
           )}
-          <p className="text-sm text-muted mb-5">Stamp duty starts at the project rate. Type an amount and the % updates, or type a %.</p>
 
           {/* Car parking */}
           <h4 className="mb-5">Car Parking</h4>
@@ -890,23 +933,21 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
           {/* Cost summary */}
           <div className="panel mb-6">
             <div className="font-semibold text-base mb-3">Estimated Costs</div>
-            {[
-              ['Agreement Value', agreementValue],
-              [`GST (${gstRate}%)`, gst],
-              [`Stamp Duty (${stampPct}%)`, stampDuty],
-              [`Registration${separateParking ? ' (incl. parking)' : ''}`, regCharges],
-              ...(separateParking ? [[`Car Parking (${carParkingCount})`, parkingCost]] : []),
-              ...(otherCharges.total > 0 ? [[`Other Charges${otherCharges.gst > 0 ? ' with GST' : ''} (due with the last milestone)`, otherPayable]] : []),
-            ].map(([label, amount]) => (
-              <div key={String(label)} className="flex justify-between text-base mb-1">
-                <span className="text-secondary">{label}</span>
-                <div className="font-medium text-right">{fmt(Number(amount))}<AmountInWords value={Number(amount)} /></div>
-              </div>
-            ))}
-            <div className="pt-2 mt-2 flex justify-between font-bold border-top">
-              <span>Total Payable</span>
-              <div className="text-brand text-right">{fmt(agreementValue + gst + stampDuty + regCharges + parkingCost + otherPayable)}<AmountInWords value={agreementValue + gst + stampDuty + regCharges + parkingCost + otherPayable} /></div>
+            {/* The amounts in words are under the boxes above; here only the total has them, so the figures line up */}
+            <div className="kv-list">
+              {[
+                ['Agreement Value', agreementValue],
+                [`GST (${gstRate}%)`, gstDue],
+                [`Stamp Duty (${stampPct}%)`, stampDuty],
+                [`Registration${separateParking ? ' (incl. parking)' : ''}`, regCharges],
+                ...(separateParking ? [[`Car Parking (${carParkingCount})`, parkingCost]] : []),
+                ...(otherCharges.total > 0 ? [[`Other Charges${otherCharges.gst > 0 ? ' with GST' : ''} (due with the last milestone)`, otherPayable]] : []),
+              ].map(([label, amount]) => (
+                <div key={String(label)} className="kv-row"><span className="kv-label">{label}</span><span className="kv-value nowrap">{fmt(Number(amount))}</span></div>
+              ))}
+              <div className="kv-row kv-row-total"><span className="kv-label">Total Payable</span><span className="kv-value nowrap">{fmt(totalPayable)}</span></div>
             </div>
+            <AmountInWords value={totalPayable} className="text-right" />
           </div>
 
           <div className="flex justify-end">
