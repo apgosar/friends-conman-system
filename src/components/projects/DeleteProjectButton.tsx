@@ -3,11 +3,11 @@
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Alert, Button, Modal, TextField, useConfirm, useToast } from '@/components/ui'
+import { Alert, Button, MenuItem, Modal, TextField, useConfirm, useToast } from '@/components/ui'
 import { errorMessage, fetchJson } from '@/lib/client/api'
 
 /**
- * Super Admin only. Deletes the project for good, with its building, plans, charges, templates and quotes and, if it has
+ * "Delete Project" in the Manage Project menu, Super Admin only. Deletes the project for good, with its building, plans, charges, templates and quotes and, if it has
  * any, every sale with its payments, documents and messages. A project with sales asks for its name to be typed first.
  */
 export default function DeleteProjectButton({ projectId, projectName, salesCount }: { projectId: string; projectName: string; salesCount: number }) {
@@ -45,7 +45,7 @@ export default function DeleteProjectButton({ projectId, projectName, salesCount
 
   return (
     <>
-      <Button variant="danger" loading={loading} onClick={start}><Trash2 /> Delete Project</Button>
+      <MenuItem danger icon={<Trash2 />} loading={loading} onClick={start}>Delete Project</MenuItem>
       {asking && (
         <Modal
           title={`Delete ${projectName}?`}

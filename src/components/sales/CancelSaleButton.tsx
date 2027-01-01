@@ -1,8 +1,9 @@
 'use client'
 
+import { Ban } from 'lucide-react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Alert, Button, Input, Modal, SelectField, Table, Td, TextField, TextareaField, useToast } from '@/components/ui'
+import { Alert, Button, Input, MenuItem, Modal, SelectField, Table, Td, TextField, TextareaField, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { highlightField } from '@/lib/client/forms'
 import { formatCurrency } from '@/lib/format'
@@ -127,12 +128,12 @@ function CancelSaleDialog({ saleId, saleNumber, unitNumber, price, paid, onClose
   )
 }
 
-/** The "Cancel Sale" button of a sale's page, with its dialog. */
+/** "Cancel Sale" in the Manage Sale menu of a sale's page, with its dialog. */
 export default function CancelSaleButton(props: CancelSaleProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Cancel Sale</Button>
+      <MenuItem icon={<Ban />} onClick={() => setOpen(true)}>Cancel Sale</MenuItem>
       {open && <CancelSaleDialog {...props} onClose={() => setOpen(false)} />}
     </>
   )

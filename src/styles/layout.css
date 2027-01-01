@@ -256,17 +256,14 @@
 /* Side bar toggle (desktop only) and the user menu in the top bar */
 .sidebar-toggle-btn { display: none; background: transparent; border: none; color: var(--text-secondary); font-size: 1.25rem; padding: 4px 6px; cursor: pointer; border-radius: var(--radius-sm); }
 .sidebar-toggle-btn:hover { background: var(--bg-muted); color: var(--text-primary); }
-.user-menu { position: relative; }
 .user-menu-trigger { display: flex; align-items: center; gap: var(--space-3); background: transparent; border: none; color: inherit; font: inherit; cursor: pointer; padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); }
 .user-menu-trigger:hover { background: var(--bg-muted); }
 .user-menu-caret { color: var(--text-muted); font-size: var(--text-xs); }
-.user-menu-panel { position: absolute; right: 0; top: calc(100% + var(--space-2)); min-width: 240px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); padding: var(--space-2); z-index: var(--z-popover); }
+.user-menu-panel { min-width: 240px; }
 .user-menu-head { padding: var(--space-2) var(--space-3) var(--space-3); border-bottom: 1px solid var(--border-color); margin-bottom: var(--space-2); }
 .user-menu-name { font-weight: 600; color: var(--text-primary); }
 .user-menu-meta { color: var(--text-muted); font-size: var(--text-xs); margin-top: var(--space-1); overflow-wrap: anywhere; }
-.user-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: none; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--text-base); font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
 .user-menu-theme { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 10px; color: var(--text-secondary); font-size: var(--text-base); font-weight: 500; }
-.user-menu-item:hover, .user-menu-item:focus-visible { background: var(--bg-muted); color: var(--text-primary); }
 .about-list { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
 .about-list dt { color: var(--text-muted); }
 .about-list dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }

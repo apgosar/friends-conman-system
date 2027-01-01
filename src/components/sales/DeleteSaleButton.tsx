@@ -3,9 +3,10 @@
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button, useConfirm, useToast } from '@/components/ui'
+import { MenuItem, useConfirm, useToast } from '@/components/ui'
 import { errorMessage, fetchJson } from '@/lib/client/api'
 
+/** "Delete Sale" in the Manage Sale menu of a sale's page (Super Admin only). */
 export default function DeleteSaleButton({ saleId }: { saleId: string }) {
   const [loading, setLoading] = useState(false)
   const router = useRouter()
@@ -15,7 +16,7 @@ export default function DeleteSaleButton({ saleId }: { saleId: string }) {
   const handleDelete = async () => {
     const ok = await confirm({
       title: 'Delete this sale?',
-      message: 'Delete is only for a sale entered by mistake: it removes the sale and all of its data, with the buyers, payments and documents. It cannot be undone. If the buyer backs out or cannot pay, use Cancel Sale instead, which keeps the record and the refund.',
+      message: 'Delete is only for a sale entered by mistake: it removes the sale and all of its data, with the buyers, payments and documents. It cannot be undone. If the buyer backs out or cannot pay, use Cancel Sale in the same menu instead, which keeps the record and the refund.',
       confirmLabel: 'Delete sale',
       danger: true,
     })
@@ -32,5 +33,5 @@ export default function DeleteSaleButton({ saleId }: { saleId: string }) {
     }
   }
 
-  return <Button variant="danger" loading={loading} onClick={handleDelete}><Trash2 /> Delete Sale</Button>
+  return <MenuItem danger icon={<Trash2 />} loading={loading} onClick={handleDelete}>Delete Sale</MenuItem>
 }
