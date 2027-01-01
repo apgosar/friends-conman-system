@@ -2,12 +2,13 @@ import crypto from 'crypto'
 import { prisma } from '@/lib/db'
 import { fail } from '@/lib/errors'
 import { logger } from '@/lib/logger'
+import { CODE_TTL_MINUTES } from '@/lib/one-time-code'
 import { normalizePhone, PHONE_ERROR, whatsappDigits } from '@/lib/phone'
 import { clearBucket, clientIp, hit, peek } from '@/lib/rate-limit'
 import { PORTAL_OTP_TEMPLATE, resolveTemplateId, sendWhatsApp, whatsappConfigured } from '@/lib/whatsapp'
 import { findPortalSalesSummaryByPhone } from './auth'
 
-const OTP_TTL_MS = 5 * 60 * 1000 // 5 minutes
+const OTP_TTL_MS = CODE_TTL_MINUTES * 60 * 1000
 const MAX_OTP_REQUESTS_PER_PHONE = 5
 const MAX_OTP_REQUESTS_PER_IP = 15
 const MAX_VERIFY_ATTEMPTS = 5

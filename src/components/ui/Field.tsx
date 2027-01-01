@@ -1,4 +1,5 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { CODE_LENGTH, codeFromText } from '@/lib/one-time-code'
 import { joinPhone, sanitizeCountryCode, sanitizePhoneInput, splitPhone } from '@/lib/phone'
 import { cn } from './cn'
 import { PasswordInput } from './PasswordInput'
@@ -103,6 +104,56 @@ export const PhoneField = forwardRef<HTMLInputElement, Omit<PhoneBoxProps, 'inva
 
 /** The bare version of PhoneField, for toolbars and tables (no label, hint or error). */
 export const PhoneInput = PhoneBoxes
+
+/**
+ * A one-time code, one box per digit. It is a single text box lying over the drawn boxes, so pasting, the keyboard's own
+ * code suggestion, Backspace and screen readers work as in any text box. A pasted message is searched for its code.
+ * `onValueChange` is called only when the digits change: check there for the full length to go on without a button.
+ */
+export const CodeField = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onValueChange: (value: string) => void } & FieldChrome>(function CodeField(
+  { label, hint, error, required, wrapperClassName, id, className, value, onValueChange, ...rest },
+  ref,
+) {
+  const auto = useId()
+  const fieldId = id ?? auto
+  const change = (next: string) => { if (next !== value) onValueChange(next) }
+  return (
+    <FieldShell id={fieldId} label={label} hint={hint} error={error} required={required} wrapperClassName={cn('form-group-static', wrapperClassName)}>
+      <div className="code-field">
+        <input
+          ref={ref}
+          id={fieldId}
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          className={cn('code-input', className)}
+          required={required}
+          aria-invalid={!!error || undefined}
+          aria-describedby={describedBy(fieldId, hint, error)}
+          value={value}
+          // no maxLength: it would cut a pasted message before its code is found
+          onChange={(e) => change(codeFromText(e.target.value) || e.target.value.replace(/\D/g, '').slice(0, CODE_LENGTH))}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData('text')
+            const code = codeFromText(text)
+            if (!code && text.replace(/\D/g, '').length < CODE_LENGTH) return // a few digits: pasted as usual
+            e.preventDefault()
+            if (code && !e.currentTarget.readOnly) change(code)
+          }}
+          // digits are added and removed at the end, where the highlighted box is, wherever the boxes were tapped
+          onSelect={(e) => {
+            const { selectionStart, selectionEnd, value: text } = e.currentTarget
+            if (selectionStart === selectionEnd && selectionEnd !== text.length) e.currentTarget.setSelectionRange(text.length, text.length)
+          }}
+          {...rest}
+        />
+        {Array.from({ length: CODE_LENGTH }, (_, i) => (
+          <span key={i} className={cn('code-box', i === value.length && 'is-next')} aria-hidden="true">{value[i]}</span>
+        ))}
+      </div>
+    </FieldShell>
+  )
+})
 
 export const SelectField = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & FieldChrome>(function SelectField(
   { label, hint, error, required, wrapperClassName, id, className, children, ...rest },
