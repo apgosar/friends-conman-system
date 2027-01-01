@@ -1,12 +1,13 @@
 'use client'
 
+import { Download } from 'lucide-react'
 import { useState } from 'react'
-import { Alert, Button, Modal, TextField, useToast } from '@/components/ui'
+import { Alert, Button, MenuItem, Modal, TextField, useToast } from '@/components/ui'
 import { downloadFromApi, errorMessage, jsonRequest } from '@/lib/client/api'
 import { MIN_PASSPHRASE_LENGTH, PACKAGE_EXTENSION } from '@/lib/project-transfer/constants'
 
 /**
- * Super Admin only. Downloads the whole project as one file, locked with a passphrase, to be imported on another server
+ * "Export Project" in the Manage Project menu, Super Admin only. Downloads the whole project as one file, locked with a passphrase, to be imported on another server
  * (Projects → Import project). The passphrase goes in the request body, never in a link.
  */
 export default function ExportProjectButton({ projectId, projectName }: { projectId: string; projectName: string }) {
@@ -38,7 +39,7 @@ export default function ExportProjectButton({ projectId, projectName }: { projec
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>Export Project</Button>
+      <MenuItem icon={<Download />} onClick={() => setOpen(true)}>Export Project</MenuItem>
       {open && (
         <Modal
           title={`Export ${projectName}`}

@@ -34,6 +34,10 @@ describe('screens and components', () => {
   it('use the shared kit for dialogs: no hand-built overlays', () => {
     expect(offenders(pages, /position:\s*'fixed'|inset:\s*0/, ['src/components/ui/Modal.tsx'])).toEqual([])
   })
+
+  it('use the shared kit for dropdown menus (ActionMenu, or useMenu with MenuPanel)', () => {
+    expect(offenders(pages, /\srole="menu(item)?"[\s>]/, ['src/components/ui/Menu.tsx'])).toEqual([])
+  })
 })
 
 describe('icons', () => {

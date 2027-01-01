@@ -1,4 +1,4 @@
-import { ChevronRight, Eye } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, Eye, Pencil } from 'lucide-react'
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -35,7 +35,7 @@ import { OFFLINE_CHARGE_NOTE, salePaymentSummary, salePrice } from '@/lib/sale-s
 import { floorLabel } from '@/lib/building-structure'
 import { slotDetailLabel, type ParkingValues } from '@/lib/parking'
 import { interestPolicyOf, standingOfSchedule, withInterestPolicy } from '@/lib/interest'
-import { Alert, Badge, ButtonLink, Card, CardHeader, PageHeader, StatusBadge, Table, Td } from '@/components/ui'
+import { ActionMenu, Alert, Badge, ButtonLink, Card, CardHeader, MenuLink, PageHeader, StatusBadge, Table, Td } from '@/components/ui'
 import { namesPartners } from '@/lib/companies'
 import { documentFileUrl, documentTitle, latestDocuments } from '@/lib/documents/file-name'
 
@@ -76,7 +76,9 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const isSuperAdmin = can(session?.user?.role, 'superadmin')
   const canEditSale = can(session?.user?.role, 'admin')
   const closed = sale.status === 'CANCELLED' || !!sale.deletedAt
-  const canClose = canEditSale && !closed && !sale.possessionDate // once handed over a sale can no longer be cancelled or switched
+  const mayEdit = canEditSale && !closed
+  const mayDelete = isSuperAdmin && !sale.closure && !sale.switchedFrom
+  const canClose = mayEdit && !sale.possessionDate // once handed over a sale can no longer be cancelled or switched
 
   const tdsLimit = tdsLimitOf(Number(sale.agreementValue), sale.project.tdsRatePercent)
   // Where the car parks are: the spaces taken from the project's list, else what was typed when the sale was made
@@ -138,10 +140,14 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
               <ButtonLink href={`/sales/${id}/documents`}>Documents</ButtonLink>
               <ButtonLink href="#payment-schedule" variant="primary">Payments</ButtonLink>
               <ButtonLink href="#communication-log">Communication</ButtonLink>
-              {canEditSale && !closed && <ButtonLink href={`/sales/${id}/edit`}>Edit Sale</ButtonLink>}
-              {canClose && <ButtonLink href={`/sales/${id}/switch`}>Switch Unit</ButtonLink>}
-              {canClose && <CancelSaleButton saleId={id} saleNumber={sale.saleNumber} unitNumber={sale.unit.unitNumber} price={Number(sale.agreementValue)} paid={paidOnSale(allPayments)} />}
-              {isSuperAdmin && !sale.closure && !sale.switchedFrom && <DeleteSaleButton saleId={id} />}
+              {(mayEdit || mayDelete) && (
+                <ActionMenu label="Manage Sale">
+                  {mayEdit && <MenuLink href={`/sales/${id}/edit`} icon={<Pencil />}>Edit Sale</MenuLink>}
+                  {canClose && <MenuLink href={`/sales/${id}/switch`} icon={<ArrowLeftRight />}>Switch Unit</MenuLink>}
+                  {canClose && <CancelSaleButton saleId={id} saleNumber={sale.saleNumber} unitNumber={sale.unit.unitNumber} price={Number(sale.agreementValue)} paid={paidOnSale(allPayments)} />}
+                  {mayDelete && <DeleteSaleButton saleId={id} />}
+                </ActionMenu>
+              )}
             </>
           }
         />

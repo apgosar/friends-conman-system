@@ -1,4 +1,4 @@
-import { FileBadge } from 'lucide-react'
+import { Building2, FileBadge } from 'lucide-react'
 import { prisma } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import TopNav from '@/components/layout/TopNav'
@@ -15,7 +15,7 @@ import { can } from '@/lib/authz'
 import { comboLabel, missingCombos, requiredCombos, type Combo } from '@/lib/payment-plans'
 import DeleteProjectButton from '@/components/projects/DeleteProjectButton'
 import ExportProjectButton from '@/components/projects/ExportProjectButton'
-import { Alert, Badge, ButtonLink, Card, CardHeader, EmptyState, Figure, PageHeader, StatusBadge } from '@/components/ui'
+import { ActionMenu, Alert, Badge, ButtonLink, Card, CardHeader, EmptyState, Figure, MenuLink, PageHeader, StatusBadge } from '@/components/ui'
 
 async function getProject(id: string) {
   return prisma.project.findUnique({
@@ -86,13 +86,17 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
           actions={
             <>
               <ButtonLink href={`/projects/${id}/edit`} variant="primary">Edit Project</ButtonLink>
-              {isSuperAdmin && <ButtonLink href={`/projects/${id}/structure`}>Building Setup</ButtonLink>}
               <ButtonLink href={`/projects/${id}/payment-plan`}>Payment Plans</ButtonLink>
               <ButtonLink href={`/projects/${id}/milestones`}>Milestones</ButtonLink>
               <ButtonLink href={`/projects/${id}/templates`}>Templates</ButtonLink>
               {project.tenants.length > 0 && <ButtonLink href={`/projects/${id}/tenants`}>Tenants</ButtonLink>}
-              {isSuperAdmin && <ExportProjectButton projectId={id} projectName={project.name} />}
-              {isSuperAdmin && <DeleteProjectButton projectId={id} projectName={project.name} salesCount={salesOnRecord} />}
+              {isSuperAdmin && (
+                <ActionMenu label="Manage Project">
+                  <MenuLink href={`/projects/${id}/structure`} icon={<Building2 />}>Building Setup</MenuLink>
+                  <ExportProjectButton projectId={id} projectName={project.name} />
+                  <DeleteProjectButton projectId={id} projectName={project.name} salesCount={salesOnRecord} />
+                </ActionMenu>
+              )}
             </>
           }
         />
