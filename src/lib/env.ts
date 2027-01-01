@@ -49,8 +49,8 @@ const ENV_VARS: EnvVar[] = [
   { key: 'GUPSHUP_TEMPLATE_STERN_REMINDER', required: false, description: 'Gupshup template ID of overdue_final_reminder (blank = the ID built into the app; set only for another Gupshup account)' },
   { key: 'GUPSHUP_TEMPLATE_LEDGER', required: false, description: 'Gupshup template ID of sale_ledger (blank = the ID built into the app; set only for another Gupshup account)' },
   { key: 'GUPSHUP_TEMPLATE_PORTAL_OTP', required: false, description: 'Gupshup Authentication template ID of portal_login_otp (Customer Portal WhatsApp OTP sign-in)' },
-  { key: 'GUPSHUP_TEMPLATE_SALE_APPROVAL_NEEDED', required: false, description: 'Gupshup template ID of sale_approval_needed, to administrators (blank = no WhatsApp message about it)' },
-  { key: 'GUPSHUP_TEMPLATE_SALE_APPROVAL_RESULT', required: false, description: 'Gupshup template ID of sale_approval_result, to the person who entered the sale (blank = no WhatsApp message about it)' },
+  { key: 'GUPSHUP_TEMPLATE_SALE_APPROVAL_NEEDED', required: false, description: 'Gupshup template ID of sale_approval_needed, to administrators (blank = the ID built into the app; set only for another Gupshup account)' },
+  { key: 'GUPSHUP_TEMPLATE_SALE_APPROVAL_RESULT', required: false, description: 'Gupshup template ID of sale_approval_result, to the person who entered the sale (blank = the ID built into the app; set only for another Gupshup account)' },
   { key: 'GUPSHUP_WEBHOOK_SECRET', required: false, description: 'Secret in the callback address given to Gupshup (16+ characters): delivery and read times, and messages people send to the number' },
   { key: 'GUPSHUP_AUTO_REPLY_TEXT', required: false, description: 'Auto-reply to a message sent to the WhatsApp number (blank = the default wording, off = no reply)' },
 

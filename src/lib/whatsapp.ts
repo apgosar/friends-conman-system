@@ -43,10 +43,12 @@ export const TEMPLATE_ENV: Record<string, string> = {
 }
 
 /** Template IDs built into the app, used when the env var is blank. An ID is no secret: sending needs the account's API key. */
-const BUILT_IN_TEMPLATE_IDS: Record<string, string> = { // the two approval templates join once Gupshup has approved them; until then those messages are skipped
+const BUILT_IN_TEMPLATE_IDS: Record<string, string> = {
   [STERN_TEMPLATE]: 'd0aadc3f-6934-4ef9-8f7c-3fd156538f56',
   [LEDGER_TEMPLATE]: '6dd07092-0c30-4586-8bfc-9a63f1d52945',
   [PORTAL_OTP_TEMPLATE]: '72ad4eaa-54fc-41e7-8741-32e410f32c24',
+  [APPROVAL_NEEDED_TEMPLATE]: '7f21e875-1669-4fa0-b8f3-9f8f4d85911f',
+  [APPROVAL_RESULT_TEMPLATE]: 'c15035e2-5ec6-4005-aca9-70797b2cd79d',
 }
 
 /** Resolve the Gupshup template ID for a template (env var override, else built-in default). */
