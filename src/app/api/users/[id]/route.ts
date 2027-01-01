@@ -33,11 +33,11 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     return apiError('conflict', 'You cannot change your own role or suspend your own account')
   }
 
-  // The system must always keep at least one active Super Admin, or nobody could manage users again
+  // The system must always keep at least one active App Developer, or nobody could manage users again
   const losesSuperAdmin = target.role === 'SUPER_ADMIN' && target.isActive && ((roleChanges && data.role !== 'SUPER_ADMIN') || deactivates)
   if (losesSuperAdmin) {
     const others = await prisma.user.count({ where: { role: 'SUPER_ADMIN', isActive: true, id: { not: id } } })
-    if (others === 0) return apiError('conflict', 'This is the only active Super Admin. Make someone else a Super Admin first')
+    if (others === 0) return apiError('conflict', 'This is the only active App Developer. Make someone else an App Developer first')
   }
 
   try {

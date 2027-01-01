@@ -1,7 +1,7 @@
 import { ReceiptText } from 'lucide-react'
 import { prisma } from '@/lib/db'
 import { auth } from '@/lib/auth'
-import { can } from '@/lib/authz'
+import { can, canOpenFile } from '@/lib/authz'
 import TopNav from '@/components/layout/TopNav'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { activeSale } from '@/lib/soft-delete'
@@ -51,7 +51,9 @@ const getRefunds = (projectId?: string) => prisma.refund.findMany({
 
 export default async function PaymentsPage(props: PageProps<'/payments'>) {
   const { projects, projectId } = await chooseProject((await props.searchParams).project)
-  const canSeeProofs = can((await auth())?.user?.role, 'staff')
+  const role = (await auth())?.user?.role
+  const canSeeProofs = can(role, 'staff')
+  const canRecord = can(role, 'admin')
   const [payments, proofs, totals, toRefund, refunds, refunded] = await Promise.all([
     getPayments(projectId),
     canSeeProofs ? getProofsToCheck(projectId) : [],
@@ -70,7 +72,7 @@ export default async function PaymentsPage(props: PageProps<'/payments'>) {
         {projects.length > 1 && <PageHeader actions={<ProjectFilter projects={projects} />} />}
         {proofs.length > 0 && (
           <Card className="mb-6">
-            <CardHeader title={`Payment proofs to check (${proofs.length})`} />
+            <CardHeader title={`Payment proofs ${canRecord ? 'to check' : 'waiting for an administrator'} (${proofs.length})`} />
             <Table flush stack>
               <thead><tr><th>Sent on</th><th>Project</th><th>Unit</th><th>Buyer</th><th>For</th><th></th></tr></thead>
               <tbody>
@@ -81,7 +83,7 @@ export default async function PaymentsPage(props: PageProps<'/payments'>) {
                     <Td label="Unit">{p.sale.unit.unitNumber}</Td>
                     <Td label="Buyer">{p.buyer?.fullName ?? '—'}</Td>
                     <Td label="For">{PAYMENT_KIND_LABEL[p.kind as PaymentKind]}</Td>
-                    <Td label=""><ButtonLink href={`/sales/${p.sale.id}/payments`} size="sm">Check</ButtonLink></Td>
+                    <Td label=""><ButtonLink href={`/sales/${p.sale.id}/payments`} size="sm">{canRecord ? 'Check' : 'View'}</ButtonLink></Td>
                   </tr>
                 ))}
               </tbody>
@@ -169,7 +171,7 @@ export default async function PaymentsPage(props: PageProps<'/payments'>) {
                     ) : '—'}
                   </Td>
                   <Td label="">
-                    {p.receiptPdfUrl ? (
+                    {p.receiptPdfUrl && canOpenFile(role, p.receiptPdfUrl) ? (
                       <a href={p.receiptPdfUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><ReceiptText /> Receipt</a>
                     ) : (
                       <ButtonLink href={`/sales/${p.saleId}/payments`} variant="ghost" size="sm">View</ButtonLink>

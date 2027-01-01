@@ -11,7 +11,7 @@ import { PROJECT_TYPE, isSaleable, isUnsold, showsProjectType } from '@/lib/stat
 import { lastCompletedMilestone, progressLabel } from '@/lib/milestones'
 import { activeSale } from '@/lib/soft-delete'
 import { auth } from '@/lib/auth'
-import { can } from '@/lib/authz'
+import { can, canOpenFile } from '@/lib/authz'
 import { comboLabel, missingCombos, requiredCombos, type Combo } from '@/lib/payment-plans'
 import DeleteProjectButton from '@/components/projects/DeleteProjectButton'
 import ExportProjectButton from '@/components/projects/ExportProjectButton'
@@ -44,7 +44,9 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
   const { unit } = await props.searchParams // ?unit=… opens that unit's panel
   const project = await getProject(id)
   if (!project) notFound()
-  const isSuperAdmin = can((await auth())?.user?.role, 'superadmin') // building setup and deleting the project are for a Super Admin only
+  const role = (await auth())?.user?.role
+  const canEdit = can(role, 'admin')
+  const isSuperAdmin = can(role, 'superadmin') // building setup and deleting the project are for an App Developer only
   const salesOnRecord = isSuperAdmin ? await prisma.sale.count({ where: { projectId: id } }) : 0 // all of them, cancelled ones too: they are deleted with the project
 
   const allUnits = project.wings.flatMap((w) => w.floors.flatMap((f) => f.units))
@@ -85,8 +87,8 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
           subtitle={project.address}
           actions={
             <>
-              <ButtonLink href={`/projects/${id}/edit`} variant="primary">Edit Project</ButtonLink>
-              <ButtonLink href={`/projects/${id}/payment-plan`}>Payment Plans</ButtonLink>
+              {canEdit && <ButtonLink href={`/projects/${id}/edit`} variant="primary">Edit Project</ButtonLink>}
+              {canEdit && <ButtonLink href={`/projects/${id}/payment-plan`}>Payment Plans</ButtonLink>}
               <ButtonLink href={`/projects/${id}/milestones`}>Milestones</ButtonLink>
               <ButtonLink href={`/projects/${id}/templates`}>Templates</ButtonLink>
               {project.tenants.length > 0 && <ButtonLink href={`/projects/${id}/tenants`}>Tenants</ButtonLink>}
@@ -104,13 +106,13 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
         {missingPlans.length > 0 && (
           <Alert variant="warning" className="mb-6" title={`Missing payment plan${missingPlans.length > 1 ? 's' : ''}: ${missingPlans.map(comboLabel).join(', ')}`}>
             <div className="flex justify-between items-center gap-3 wrap">
-              <div className="text-sm">A sale of this kind can&apos;t be created until a payment plan is added for it.</div>
-              <ButtonLink href={`/projects/${id}/payment-plan`} variant="secondary" size="sm">Add payment plans</ButtonLink>
+              <div className="text-sm">A sale of this kind can&apos;t be created until a payment plan is added for it.{canEdit ? '' : ' Ask an administrator to add one.'}</div>
+              {canEdit && <ButtonLink href={`/projects/${id}/payment-plan`} variant="secondary" size="sm">Add payment plans</ButtonLink>}
             </div>
           </Alert>
         )}
 
-        <TemplateCoverage projectId={id} projectType={project.type} templates={project.templates} variant="banner" />
+        <TemplateCoverage projectId={id} projectType={project.type} templates={project.templates} variant="banner" canAdd={canEdit} />
 
         <div className="grid grid-stats gap-4 mb-6">
           {[
@@ -139,11 +141,11 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
 
         {/* Units: 3D building view (default) or table, switched with the toggle */}
         {project.wings.length > 0 ? (
-          <UnitsView projectId={id} openUnitId={typeof unit === 'string' ? unit : undefined} />
+          <UnitsView projectId={id} canExport={can(role, 'staff')} openUnitId={typeof unit === 'string' ? unit : undefined} />
         ) : (
           <Card className="mb-6">
             <EmptyState title="This project has no building yet">
-              <p className="mb-4">{isSuperAdmin ? 'Add the wings, floors and units to start quoting and selling. It takes a few minutes: define your unit types once, then describe each wing floor by floor.' : 'A Super Admin needs to set up the wings, floors and units before quotes and sales can start.'}</p>
+              <p className="mb-4">{isSuperAdmin ? 'Add the wings, floors and units to start quoting and selling. It takes a few minutes: define your unit types once, then describe each wing floor by floor.' : 'An App Developer needs to set up the wings, floors and units before quotes and sales can start.'}</p>
               {isSuperAdmin && <ButtonLink href={`/projects/${id}/structure`} variant="primary">Set up the building</ButtonLink>}
             </EmptyState>
           </Card>
@@ -151,7 +153,7 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
 
         {project.milestones.length > 0 && (
           <Card className="mb-6">
-            <CardHeader title="Construction Milestones" actions={<ButtonLink href={`/projects/${id}/milestones`} variant="ghost" size="sm">Manage</ButtonLink>} />
+            <CardHeader title="Construction Milestones" actions={<ButtonLink href={`/projects/${id}/milestones`} variant="ghost" size="sm">{canEdit ? 'Manage' : 'View'}</ButtonLink>} />
             <div className="kv-list">
               {project.milestones.map((m) => (
                 <div key={m.id} className="kv-row">
@@ -163,7 +165,7 @@ export default async function ProjectDetailPage(props: PageProps<'/projects/[id]
                     </div>
                   </div>
                   <StatusBadge kind="milestone" status={m.status} />
-                  {m.architectCertificateUrl && <a href={m.architectCertificateUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><FileBadge /> Cert</a>}
+                  {m.architectCertificateUrl && canOpenFile(role, m.architectCertificateUrl) && <a href={m.architectCertificateUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><FileBadge /> Cert</a>}
                 </div>
               ))}
             </div>

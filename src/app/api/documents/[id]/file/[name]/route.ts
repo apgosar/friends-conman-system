@@ -1,5 +1,6 @@
 import { route } from '@/lib/route'
 import { prisma } from '@/lib/db'
+import { can } from '@/lib/authz'
 import { fail } from '@/lib/errors'
 import { isNotFoundError, readStoredFile } from '@/lib/storage/files'
 import { DOCX_MIME } from '@/lib/template-constants'
@@ -8,7 +9,7 @@ import { contentDisposition, documentBaseName, documentExtension } from '@/lib/d
 // GET /api/documents/<id>/file/<name>: a sale's generated document, saved under a name people recognise
 // ("Skyline Towers - A-101 - Ravi Sharma - Sale Agreement.docx"). The <name> in the address is only there so the browser
 // uses it; the name is worked out again here from the sale. ?download=1 saves it instead of opening it.
-export const GET = route<{ id: string; name: string }>('staff', async ({ req, params }) => {
+export const GET = route<{ id: string; name: string }>('staff', async ({ req, params, user }) => {
   const doc = await prisma.document.findFirst({
     where: { id: params.id, deletedAt: null },
     include: {
@@ -22,7 +23,7 @@ export const GET = route<{ id: string; name: string }>('staff', async ({ req, pa
   try {
     buffer = await readStoredFile(doc.pdfUrl)
   } catch (err) {
-    if (isNotFoundError(err)) throw fail('notFound', 'The file of this document is missing. Generate it again')
+    if (isNotFoundError(err)) throw fail('notFound', `The file of this document is missing. ${can(user.role, 'admin') ? 'Generate it again' : 'Ask an administrator to generate it again'}`)
     throw err
   }
 

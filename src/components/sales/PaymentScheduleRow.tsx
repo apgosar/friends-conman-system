@@ -6,8 +6,8 @@ import { formatCurrency, formatDate } from '@/lib/format'
 import PaymentDetailsModal from './PaymentDetailsModal'
 import { RecordPaymentDialog, takesPayments } from './RecordPaymentModal'
 
-/** One demand on a sale's payments page: click the row for details, "Record Payment" to take money against it. */
-export default function PaymentScheduleRow({ schedule, saleId, allSchedules, canWaive = false, canReverse = false }: { schedule: any; saleId: string; allSchedules?: any[]; canWaive?: boolean; canReverse?: boolean }) {
+/** One demand on a sale's payments page: click the row for details, "Record Payment" (for who may) to take money against it. */
+export default function PaymentScheduleRow({ schedule, saleId, allSchedules, canRecord = false, canWaive = false, canReverse = false }: { schedule: any; saleId: string; allSchedules?: any[]; canRecord?: boolean; canWaive?: boolean; canReverse?: boolean }) {
   const [showPay, setShowPay] = useState(false)
   const [showDetails, setShowDetails] = useState(false)
 
@@ -24,11 +24,11 @@ export default function PaymentScheduleRow({ schedule, saleId, allSchedules, can
         <Td label="Principal due">{formatCurrency(Number(schedule.principalAmount))}</Td>
         <Td label="GST due">{formatCurrency(Number(schedule.gstAmount ?? 0))}</Td>
         <Td label="Received" className={received >= totalDue ? 'text-success font-semibold' : received > 0 ? 'font-semibold' : undefined}>{formatCurrency(received)}</Td>
-        <Td label="">
+        {canRecord && <Td label="">
           {schedule.status !== 'PAID' && schedule.status !== 'CLOSED' && takesPayments(schedule) && (
             <Button variant="primary" size="sm" onClick={(e) => { e.stopPropagation(); setShowPay(true) }}>Record Payment</Button>
           )}
-        </Td>
+        </Td>}
       </tr>
 
       {showPay && <RecordPaymentDialog schedules={allSchedules ?? [schedule]} saleId={saleId} initialScheduleId={schedule.id} onClose={() => setShowPay(false)} />}

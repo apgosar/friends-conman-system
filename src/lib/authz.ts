@@ -45,7 +45,8 @@ export const mayApproveUpdates = (user: { role: unknown; email: string }, approv
  */
 const PAGE_RULES: ReadonlyArray<readonly [RegExp, Permission]> = [
   [/^\/(users|audit|settings)(\/|$)/, 'superadmin'],
-  [/^\/(reports|communications|escalations|documents|companies)(\/|$)/, 'admin'],
+  [/^\/(reports|communications|escalations|companies)(\/|$)/, 'admin'],
+  [/^\/documents(\/|$)/, 'staff'], // the preview of a sale's document: for whoever may download the file
   [/^\/projects\/(new|import)(\/|$)/, 'superadmin'],
   [/^\/projects\/[^/]+\/structure(\/|$)/, 'superadmin'],
   [/^\/sales\/(new|approvals)(\/|$)/, 'staff'], // New Sale turns away a Sales user when no project's new sales wait for approval
@@ -60,6 +61,16 @@ export function requiredPermissionForPath(pathname: string): Permission {
 }
 
 export const canAccessPath = (role: unknown, pathname: string): boolean => can(role, requiredPermissionForPath(pathname))
+
+/** Files and generated documents that are opened by a link: what each of their API routes asks for. Anything else is open to all. */
+const FILE_RULES: ReadonlyArray<readonly [RegExp, Permission]> = [
+  [/^\/api\/documents\/preview\/ledger(\?|$)/, 'any'],
+  [/^\/api\/documents\/preview\//, 'admin'],
+  [/^\/api\/(files|documents)\//, 'staff'],
+]
+
+/** Whether a link to a file works for this person. Show the link only then. */
+export const canOpenFile = (role: unknown, path: string): boolean => can(role, FILE_RULES.find(([pattern]) => pattern.test(path))?.[1] ?? 'any')
 
 /** Where to send someone who asked for a page they may not open. */
 export const FALLBACK_PATH = '/projects'

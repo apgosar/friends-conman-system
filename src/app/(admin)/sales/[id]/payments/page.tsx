@@ -16,7 +16,7 @@ import { BackLink, Card, EmptyState, PageHeader, Table } from '@/components/ui'
 export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/payments'>) {
   const { id } = await props.params
   const role = (await auth())?.user?.role
-  const canWaive = can(role, 'admin')
+  const canRecord = can(role, 'admin')
   const canReverse = can(role, 'superadmin')
   const canSeeProofs = can(role, 'staff') // as the files themselves (/api/files)
   const sale = await prisma.sale.findUnique({
@@ -48,7 +48,7 @@ export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/pay
             proofs={sale.paymentProofs.map((p) => ({ id: p.id, kind: p.kind as PaymentKind, status: p.status, fileUrl: p.fileUrl, buyerName: p.buyer?.fullName ?? null, sentOn: p.createdAt.toISOString(), reason: p.reason, receiptNumber: p.receiptNumber }))}
             schedules={schedulesWithPolicy}
             saleId={sale.id}
-            canRecord={canWaive}
+            canRecord={canRecord}
           />
         )}
 
@@ -58,10 +58,10 @@ export default async function SalePaymentsPage(props: PageProps<'/sales/[id]/pay
           ) : (
             <Table flush stack>
               <thead>
-                <tr><th>Description</th><th>Status</th><th>Due Date</th><th>Principal Due</th><th>GST Due</th><th>Total Received</th><th>Actions</th></tr>
+                <tr><th>Description</th><th>Status</th><th>Due Date</th><th>Principal Due</th><th>GST Due</th><th>Total Received</th>{canRecord && <th>Actions</th>}</tr>
               </thead>
               <tbody>
-                {schedulesWithPolicy.map((schedule) => <PaymentScheduleRow key={schedule.id} schedule={schedule} allSchedules={schedulesWithPolicy} saleId={sale.id} canWaive={canWaive && !closed} canReverse={canReverse && !closed} />)}
+                {schedulesWithPolicy.map((schedule) => <PaymentScheduleRow key={schedule.id} schedule={schedule} allSchedules={schedulesWithPolicy} saleId={sale.id} canRecord={canRecord} canWaive={canRecord && !closed} canReverse={canReverse && !closed} />)}
               </tbody>
             </Table>
           )}

@@ -2,8 +2,17 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Badge, SwitchField, useConfirm, useToast } from '@/components/ui'
+import { Alert, Badge, SwitchField, useConfirm, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
+
+/** Says that nothing is sent yet, and who can change that: only an administrator can turn communication on. */
+export function CommsOffNotice({ canEdit }: { canEdit: boolean }) {
+  return (
+    <Alert variant="info" className="mb-4">
+      Communication is off for this sale: nothing is sent to the buyers yet. {canEdit ? 'Check the details, then turn it on.' : 'Ask an administrator to check the details and turn it on.'}
+    </Alert>
+  )
+}
 
 /**
  * Whether the application sends this sale's buyers their messages. A new sale starts with it off. An administrator turns it on

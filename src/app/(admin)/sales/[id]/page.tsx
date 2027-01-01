@@ -6,11 +6,11 @@ import TopNav from '@/components/layout/TopNav'
 import { formatDate, formatCurrency, formatNumber, formatRupees } from '@/lib/format'
 import { ratePerSqft } from '@/lib/minimum-price'
 import { auth } from '@/lib/auth'
-import { can } from '@/lib/authz'
+import { can, canAccessPath } from '@/lib/authz'
 import CancelSaleButton from '@/components/sales/CancelSaleButton'
 import DeleteSaleButton from '@/components/sales/DeleteSaleButton'
 import SaleClosureCard from '@/components/sales/SaleClosureCard'
-import SaleCommsSwitch from '@/components/sales/SaleCommsSwitch'
+import SaleCommsSwitch, { CommsOffNotice } from '@/components/sales/SaleCommsSwitch'
 import PaymentScheduleTable from '@/components/sales/PaymentScheduleTable'
 import RecordPaymentModal from '@/components/sales/RecordPaymentModal'
 import AgreementPaymentReminder from '@/components/sales/AgreementPayments'
@@ -75,6 +75,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
   const session = await auth()
   const isSuperAdmin = can(session?.user?.role, 'superadmin')
   const canEditSale = can(session?.user?.role, 'admin')
+  const canOpenDocuments = canAccessPath(session?.user?.role, `/sales/${id}/documents`)
   const closed = sale.status === 'CANCELLED' || !!sale.deletedAt
   const mayEdit = canEditSale && !closed
   const mayDelete = isSuperAdmin && !sale.closure && !sale.switchedFrom
@@ -137,7 +138,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
           subtitle={`${sale.project.singleWing ? '' : `${sale.unit.floor.wing.name} Wing, `}Floor ${floorLabel(sale.unit.floor.floorNumber)} · ${sale.unit.configuration} · ${sale.unit.carpetAreaSqft.toString()} sqft`}
           actions={
             <>
-              <ButtonLink href={`/sales/${id}/documents`}>Documents</ButtonLink>
+              {canOpenDocuments && <ButtonLink href={`/sales/${id}/documents`}>Documents</ButtonLink>}
               <ButtonLink href="#payment-schedule" variant="primary">Payments</ButtonLink>
               <ButtonLink href="#communication-log">Communication</ButtonLink>
               {(mayEdit || mayDelete) && (
@@ -165,7 +166,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
 
         <Card className="mb-6">
           <CardHeader title={`Buyers (${sale.buyers.length})`} actions={!closed ? <SaleCommsSwitch saleId={id} enabled={sale.commsEnabled} canEdit={canEditSale} /> : undefined} />
-          {!sale.commsEnabled && !closed && <Alert variant="info" className="mb-4">Communication is off for this sale: nothing is sent to the buyers yet. Check the details, then turn it on.</Alert>}
+          {!sale.commsEnabled && !closed && <CommsOffNotice canEdit={canEditSale} />}
           {!closed && <DuplicateContactsAlert duplicates={duplicateContacts(sale.buyers)} canEdit={canEditSale} />}
           <div className="grid grid-auto gap-4">
             {sale.buyers.map((buyer) => (
@@ -305,14 +306,14 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
             actions={
               <div className="row">
                 <ButtonLink href={`/sales/${id}/ledger`} size="sm">View Ledger</ButtonLink>
-                {!closed && <RecordTdsModal schedules={schedulesForScreen} saleId={id} tdsLimit={tdsLimit} tdsRatePercent={sale.project.tdsRatePercent ?? 1} />}
-                {!closed && <RecordPaymentModal schedules={schedulesForScreen} saleId={id} />}
+                {canEditSale && !closed && <RecordTdsModal schedules={schedulesForScreen} saleId={id} tdsLimit={tdsLimit} tdsRatePercent={sale.project.tdsRatePercent ?? 1} />}
+                {canEditSale && !closed && <RecordPaymentModal schedules={schedulesForScreen} saleId={id} />}
               </div>
             }
           />
           {proofsToCheck > 0 && (
             <Alert variant="info" className="mb-4">
-              {proofsToCheck === 1 ? 'A buyer sent a payment proof to check.' : `The buyers sent ${proofsToCheck} payment proofs to check.`} <Link href={`/sales/${id}/payments`}>Check and record</Link>
+              {proofsToCheck === 1 ? 'A buyer sent a payment proof.' : `The buyers sent ${proofsToCheck} payment proofs.`} {canEditSale ? <Link href={`/sales/${id}/payments`}>Check and record</Link> : <>Ask an administrator to check and record {proofsToCheck === 1 ? 'it' : 'them'}. <Link href={`/sales/${id}/payments`}>View</Link></>}
             </Alert>
           )}
           <PaymentScheduleTable schedules={schedulesForScreen} canWaive={canEditSale && !closed} canReverse={isSuperAdmin && !closed} />
@@ -320,7 +321,7 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
 
         {latestDocs.length > 0 && (
           <Card className="mb-6">
-            <CardHeader title={`Documents (${latestDocs.length})`} actions={<ButtonLink href={`/sales/${id}/documents`} variant="ghost" size="sm">Manage</ButtonLink>} />
+            <CardHeader title={`Documents (${latestDocs.length})`} actions={canOpenDocuments && <ButtonLink href={`/sales/${id}/documents`} variant="ghost" size="sm">{canEditSale ? 'Manage' : 'View'}</ButtonLink>} />
             <div className="flex dir-col gap-2">
               {latestDocs.map((doc) => {
                 const fileUrl = documentFileUrl(doc, docNaming)
@@ -331,14 +332,14 @@ export default async function SaleDetailPage(props: PageProps<'/sales/[id]'>) {
                       <StatusBadge kind="document" status={doc.status} />
                       <span className="text-xs text-muted">{formatDate(doc.createdAt)}</span>
                     </div>
-                    {fileUrl && (
+                    {fileUrl && canAccessPath(session?.user?.role, '/documents/preview') && (
                       <a href={`/documents/preview?url=${encodeURIComponent(fileUrl)}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><Eye /> Preview</a>
                     )}
                   </div>
                 )
               })}
             </div>
-            {olderDocs > 0 && <p className="mt-3 mb-0 text-sm text-muted">Showing the latest of each document. {olderDocs} older version{olderDocs === 1 ? ' is' : 's are'} on the Documents page.</p>}
+            {olderDocs > 0 && <p className="mt-3 mb-0 text-sm text-muted">Showing the latest of each document. {olderDocs} older version{olderDocs === 1 ? ' is' : 's are'}{canOpenDocuments ? ' on the Documents page' : ' not shown'}.</p>}
           </Card>
         )}
 

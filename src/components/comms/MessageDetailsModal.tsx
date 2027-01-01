@@ -2,7 +2,9 @@
 
 import { Paperclip } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useSession } from 'next-auth/react'
 import { Alert, Badge, Button, Modal, StatusBadge } from '@/components/ui'
+import { canOpenFile } from '@/lib/authz'
 import { getAttachments, pdfViewUrl, stripAttachmentBlock } from '@/lib/comms-content'
 import { formatDateTime } from '@/lib/format'
 import { fetchJson } from '@/lib/client/api'
@@ -25,6 +27,7 @@ export default function MessageDetailsModal({ logs: given, onClose, onRetry, ret
   // The rows were read when the page loaded; while a message is still on its way the window asks for its state again
   const [fresh, setFresh] = useState<Record<string, Live>>({})
   const changed = useRef(false)
+  const { data: session } = useSession()
   const logs = given.map((l) => ({ ...l, ...fresh[l.id] }))
   const watching = logs.some(inFlight)
   const ids = given.map((l) => l.id).join(',')
@@ -108,8 +111,10 @@ export default function MessageDetailsModal({ logs: given, onClose, onRetry, ret
           <div className="mt-5 pt-4 border-top">
             <div className="section-label mb-3">Attachments</div>
             <div className="row">
-              {attachments.map((a, i) => (
+              {attachments.map((a, i) => canOpenFile(session?.user?.role, a.path) ? (
                 <a key={i} href={pdfViewUrl(a.path)} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm"><Paperclip /> {a.label}</a>
+              ) : (
+                <span key={i} className="text-muted inline-flex items-center gap-1"><Paperclip size={14} /> {a.label}</span>
               ))}
             </div>
           </div>

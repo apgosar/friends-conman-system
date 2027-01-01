@@ -110,7 +110,7 @@ function Details({ sale: { form, charges, tenant }, loaded: { request } }: { sal
     ? request.parkingSlots.map((s) => slotDetailLabel(project.parkingFields, (s.values ?? {}) as ParkingValues, s.type))
     : [[form.parkingPodiumLevel, form.parkingFloor, form.parkingNumber].filter(Boolean).join(' · ') || `${charges.carParkingCount}`]
   const whenOf = (row: (typeof plan)[number]) =>
-    row.autoRaise && row.raiseOn ? formatDate(row.raiseOn) : row.isBooking ? 'When approved' : row.milestoneId ? 'When this stage is done' : row.description === STAMP_DUTY_LABEL ? 'Raised by hand' : '—'
+    row.autoRaise && row.raiseOn ? formatDate(row.raiseOn) : row.isBooking ? 'When approved' : row.milestoneId ? 'When this stage is done' : row.description === STAMP_DUTY_LABEL ? 'At registration' : '—'
 
   return (
     <>

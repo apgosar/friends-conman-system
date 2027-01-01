@@ -178,7 +178,7 @@ export async function loadDashboard(role: unknown, project: string | undefined, 
   const actions: Action[] = [
     { count: toApprove, one: 'sale to approve', many: 'sales to approve', href: '/sales/approvals' },
     { count: sentBack, one: 'sale sent back to you', many: 'sales sent back to you', href: '/sales/approvals?tab=sent-back', urgent: true },
-    { count: proofs, one: 'payment proof to check', many: 'payment proofs to check', href: inProject('/payments', projectId) },
+    { count: proofs, ...(access.admin ? { one: 'payment proof to check', many: 'payment proofs to check' } : { one: 'payment proof waiting for an administrator', many: 'payment proofs waiting for an administrator' }), href: inProject('/payments', projectId) },
     { count: refundsLeft.length, one: 'refund to pay', many: 'refunds to pay', href: inProject('/payments', projectId) },
     veryLate,
     { count: inquiries?.toFollowUp ?? 0, one: 'inquiry to follow up', many: 'inquiries to follow up', href: '#inquiries' },

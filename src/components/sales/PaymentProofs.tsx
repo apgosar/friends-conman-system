@@ -39,7 +39,7 @@ export default function PaymentProofs({ proofs, schedules, saleId, canRecord }: 
 
   return (
     <Card className="mb-6">
-      <CardHeader title={waiting > 0 ? `Payment proofs from buyers (${waiting} to check)` : 'Payment proofs from buyers'} />
+      <CardHeader title={waiting > 0 ? `Payment proofs from buyers (${waiting} ${canRecord ? 'to check' : 'waiting for an administrator'})` : 'Payment proofs from buyers'} />
       <Table flush stack="tablet">
         <thead><tr><th>Sent on</th><th>Buyer</th><th>For</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>

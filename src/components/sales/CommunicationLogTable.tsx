@@ -3,7 +3,9 @@
 import { Paperclip } from 'lucide-react'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useSession } from 'next-auth/react'
 import { EmptyState, Table } from '@/components/ui'
+import { canOpenFile } from '@/lib/authz'
 import { commStatusBadge, commStatusLabel } from '@/lib/status'
 import { formatDateTime } from '@/lib/format'
 import { getAttachments, messageMilestone, pdfViewUrl, stripAttachmentBlock } from '@/lib/comms-content'
@@ -35,6 +37,7 @@ function groupLogs(logs: any[]): LogGroup[] {
 
 export default function CommunicationLogTable({ logs }: { logs: any[] }) {
   const router = useRouter()
+  const { data: session } = useSession()
   const [selected, setSelected] = useState<LogGroup | null>(null)
   const groups = groupLogs(logs ?? [])
 
@@ -63,10 +66,12 @@ export default function CommunicationLogTable({ logs }: { logs: any[] }) {
                 <td>
                   <div className="flex flex-col gap-1">
                     <span>{log.type.replace(/_/g, ' ')}</span>
-                    {documents.map((a, i) => (
+                    {documents.map((a, i) => canOpenFile(session?.user?.role, a.path) ? (
                       <a key={i} href={pdfViewUrl(a.path)} target="_blank" rel="noreferrer" className="link-btn inline-flex items-center gap-1 nowrap" onClick={(e) => e.stopPropagation()}>
                         <Paperclip size={14} /> {a.label}
                       </a>
+                    ) : (
+                      <span key={i} className="text-muted inline-flex items-center gap-1 nowrap"><Paperclip size={14} /> {a.label}</span>
                     ))}
                   </div>
                 </td>

@@ -95,7 +95,7 @@ describeDb('the dashboard', () => {
     expect(d.money).toBeNull()
     expect(d.bookings.thisMonth).toEqual({ count: 2, value: null })
     expect(d.bookings.latest.map((s) => s.value)).toEqual([null, null])
-    expect(counts(d)).toEqual({ 'payment proofs to check': 3, 'inquiries to follow up': 2 })
+    expect(counts(d)).toEqual({ 'payment proofs waiting for an administrator': 3, 'inquiries to follow up': 2 })
     expect(JSON.stringify(d)).not.toMatch(/"(amount|toCollect|received|agreementValue)":/)
   })
 

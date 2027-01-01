@@ -12,6 +12,7 @@ import { wingTitle } from '@/lib/building-structure'
 import { checkAgreementPartners } from '@/lib/companies'
 import { formatAadhaar } from '@/lib/buyers'
 import { OTHER_CHARGES_LABEL, computeOtherCharges } from '@/lib/other-charges'
+import { OFFLINE_CHARGE_SHORT_NOTE } from '@/lib/sale-summary'
 import { useAgreementPayments, type Demands } from './AgreementPayments'
 import SwitchSummary, { type SwitchedSale } from './SwitchSummary'
 import { previewSwitch } from '@/lib/sales/switch-preview'
@@ -390,7 +391,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
       lastStage.gstAmount = gstOn(pricing, lastStage.principalAmount)
     }
 
-    // Stamp duty and registration: a row of its own with no milestone. It is demanded by hand from the sale page
+    // Stamp duty and registration: a row of its own with no milestone, paid at the registration office
     if (stampDuty > 0 || regCharges > 0) {
       rows.push({
         milestoneId: '',
@@ -1039,7 +1040,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                         <Td label="Date (demand sent)">
                           {instalment
                             ? <Input small type="date" className="date-input" aria-label={`Instalment ${idx + 1} date`} value={row.raiseOn ?? ''} disabled={row.raised} onChange={e => updateInstalment(idx, { raiseOn: e.target.value })} />
-                            : <span className="text-muted text-sm">{isLockedDemand(row) ? (row.raised ? 'Demand already sent' : 'Has payments: stays') : row.isBooking ? 'With the sale' : row.description === STAMP_DUTY_LABEL ? 'Raised by you from the sale page' : 'With the last instalment'}</span>}
+                            : <span className="text-muted text-sm">{isLockedDemand(row) ? (row.raised ? 'Demand already sent' : 'Has payments: stays') : row.isBooking ? 'With the sale' : row.description === STAMP_DUTY_LABEL ? OFFLINE_CHARGE_SHORT_NOTE : 'With the last instalment'}</span>}
                           {instalment && row.raised && <div className="text-xs text-muted">Demand already sent</div>}
                         </Td>
                         <Td label="Value (₹)" className="text-right">
@@ -1076,7 +1077,7 @@ export default function NewSaleWizard({ projects, prefill = null, preselect = nu
                           </details>
                         )}
                         {row.percentOfAV === undefined && row.description !== OTHER_CHARGES_LABEL && (
-                          <div className="text-xs text-muted">{row.description === STAMP_DUTY_LABEL ? 'Not a milestone: you raise this demand yourself from the sale page' : 'Excluded from milestone %'}</div>
+                          <div className="text-xs text-muted">{row.description === STAMP_DUTY_LABEL ? `Not a milestone. ${OFFLINE_CHARGE_SHORT_NOTE}` : 'Excluded from milestone %'}</div>
                         )}
                       </Td>
                       <Td label="% of agreement value" className="text-right">

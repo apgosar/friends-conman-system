@@ -5,8 +5,9 @@
 export const ROLES = ['SUPER_ADMIN', 'ADMIN', 'SALES', 'VIEWER'] as const
 export type Role = (typeof ROLES)[number]
 
+/** What people see. SUPER_ADMIN is only the name in the code and the database: on screen it is always "App Developer" */
 export const ROLE_LABELS: Record<Role, string> = {
-  SUPER_ADMIN: 'Super Admin',
+  SUPER_ADMIN: 'App Developer',
   ADMIN: 'Admin',
   SALES: 'Sales',
   VIEWER: 'Viewer',

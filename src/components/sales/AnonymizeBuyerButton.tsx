@@ -24,7 +24,7 @@ export default function AnonymizeBuyerButton({ buyerId, buyerName }: { buyerId: 
     try {
       const { data } = await fetchJson(`/api/buyers/${buyerId}/anonymize`, jsonRequest('POST', { confirm: true }))
       toast.success('Personal data erased')
-      if (data.filesNotDeleted > 0) toast.warning(`${data.filesNotDeleted} stored file(s) could not be deleted. Ask your administrator to remove them`)
+      if (data.filesNotDeleted > 0) toast.warning(`${data.filesNotDeleted} stored file(s) could not be deleted. Ask the person who looks after the server to remove them`)
       router.refresh()
     } catch (err) {
       toast.error(errorMessage(err))

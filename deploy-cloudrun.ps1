@@ -14,13 +14,13 @@
       4. A database and database user of its own on the Cloud SQL instance
       5. The secrets in Secret Manager, named "<service>-<NAME>": DATABASE_URL, NEXTAUTH_SECRET, CRON_SECRET, PII_ENCRYPTION_KEY
          (generated once and never replaced: a new key would make the stored PAN and Aadhaar unreadable), AZAPI_TOKEN (the KYC OCR,
-         the same token as on-prem), ADMIN_PASSWORD (the first Super Admin's), and the on-prem Gmail and Gupshup settings
+         the same token as on-prem), ADMIN_PASSWORD (the first App Developer's), and the on-prem Gmail and Gupshup settings
          (GMAIL_USER, GMAIL_APP_PASSWORD, GUPSHUP_API_KEY, GUPSHUP_SOURCE, GUPSHUP_APP_NAME and two template IDs)
       6. Workload Identity Federation for GitHub Actions (only this repository) and a deploy-only service account
       Then it prints the GitHub secrets and variables to add.
 
     Run it again once the workflow has deployed the service:
-      7. Opens the site to the public, creates the first Super Admin, loads the demo data and schedules the daily job
+      7. Opens the site to the public, creates the first App Developer, loads the demo data and schedules the daily job
 
     E-mail and WhatsApp reach the demo only while the GitHub variable DEMO_MESSAGING is "on". The demo buyers have example.com
     addresses and reserved numbers, and every demo sale has communication off.
@@ -29,7 +29,7 @@
 .PARAMETER Region        Region for everything (default "asia-south1", Mumbai)
 .PARAMETER ServiceName   Cloud Run service name (default "neev-cms-demo"); also the prefix of its secrets and jobs
 .PARAMETER SqlInstance   Cloud SQL instance (default "neev-cms-db"; created if missing)
-.PARAMETER AdminEmail    Sign-in e-mail of the first Super Admin (default: the gcloud account)
+.PARAMETER AdminEmail    Sign-in e-mail of the first App Developer (default: the gcloud account)
 .PARAMETER Repository    GitHub repository allowed to deploy, owner/name (default: this checkout's, from gh)
 
 .EXAMPLE
@@ -159,7 +159,7 @@ function Find-Setting {
 $messagingSettings = @("GMAIL_USER", "GMAIL_APP_PASSWORD", "GUPSHUP_API_KEY", "GUPSHUP_SOURCE", "GUPSHUP_APP_NAME",
     "GUPSHUP_TEMPLATE_DEMANDS_AND_RECEIPTS", "GUPSHUP_TEMPLATE_QUOTATION")
 
-# Creates the first Super Admin with a Cloud Run job on the app's own image (the image has Prisma and bcrypt). The script is
+# Creates the first App Developer with a Cloud Run job on the app's own image (the image has Prisma and bcrypt). The script is
 # passed base64-encoded in an environment variable, so no quoting can break it; it does nothing when the database has users.
 $createAdminJs = @'
 const { PrismaClient } = require('@prisma/client')
@@ -171,7 +171,7 @@ const prisma = new PrismaClient()
   const user = await prisma.user.create({
     data: { name: process.env.ADMIN_NAME || 'Admin', email, password: await bcrypt.hash(process.env.ADMIN_PASSWORD || '', 12), role: 'SUPER_ADMIN', passwordChangedAt: new Date() },
   })
-  console.log('Created the Super Admin ' + user.email)
+  console.log('Created the App Developer ' + user.email)
 })().catch((e) => { console.error(e.message); process.exitCode = 1 }).finally(() => prisma.$disconnect())
 '@
 
@@ -323,7 +323,7 @@ try {
 
     $appUrl = "https://$ServiceName-$projectNumber.$Region.run.app" # Cloud Run's address is known before the first deploy
 
-    # -- 7. After the first deploy: public site, first Super Admin, demo data, daily job ----
+    # -- 7. After the first deploy: public site, first App Developer, demo data, daily job ----
     if (Test-Gcloud run services describe $ServiceName --region=$Region --project=$ProjectId) {
         Write-Step "Opening the site to the public"
         Invoke-Gcloud run services add-iam-policy-binding $ServiceName --region=$Region --member=allUsers --role=roles/run.invoker --project=$ProjectId --quiet | Out-Null
@@ -334,7 +334,7 @@ try {
         }
         Write-Ok $appUrl
 
-        Write-Step "First Super Admin ($AdminEmail)"
+        Write-Step "First App Developer ($AdminEmail)"
         $image = Get-Gcloud run services describe $ServiceName --region=$Region --project=$ProjectId --format="value(spec.template.spec.containers[0].image)"
         $script = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($createAdminJs))
         Invoke-Gcloud run jobs deploy "$ServiceName-admin" --image=$image --region=$Region --service-account=$runSa `
@@ -387,7 +387,7 @@ try {
         Write-Host "                 APP_URL              = $appUrl" -ForegroundColor White
         Write-Host "                 DEMO_MESSAGING       = on (or off: the demo then sends nothing)" -ForegroundColor White
         Write-Host "   2. Release a tag (or run 'Deploy demo to Cloud Run' by hand with an existing tag)." -ForegroundColor Yellow
-        Write-Host "   3. Run this script again: it opens the site, creates the first Super Admin and loads the demo data." -ForegroundColor Yellow
+        Write-Host "   3. Run this script again: it opens the site, creates the first App Developer and loads the demo data." -ForegroundColor Yellow
     }
 } catch {
     Write-Host "`n   FAILED: $($_.Exception.Message)" -ForegroundColor Red

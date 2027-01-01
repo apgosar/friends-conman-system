@@ -358,7 +358,7 @@ The installer takes all of B6 as one passphrase-protected file. Run this in the 
 
 - **What it asks for:** the customer's GitHub token (from A5) and a kit passphrase.
 - **What it writes:** `C:\NeevDeploy\pfr\neev-kit-pfr.neevkit`. It makes the tunnel's `config.yml` itself (B3), and it reads the file back to check it.
-- **Remote updates:** `-UpdateApproverEmail` is the sign-in e-mail of the Super Admin who may approve an update in Settings → Server Update. Give the same e-mail to the installer as the first Super Admin. `-UpdateNotificationEmail` is where the result is e-mailed. Leave both out to keep remote updates off; they can be added to `.env` later (README.md, "Remote updates").
+- **Remote updates:** `-UpdateApproverEmail` is the sign-in e-mail of the App Developer who may approve an update in Settings → Server Update. Give the same e-mail to the installer as the first App Developer. `-UpdateNotificationEmail` is where the result is e-mailed. Leave both out to keep remote updates off; they can be added to `.env` later (README.md, "Remote updates").
 - **No release in the kit:** the installer installs the release it was built from. `NeevCMS-Setup-v0.0.83.exe` installs v0.0.83, so one kit works with any later installer. Download the installer from the GitHub Release of the newest tag (the first one that has it is the release after v0.0.82).
 - **Getting it to the server:** carry the kit with the installer. Give the passphrase separately: the kit holds the registry token and the tunnel's secret.
 
@@ -373,11 +373,11 @@ Sign in to the server with the Windows account that will run it: a local adminis
 1. Copy `NeevCMS-Setup-<tag>.exe` and the customer kit to the server.
 2. Double-click the installer. SmartScreen says "Windows protected your PC" because the file is not signed yet: choose **More info**, then **Run anyway**.
 3. Choose **New server**, keep the folder on **D:** (`D:\NeevCMS\installer`), and pick the kit.
-4. A PowerShell window opens and asks everything first: the kit passphrase, the first Super Admin, a **backup passphrase** (write it down), **demo data or an empty start**, and the Windows password. Then it works on its own:
+4. A PowerShell window opens and asks everything first: the kit passphrase, the first App Developer, a **backup passphrase** (write it down), **demo data or an empty start**, and the Windows password. Then it works on its own:
    - turns WSL on (one restart, after which it carries on by itself once you sign in)
    - installs Ubuntu **into `D:\NeevCMS\wsl`** as distro `NeevCMS`, with Docker Engine
-   - sets up the app from the kit with fresh secrets, and creates the Super Admin
-   - with demo data: adds three sample projects (an early-stage single building, a two-wing tower with a commercial block, a completed project) with sales in every state, payments, inquiries and the app's starter document templates (demand letter, receipt, agreements; replace them with your own letterhead versions). Communication is off on those sales and their buyers have example.com addresses, so nothing is sent to anyone. Delete the projects before real work starts. While there are no projects, a Super Admin can also load them later from Settings
+   - sets up the app from the kit with fresh secrets, and creates the App Developer
+   - with demo data: adds three sample projects (an early-stage single building, a two-wing tower with a commercial block, a completed project) with sales in every state, payments, inquiries and the app's starter document templates (demand letter, receipt, agreements; replace them with your own letterhead versions). Communication is off on those sales and their buyers have example.com addresses, so nothing is sent to anyone. Delete the projects before real work starts. While there are no projects, an App Developer can also load them later from Settings
    - creates the four scheduled tasks with the right settings: keep-alive, daily job at 11:00, update check, and backups at 13:30 and 17:15
    - turns sleep off, writes `.wslconfig`, and puts the launchers and two desktop shortcuts in place
    - restarts Linux the way the server will run it and checks the app
@@ -744,7 +744,7 @@ It ends with `All migrations have been successfully applied.` (about 15 migratio
 
 ## D7. Create the first administrator
 
-> **Do not run `prisma db seed`.** That command fills the database with a demo company, demo projects and demo sales and four `@friends.com` demo logins; its own comment says never to run it on a customer's database. Use the command below instead: it creates one real Super Admin and nothing else.
+> **Do not run `prisma db seed`.** That command fills the database with a demo company, demo projects and demo sales and four `@friends.com` demo logins; its own comment says never to run it on a customer's database. Use the command below instead: it creates one real App Developer and nothing else.
 
 **[Server · Ubuntu]**, from `~/neev-cms`. It asks for the details (the password is not echoed and does not end up in your shell history):
 ```bash
@@ -784,7 +784,7 @@ Admin email: ramesh@paradigmfriends.com
 Admin password (10+ characters, a letter and a number):
 Created SUPER_ADMIN ramesh@paradigmfriends.com
 ```
-The password rules are the app's own (10 to 72 characters, at least one letter and one number, not a common password). Staff accounts are created afterwards by this Super Admin on the app's **Users** page; roles are `SUPER_ADMIN`, `ADMIN`, `SALES` and `VIEWER`.
+The password rules are the app's own (10 to 72 characters, at least one letter and one number, not a common password). Staff accounts are created afterwards by this App Developer on the app's **Users** page; roles are `SUPER_ADMIN`, `ADMIN`, `SALES` and `VIEWER`.
 
 ## D8. Check that it is live
 
@@ -1051,17 +1051,17 @@ bash switch-to-local-storage.sh
 ```
 It copies every document into the new `files` volume while the app keeps running, asks before it stops the app (about a minute), copies what changed in the meantime, **proves the two are identical**, swaps in the `docker-compose.yml` and `.env` settings for your release (`IMAGE_TAG` in `.env`), and starts the app without MinIO. It saves your old `docker-compose.yml` and `.env` first (in `backups/storage-switch-<time>/`) and puts them back by itself if the app does not become healthy. The database restarts briefly because `.env` changes. Afterwards, sign in and open a sale's documents. The old MinIO data stays in the `minio-data` volume as a safety copy; after a week, free the space with `docker volume rm neev-cms_minio-data`. To go back, copy the two saved files back and run `docker compose up -d --remove-orphans` (documents uploaded since the switch are only in the new volume). Take a backup (E4) first; it is cheap insurance.
 
-**Move a project from one server to another.** For a project set up on one customer server (or your test server) that now belongs on another. It is done in the browser by a Super Admin of each server, with nothing to run on either machine. Both servers must run a release that has it (the first one after v0.0.42), and the destination must be on the same release or newer.
+**Move a project from one server to another.** For a project set up on one customer server (or your test server) that now belongs on another. It is done in the browser by an App Developer of each server, with nothing to run on either machine. Both servers must run a release that has it (the first one after v0.0.42), and the destination must be on the same release or newer.
 
 1. **Source server.** Open the project, choose **Export Project**, type a passphrase of at least 12 characters twice, and **Download file**. You get one `.neevproject` file with the building, sales, buyers (their PAN and Aadhaar numbers are inside, readable only with the passphrase), payments and receipts, interest, loans, documents, templates, inquiries with their quotations, parking, plans, charges, and every stored file that belongs to them. Send the passphrase by a different route than the file.
 2. **Destination server.** Open **Projects**, choose **Import Project**, pick the file, type the passphrase and choose **Open the file**. The file goes up in 5 MB pieces, so a project with thousands of documents is fine. It then shows what is inside (counts, the company, and anything worth knowing) and whether it can be imported. Nothing is saved yet.
 3. Choose **Import project** and confirm. It is all or nothing: if anything fails, nothing is left behind, including files. Open the project and check a sale, a payment and a document.
 
 What to know:
-- **It is a copy.** The project stays on the old server. If you are moving it for good, delete it on the old server once you have checked the new one (**Delete Project**, Super Admin), otherwise buyers can get payment reminders from both servers.
+- **It is a copy.** The project stays on the old server. If you are moving it for good, delete it on the old server once you have checked the new one (**Delete Project**, App Developer), otherwise buyers can get payment reminders from both servers.
 - **Not carried:** old messages (a copied queued message would be sent again to the buyer) and the activity history. The import writes its own entry in the activity log.
 - **The company** is matched by name. If the destination already has it, the project uses that one and only adds partners it lacks; the company's own details and letterhead are not overwritten. Otherwise the company is added with its partners.
-- **People** named in records (who waived interest, who approved a reminder) are matched to a user with the same e-mail on the destination, and credited to the importing Super Admin when there is none.
+- **People** named in records (who waived interest, who approved a reminder) are matched to a user with the same e-mail on the destination, and credited to the importing App Developer when there is none.
 - **Numbers.** Sale and receipt numbers are kept as they are, and the next ones carry on after them. If another project on the destination already uses the same numbers (the short code comes from the project name, so "Neev Court" and "Nova Centre" are both NC), the import is refused with the numbers named; nothing is renumbered, because they are printed on documents already issued.
 - **PAN and Aadhaar** are decrypted for the file and encrypted again with the destination's own `PII_ENCRYPTION_KEY`, so the two servers do not need the same key.
 - **Space.** The uploaded pieces sit in the destination's `files` volume until the import finishes or is cancelled, so it needs room for about twice the file. If a browser is closed half-way through an upload, those pieces stay in the `transfers` folder of that volume; they can be deleted.
@@ -1246,7 +1246,7 @@ Print this and tick it off per customer.
 - [ ] App folder, `docker-compose.yml`, `.env` (no `CHANGE_ME` left), tunnel files (readable), `license.jwt` in place
 - [ ] `PII_ENCRYPTION_KEY` copied somewhere safe, away from the server
 - [ ] `docker login ghcr.io` succeeded; `docker compose pull` and `up -d` done; all services healthy
-- [ ] `migrate deploy` applied; first Super Admin created (no development seed; the installer's demo data only if asked for)
+- [ ] `migrate deploy` applied; first App Developer created (no development seed; the installer's demo data only if asked for)
 - [ ] Cloudflare tunnel **Healthy**; `https://<hostname>/api/health` answers; login works from another computer
 - [ ] Reboot test passed with nobody logged in
 - [ ] Daily job scheduled and run once by hand

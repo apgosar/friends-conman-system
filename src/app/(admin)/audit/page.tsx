@@ -5,6 +5,7 @@ import TopNav from '@/components/layout/TopNav'
 import { Alert, Badge, Card, EmptyRow, FilterChips, Modal, Pagination, Table, Td } from '@/components/ui'
 import { errorMessage, fetchJson } from '@/lib/client/api'
 import { formatDateTime, formatNumber } from '@/lib/format'
+import { ROLE_LABELS, isRole } from '@/lib/roles'
 
 const option = (v: string) => ({ value: v, label: v === 'ALL' ? 'All' : v.replace(/_/g, ' ') })
 const ENTITY_TYPES = ['ALL', 'sale', 'payment', 'refund', 'unit', 'project', 'buyer', 'communication_log'].map(option)
@@ -13,6 +14,8 @@ const ACTIONS = ['ALL', 'created', 'updated', 'deleted', 'sent', 'verified'].map
 const ACTION_VARIANT = { created: 'success', updated: 'warning', deleted: 'danger', sent: 'info', verified: 'primary' } as const
 const actionVariant = (a: string) => ACTION_VARIANT[a as keyof typeof ACTION_VARIANT] ?? 'muted'
 
+/** The recorded values as text, with a user's role by the name people know it by */
+const valuesText = (v: unknown) => JSON.stringify(v, (key, value) => (key === 'role' && isRole(value) ? ROLE_LABELS[value] : value), 2)
 const hasValues = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && Object.keys(v).length > 0
 
 export default function AuditLogsPage() {
@@ -99,13 +102,13 @@ export default function AuditLogsPage() {
           {hasValues(selectedLog.oldValues) && (
             <div className="mb-5">
               <div className="label-caps text-danger mb-2">Old values</div>
-              <pre className="code-block code-block-old">{JSON.stringify(selectedLog.oldValues, null, 2)}</pre>
+              <pre className="code-block code-block-old">{valuesText(selectedLog.oldValues)}</pre>
             </div>
           )}
           {hasValues(selectedLog.newValues) && (
             <div>
               <div className="label-caps text-success mb-2">New values</div>
-              <pre className="code-block code-block-new">{JSON.stringify(selectedLog.newValues, null, 2)}</pre>
+              <pre className="code-block code-block-new">{valuesText(selectedLog.newValues)}</pre>
             </div>
           )}
           {!hasValues(selectedLog.oldValues) && !hasValues(selectedLog.newValues) && (

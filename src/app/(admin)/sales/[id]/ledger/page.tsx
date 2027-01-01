@@ -3,7 +3,7 @@ import TopNav from '@/components/layout/TopNav'
 import LedgerActions from '@/components/sales/LedgerActions'
 import { Alert, BackLink, Badge, Card, CardHeader, EmptyState, PageHeader, StatCard, StatusBadge, Table, Td } from '@/components/ui'
 import { auth } from '@/lib/auth'
-import { can } from '@/lib/authz'
+import { can, canOpenFile } from '@/lib/authz'
 import { floorLabel } from '@/lib/building-structure'
 import { pdfViewUrl } from '@/lib/comms-content'
 import { formatCurrency, formatDate, formatRupeesCompact } from '@/lib/format'
@@ -19,6 +19,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
 
   const session = await auth()
   const canShare = can(session?.user?.role, 'staff')
+  const canOpenReceipts = canOpenFile(session?.user?.role, '/api/documents/preview/receipt')
   const isCancelled = sale.status === 'CANCELLED' || Boolean(sale.deletedAt)
 
   const ledger = buildSaleLedger(sale)
@@ -151,7 +152,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
                       <StatusBadge kind="ledger" status={entry.kind} />
                     </Td>
                     <Td label="Reference">
-                      {entry.receiptPaymentId ? (
+                      {entry.receiptPaymentId && canOpenReceipts ? (
                         <a
                           href={pdfViewUrl(`/api/documents/preview/receipt?paymentId=${entry.receiptPaymentId}`)}
                           target="_blank"
@@ -198,7 +199,7 @@ export default async function SaleLedgerPage(props: PageProps<'/sales/[id]/ledge
 
         <Alert variant="info" className="mt-4">
           {OFFLINE_CHARGE_STATEMENT_NOTE}.
-          {canShare && !isCancelled && recipients.length === 0 && ' Add a WhatsApp number with communication enabled for at least one buyer to share this ledger on WhatsApp.'}
+          {canShare && !isCancelled && recipients.length === 0 && (can(session?.user?.role, 'admin') ? ' Add a WhatsApp number with communication enabled for at least one buyer to share this ledger on WhatsApp.' : ' To share this ledger on WhatsApp, ask an administrator to add a WhatsApp number with communication enabled for at least one buyer.')}
         </Alert>
       </div>
     </>

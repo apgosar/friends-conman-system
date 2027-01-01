@@ -11,7 +11,7 @@
 #   setup-linux.sh configure <appdir> <kitdir> [tag]   (user) .env from the kit and fresh secrets, tunnel, license
 #   setup-linux.sh login <appdir> <kitdir>             (user) registry login with the kit's token
 #   setup-linux.sh start <appdir>                      (user) pull, start, create tables, wait until healthy
-#   setup-linux.sh admin <appdir>                      (user) first Super Admin; stdin: name, e-mail, password
+#   setup-linux.sh admin <appdir>                      (user) first App Developer; stdin: name, e-mail, password
 #   setup-linux.sh demo <appdir>                       (user) load the demo projects (only while there are none)
 #   setup-linux.sh passphrase <appdir>                 (user) backup passphrase; stdin: it, twice
 #   setup-linux.sh backup <appdir> <dest>              (user) a first backup into <dest>

@@ -8,6 +8,8 @@ interface Props {
   /** Templates of the project (any state); only active ones count as "covered". */
   templates: { type: string; version: number; isActive: boolean; fileUrl: string | null }[]
   variant: 'banner' | 'full'
+  /** May upload templates: the banner offers it. Anyone else is told whom to ask. */
+  canAdd?: boolean
 }
 
 const labelOf = (type: string) => TEMPLATE_TYPES.find((t) => t.value === type)?.label ?? type
@@ -16,7 +18,7 @@ const labelOf = (type: string) => TEMPLATE_TYPES.find((t) => t.value === type)?.
  * Which document types have an active template. Demand letters and receipts are generated
  * automatically (milestone completion, payments), so a missing one means those silently fail to attach.
  */
-export default function TemplateCoverage({ projectId, projectType, templates, variant }: Props) {
+export default function TemplateCoverage({ projectId, projectType, templates, variant, canAdd = false }: Props) {
   const required = requiredTemplateTypes(projectType)
   const active = new Map(templates.filter((t) => t.isActive).map((t) => [t.type, t]))
   const missing = required.filter((t) => !active.has(t))
@@ -31,8 +33,9 @@ export default function TemplateCoverage({ projectId, projectType, templates, va
             {automatic.length > 0
               ? `${automatic.map(labelOf).join(' and ')} ${automatic.length > 1 ? 'are' : 'is'} generated automatically for buyers, so ${automatic.length > 1 ? 'they' : 'it'} will fail until a template is uploaded.`
               : 'Documents of this type can’t be generated until a template is uploaded.'}
+            {canAdd ? '' : ` Ask an administrator to upload ${missing.length > 1 ? 'them' : 'it'}.`}
           </div>
-          <ButtonLink href={`/projects/${projectId}/templates`} variant="secondary" size="sm">Add templates</ButtonLink>
+          {canAdd && <ButtonLink href={`/projects/${projectId}/templates`} variant="secondary" size="sm">Add templates</ButtonLink>}
         </div>
       </Alert>
     )

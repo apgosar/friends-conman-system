@@ -73,7 +73,7 @@ export default function BankAccountsPanel({ projectId, initial }: { projectId: s
       <CardHeader title="Bank accounts for payments" actions={<Button size="sm" onClick={add}><Plus /> Add account</Button>} />
       <p className="form-hint mb-4">
         Shown to the buyers of this project under How to pay in the Customer Portal. Add one account for the principal and one for the GST, or one used for both.
-        Only a Super Admin can change them, and every change is kept in the audit log.
+        Only an App Developer can change them, and every change is kept in the audit log.
       </p>
       {error && <Alert variant="danger" className="mb-4">{error}</Alert>}
       {rows.length === 0 && <p className="text-muted mb-4">No bank accounts yet. Buyers are told to ask the office how to pay.</p>}
