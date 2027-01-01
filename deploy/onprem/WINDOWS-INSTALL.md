@@ -215,7 +215,7 @@ docker compose pull
 docker compose up -d
 docker compose exec web npx prisma migrate deploy
 # Do NOT run `prisma db seed` for a real customer (it loads demo data). Create the first
-# Super Admin with the command in DEPLOYMENT-GUIDE.md, step D7.
+# App Developer with the command in DEPLOYMENT-GUIDE.md, step D7.
 ```
 
 `migrate deploy` creates the tables and applies every later change in order. (Older installs were built with `db push`; the updater converts them automatically the first time.)

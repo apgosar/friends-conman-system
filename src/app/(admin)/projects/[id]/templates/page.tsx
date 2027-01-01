@@ -1,4 +1,6 @@
 import { Plus } from 'lucide-react'
+import { auth } from '@/lib/auth'
+import { can, canOpenFile } from '@/lib/authz'
 import { prisma } from '@/lib/db'
 import TopNav from '@/components/layout/TopNav'
 import BackToProject from '@/components/projects/BackToProject'
@@ -10,13 +12,15 @@ import TemplateHtmlPreview from '@/components/projects/TemplateHtmlPreview'
 import CopyTemplateButton from '@/components/projects/CopyTemplateButton'
 import TemplateCoverage from '@/components/projects/TemplateCoverage'
 import { TEMPLATE_TYPES, templateLabel } from '@/lib/template-constants'
-import { ButtonLink, Card, CardHeader, EmptyRow, PageHeader, Table, Td } from '@/components/ui'
+import { Badge, ButtonLink, Card, CardHeader, EmptyRow, PageHeader, Table, Td } from '@/components/ui'
 
 export default async function TemplatesPage(props: PageProps<'/projects/[id]/templates'>) {
   const { id } = await props.params
   
   const project = await prisma.project.findUnique({ where: { id } })
   if (!project) notFound()
+  const role = (await auth())?.user?.role
+  const canEdit = can(role, 'admin')
 
   const [rawTemplates, otherProjects, activity] = await Promise.all([
     prisma.template.findMany({ where: { projectId: id } }),
@@ -40,10 +44,10 @@ export default async function TemplatesPage(props: PageProps<'/projects/[id]/tem
       <TopNav title="Document Templates" subtitle={project.name} />
       <div className="admin-content">
         <PageHeader
-          subtitle="Upload .docx for agreements, HTML for others"
+          subtitle={canEdit ? 'Upload .docx for agreements, HTML for others' : 'What the documents of this project are made from. Only an administrator can change them'}
           actions={
             <>
-              <ButtonLink href={`/projects/${id}/templates/new`} variant="primary"><Plus /> New Template</ButtonLink>
+              {canEdit && <ButtonLink href={`/projects/${id}/templates/new`} variant="primary"><Plus /> New Template</ButtonLink>}
               <BackToProject projectId={id} />
             </>
           }
@@ -62,17 +66,17 @@ export default async function TemplatesPage(props: PageProps<'/projects/[id]/tem
                   <tr key={t.id}>
                     <Td label="Template" className="font-medium">{templateLabel(t.type, t.name)}</Td>
                     <Td label="Version">v{t.version}</Td>
-                    <Td label="Status"><ActivateButton projectId={id} templateId={t.id} type={t.type} isActive={t.isActive} /></Td>
+                    <Td label="Status">{canEdit || t.isActive ? <ActivateButton projectId={id} templateId={t.id} type={t.type} isActive={t.isActive} /> : <Badge variant="muted">Not active</Badge>}</Td>
                     <Td label="Updated" className="text-muted">{formatDate(t.updatedAt)}</Td>
                     <Td label="">
                       <div className="row-actions">
-                        {t.fileUrl ? (
+                        {t.fileUrl ? canOpenFile(role, t.fileUrl) && (
                           <a href={t.fileUrl} download className="btn btn-ghost btn-sm">Download</a>
                         ) : (
                           t.templateHtml && <TemplateHtmlPreview html={t.templateHtml} />
                         )}
-                        <CopyTemplateButton projectId={id} templateId={t.id} projects={otherProjects} />
-                        <DeleteTemplateButton projectId={id} templateId={t.id} isActive={t.isActive} />
+                        {canEdit && <CopyTemplateButton projectId={id} templateId={t.id} projects={otherProjects} />}
+                        {canEdit && <DeleteTemplateButton projectId={id} templateId={t.id} isActive={t.isActive} />}
                       </div>
                     </Td>
                   </tr>

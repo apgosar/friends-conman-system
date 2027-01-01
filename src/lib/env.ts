@@ -33,7 +33,7 @@ const ENV_VARS: EnvVar[] = [
   { key: 'CRON_SECRET', required: false, description: 'Bearer token for cron job endpoint', checkPlaceholder: true },
 
   // On-prem: updates approved in Settings (deploy/onprem/README.md, "Remote updates")
-  { key: 'UPDATE_APPROVER_EMAIL', required: false, description: 'E-mail of the one Super Admin who may approve a server update in Settings (blank = off)' },
+  { key: 'UPDATE_APPROVER_EMAIL', required: false, description: 'E-mail of the one App Developer who may approve a server update in Settings (blank = off)' },
   { key: 'UPDATE_NOTIFICATION_EMAIL', required: false, description: 'Where the result of a server update is e-mailed (blank = UPDATE_APPROVER_EMAIL)' },
 
   // Email — one of these sets must be present

@@ -51,7 +51,8 @@ export async function requestPortalOtp(rawPhone: string, req: HeaderSource): Pro
   }
 
   if (whatsappConfigured() && !resolveTemplateId(PORTAL_OTP_TEMPLATE)) {
-    throw fail('unavailable', 'Customer Portal WhatsApp OTP template is not configured yet. Ask an administrator to set GUPSHUP_TEMPLATE_PORTAL_OTP')
+    logger.error('GUPSHUP_TEMPLATE_PORTAL_OTP is not set, so buyers cannot sign in to the Customer Portal')
+    throw fail('unavailable', 'Verification codes cannot be sent right now. Please contact the sales office')
   }
 
   const code = String(crypto.randomInt(100_000, 1_000_000))

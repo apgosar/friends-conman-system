@@ -12,7 +12,7 @@ async function main() {
   const seedPassword = process.env.SEED_PASSWORD || `Demo-${randomBytes(6).toString('hex')}-${Math.floor(10 + Math.random() * 89)}`
   const hashedPassword = await bcrypt.hash(seedPassword, 12)
   const demoUsers = [
-    { name: 'Super Admin', email: 'admin@friends.com', role: 'SUPER_ADMIN' },
+    { name: 'App Developer', email: 'admin@friends.com', role: 'SUPER_ADMIN' },
     { name: 'Admin', email: 'sales@friends.com', role: 'ADMIN' },
     { name: 'Sales', email: 'accounts@friends.com', role: 'SALES' },
     { name: 'Viewer', email: 'management@friends.com', role: 'VIEWER' },

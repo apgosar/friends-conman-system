@@ -13,7 +13,7 @@
     install-logs\   a log of every run
 
   Modes:
-    New          a new server: WSL, Ubuntu, Docker, the app from the customer kit (.neevkit), the first Super Admin,
+    New          a new server: WSL, Ubuntu, Docker, the app from the customer kit (.neevkit), the first App Developer,
                  the backup passphrase, demo data or an empty start (-StartWith), scheduled tasks, shortcuts, a first
                  backup and a recovery sheet
     Reconnect    after Windows was reinstalled and <Drive>\NeevCMS survived: attaches the existing Linux disk again and
@@ -424,9 +424,9 @@ function Invoke-New {
   $tag = if ($Release -and $Release -notlike 'v0.0.0*') { $Release } else { [string]$bundle.imageTag }
   if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Which release to install is not known: run NeevCMS-Setup.exe from a GitHub Release, or give -Release v1.2.3' }
   Write-Ok "Kit for https://$($bundle.hostname); installing version $tag"
-  $adminName = Read-Host '  First Super Admin: full name'
-  $adminEmail = Read-Host '  First Super Admin: e-mail'
-  $adminPass = Read-Secret '  First Super Admin: password (10+ characters, a letter and a number)' -MinLength 10 -Twice
+  $adminName = Read-Host '  First App Developer: full name'
+  $adminEmail = Read-Host '  First App Developer: e-mail'
+  $adminPass = Read-Secret '  First App Developer: password (10+ characters, a letter and a number)' -MinLength 10 -Twice
   Write-Host '  Choose the BACKUP PASSPHRASE. Write it on the recovery sheet: without it no backup can be opened.'
   $backupPass = Read-Secret '  Backup passphrase (12+ characters)' -MinLength 12 -Twice
   $startWith = Read-StartWith
@@ -450,7 +450,7 @@ function Invoke-New {
     Write-Step 'Loading the demo data'
     # Not needed for the server to work, so a failure here only warns
     try { Invoke-Setup -User $LinuxUser -Arguments @('demo', $AppDir) }
-    catch { Write-Warn 'The demo data was not loaded. Load it from Settings (as the Super Admin) while there are no projects' }
+    catch { Write-Warn 'The demo data was not loaded. Load it from Settings (as the App Developer) while there are no projects' }
   }
   Install-Launcher
   Install-Task

@@ -10,6 +10,8 @@ import { dueDateText, isOfflineCharge } from '@/lib/payment-plans'
 import { OFFLINE_CHARGE_NOTE, offlinePaid } from '@/lib/sale-summary'
 import { isTdsPayment, paymentKindLabel, paymentModeLabel } from '@/lib/status'
 import { pdfViewUrl } from '@/lib/comms-content'
+import { canOpenFile } from '@/lib/authz'
+import { useSession } from 'next-auth/react'
 import ReasonDialog from './ReasonDialog'
 
 type Money = { amount: unknown; gstPaid?: unknown; interestPaid?: unknown }
@@ -90,6 +92,8 @@ function ReversePaymentDialog({ payment, onClose, onDone }: { payment: PaymentRo
 /** What was due and what was received for one demand, with a link to each receipt. Used on both payment screens. */
 export default function PaymentDetailsModal({ schedule, onClose, allSchedules, canWaive = false, canReverse = false }: { schedule: any; onClose: () => void; allSchedules?: ScheduleWithPayments[]; canWaive?: boolean; canReverse?: boolean }) {
   const [reversing, setReversing] = useState<PaymentRow | null>(null)
+  const { data: session } = useSession()
+  const canOpenReceipts = canOpenFile(session?.user?.role, '/api/documents/preview/receipt')
   // One receipt can cover several demands (an excess went to the next ones): its whole amount, and what went to each demand
   const receiptOf = (pmt: PaymentRow) => {
     const amountOf = (p: Money) => Number(p.amount) + Number(p.gstPaid ?? 0) + Number(p.interestPaid ?? 0)
@@ -152,7 +156,7 @@ export default function PaymentDetailsModal({ schedule, onClose, allSchedules, c
                   <span className="font-semibold">{formatCurrency(receipt.total)}{receipt.others.length > 0 && <span className="text-muted font-normal"> received in all</span>}</span>
                   <span className="row">
                     <span className="text-muted">{formatDate(pmt.paymentDate)}</span>
-                    {!isTdsPayment(pmt) && <a href={pdfViewUrl(`/api/documents/preview/receipt?paymentId=${pmt.id}`)} target="_blank" rel="noreferrer" className="btn btn-secondary btn-xs">View Receipt</a>}
+                    {!isTdsPayment(pmt) && canOpenReceipts && <a href={pdfViewUrl(`/api/documents/preview/receipt?paymentId=${pmt.id}`)} target="_blank" rel="noreferrer" className="btn btn-secondary btn-xs">View Receipt</a>}
                   </span>
                 </div>
                 <div className="text-muted">

@@ -39,7 +39,7 @@ async function seedUsers() {
   const password = process.env.SEED_PASSWORD
   if (!password) throw new Error('Set SEED_PASSWORD (the password the layout check signs in with)')
   const hash = await bcrypt.hash(password, 10)
-  for (const [name, email, role] of [['Super Admin', 'admin@friends.com', 'SUPER_ADMIN'], ['Viewer', 'management@friends.com', 'VIEWER']]) {
+  for (const [name, email, role] of [['App Developer', 'admin@friends.com', 'SUPER_ADMIN'], ['Viewer', 'management@friends.com', 'VIEWER']]) {
     await prisma.user.upsert({ where: { email }, update: {}, create: { name, email, role, password: hash, passwordChangedAt: new Date() } })
   }
 }

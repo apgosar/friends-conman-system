@@ -24,8 +24,12 @@ interface Props {
   inquiries: InquiryData[] | null
   repeatCount: (mobile: string) => number
   canDelete: boolean
+  /** May enter an inquiry and give a quote */
+  canQuote: boolean
   /** May enter a new sale of this project */
   canSell: boolean
+  /** May open Building Setup (an App Developer) */
+  canSetUp: boolean
   onClose: () => void
   onEnlargePlan: () => void
   onCreateQuote: () => void
@@ -84,7 +88,7 @@ export default function UnitDetailPanel(p: Props) {
           </div>
         ) : isUnsold(unit.status) ? (
           <div className="flex dir-col gap-2">
-            <Button variant="primary" block onClick={p.onCreateQuote}><Plus /> New Inquiry</Button>
+            {p.canQuote && <Button variant="primary" block onClick={p.onCreateQuote}><Plus /> New Inquiry</Button>}
             {p.canSell && <ButtonLink href={`/sales/new?unitId=${unit.id}`} variant="secondary" block><Plus /> New Sale</ButtonLink>}
           </div>
         ) : (
@@ -99,9 +103,9 @@ export default function UnitDetailPanel(p: Props) {
             {unit.status === ON_HOLD_STATUS ? (
               <>On hold: a new sale of this unit is waiting for approval.{unit.requestId && <ButtonLink href={`/sales/approvals/${unit.requestId}`} variant="primary" block className="mt-3">Open it <ArrowRight /></ButtonLink>}</>
             ) : unit.status === 'NOT_FOR_SALE' ? (
-              <>This is a <strong>common area</strong> ({unit.configuration}), not for sale, so quotes and sales are not available. Change it back to a flat in Building Setup if that&apos;s wrong.</>
+              <>This is a <strong>common area</strong> ({unit.configuration}), not for sale, so quotes and sales are not available. {p.canSetUp ? 'Change it back to a flat in Building Setup if that’s wrong.' : 'If that’s wrong, ask an App Developer to change it back to a flat.'}</>
             ) : (
-              <>Marked as <strong>{unitStatusLabel(unit.status)}</strong> with no sale record (sold before this system was used), so quotes and sales are not available for this unit. Change its status in Building Setup if that&apos;s wrong.</>
+              <>Marked as <strong>{unitStatusLabel(unit.status)}</strong> with no sale record (sold before this system was used), so quotes and sales are not available for this unit. {p.canSetUp ? 'Change its status in Building Setup if that’s wrong.' : 'If that’s wrong, ask an App Developer to change its status.'}</>
             )}
           </div>
         )}

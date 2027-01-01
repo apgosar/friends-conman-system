@@ -66,7 +66,7 @@ export default function Companies({ companies, canAdd = false }: { companies: Co
       </div>
 
       {companies.length === 0 && (
-        <Card><EmptyState title="No company yet">Add the developer company first. Projects pick it when they are created.</EmptyState></Card>
+        <Card><EmptyState title="No company yet">{canAdd ? 'Add the developer company first.' : 'Ask an App Developer to add the developer company first.'} Projects pick it when they are created.</EmptyState></Card>
       )}
 
       {companies.map((company) => {

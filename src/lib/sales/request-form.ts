@@ -18,7 +18,7 @@ export function openForm(sealed: string | null): StoredForm {
   try {
     return JSON.parse(decryptPii(sealed ?? '')) as StoredForm
   } catch {
-    throw fail('conflict', 'The details of this sale cannot be read any more. Reject it and enter the sale again')
+    throw fail('conflict', 'The details of this sale cannot be read any more. Withdraw or reject it, then enter the sale again')
   }
 }
 

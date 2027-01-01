@@ -88,7 +88,7 @@ docker compose up -d
 #    update.sh runs the same command.
 docker compose exec web npx prisma migrate deploy
 #    First install of a real customer: do NOT run `prisma db seed`. It loads a
-#    demo company, demo projects and demo logins. Create the first Super Admin
+#    demo company, demo projects and demo logins. Create the first App Developer
 #    with the command in DEPLOYMENT-GUIDE.md, step D7.
 ```
 
@@ -188,7 +188,7 @@ The app posts each late demand's interest once a day, moves overdue demands to t
 
 Nothing is ever updated automatically. The approver names a version in **Settings → Server Update**; at its next run the daily job asks the app what is approved, installs it with the same `update.sh` as a manual update (backup, database changes, health check, roll-back), and the app e-mails the result with the end of the output.
 
-- **Who may approve:** only the Super Admin whose sign-in e-mail is `UPDATE_APPROVER_EMAIL` in the server's `.env`. Blank means the feature is off, and also holds back an approval that is waiting. Nobody else sees the card. Keep that account's password strong, and remember that another Super Admin who can reset passwords could take it over.
+- **Who may approve:** only the App Developer whose sign-in e-mail is `UPDATE_APPROVER_EMAIL` in the server's `.env`. Blank means the feature is off, and also holds back an approval that is waiting. Nobody else sees the card. Keep that account's password strong, and remember that another App Developer who can reset passwords could take it over.
 - **Where the result goes:** `UPDATE_NOTIFICATION_EMAIL`, so the sign-in e-mail need not be a real or watched mailbox (several addresses: separate with commas). Blank means it goes to the approver's sign-in e-mail.
 - **What can be approved:** a release newer than the installed one. A version that does not exist fails that night and is reported.
 - **One approval, one attempt.** A failed update is not tried again until it is approved again. **Cancel Approval** works until the daily job has started on it.

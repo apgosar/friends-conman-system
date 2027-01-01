@@ -7,13 +7,14 @@ import { useSession } from 'next-auth/react'
 import { Alert, Button, ButtonLink, Modal, StatusBadge, Td, useToast } from '@/components/ui'
 import { errorMessage, fetchJson, jsonRequest } from '@/lib/client/api'
 import { formatDate } from '@/lib/format'
-import { can } from '@/lib/authz'
+import { can, canOpenFile } from '@/lib/authz'
 
 export default function MilestoneRow({ m }: { m: any }) {
   const router = useRouter()
   const toast = useToast()
   const { data: session } = useSession()
   const isSuperAdmin = can(session?.user?.role, 'superadmin')
+  const canComplete = can(session?.user?.role, 'admin')
 
   const [loading, setLoading] = useState(false)
   const [showComplete, setShowComplete] = useState(false)
@@ -85,12 +86,12 @@ export default function MilestoneRow({ m }: { m: any }) {
       <Td label="Actual" className="text-muted">{m.actualDate ? formatDate(m.actualDate) : '—'}</Td>
       <Td label="">
         <div className="milestone-actions">
-          {m.architectCertificateUrl ? (
+          {m.architectCertificateUrl ? canOpenFile(session?.user?.role, m.architectCertificateUrl) && (
             <a href={m.architectCertificateUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm">View certificate</a>
           ) : (
             <span className="text-muted text-sm milestone-actions-note">No certificate</span>
           )}
-          {m.status !== 'COMPLETED' ? <Button size="sm" onClick={() => setShowComplete(true)}>Mark Complete</Button> : isSuperAdmin ? <Button size="sm" onClick={() => setShowUncomplete(true)}>Uncomplete</Button> : <span />}
+          {m.status !== 'COMPLETED' && canComplete ? <Button size="sm" onClick={() => setShowComplete(true)}>Mark Complete</Button> : m.status === 'COMPLETED' && isSuperAdmin ? <Button size="sm" onClick={() => setShowUncomplete(true)}>Uncomplete</Button> : <span />}
           {isSuperAdmin ? <Button size="sm" variant="danger" onClick={() => setShowDelete(true)}><Trash2 /> Delete</Button> : <span />}
         </div>
 

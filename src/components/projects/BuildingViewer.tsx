@@ -34,6 +34,8 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
   const confirm = useConfirm()
   const { data: session } = useSession()
   const canDelete = can(session?.user?.role, 'admin')
+  const canQuote = can(session?.user?.role, 'staff')
+  const canSetUp = can(session?.user?.role, 'superadmin') // Building Setup is for an App Developer only
 
   const [wings, setWings] = useState<WingData[]>([])
   const [projectParkingCharge, setProjectParkingCharge] = useState(0)
@@ -229,7 +231,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
   if (loading) return <BuildingSkeleton />
   if (error) return <Alert variant="danger">{error}</Alert>
   if (wings.length === 0) {
-    return <EmptyState title={<><Construction /> No wings or units yet</>}>Add wings, floors and units to the project to see the building view.</EmptyState>
+    return <EmptyState title={<><Construction /> No wings or units yet</>}>{canSetUp ? 'Add wings, floors and units to the project to see the building view.' : 'An App Developer needs to add the wings, floors and units first.'}</EmptyState>
   }
 
   const activeWing = wings[selectedWingIdx]
@@ -290,6 +292,7 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
               filterStatus={filterStatus}
               filterType={filterType}
               selectedUnitId={selectedUnit?.id ?? null}
+              canSetUp={canSetUp}
               onSelect={selectUnit}
               onClearFilters={() => { setFilterStatus('ALL'); setFilterType('ALL') }}
             />
@@ -306,7 +309,9 @@ export default function BuildingViewer({ projectId, view = '3d', openUnitId }: {
               inquiries={unitInquiries}
               repeatCount={repeatCount}
               canDelete={canDelete}
+              canQuote={canQuote}
               canSell={canSell}
+              canSetUp={canSetUp}
               onClose={() => setSelectedUnit(null)}
               onEnlargePlan={() => setShowFloorPlan(true)}
               onCreateQuote={() => setShowQuoteForm(true)}

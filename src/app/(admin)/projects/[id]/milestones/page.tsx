@@ -36,7 +36,7 @@ export default async function ProjectMilestonesPage(props: PageProps<'/projects/
 
         <Card flush>
           {project.milestones.length === 0 ? (
-            <EmptyState title="No milestones yet">This project has no construction milestones yet. They are added automatically when you create payment plans.</EmptyState>
+            <EmptyState title="No milestones yet">This project has no construction milestones yet. They are added automatically when {can(session?.user?.role, 'admin') ? 'you create' : 'an administrator creates'} payment plans.</EmptyState>
           ) : (
             <Table flush stack>
               <thead>

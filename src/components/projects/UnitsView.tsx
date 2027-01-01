@@ -9,7 +9,7 @@ type View = '3d' | 'table'
 
 // One BuildingViewer, two ways to look at it. Both share the same data, filters and unit panel
 // (floor plan, quotes, inquiries), so nothing differs between the views except the layout.
-export default function UnitsView({ projectId, openUnitId }: { projectId: string; /** Opens with this unit's panel */ openUnitId?: string }) {
+export default function UnitsView({ projectId, canExport = false, openUnitId }: { projectId: string; /** May export the inquiries */ canExport?: boolean; /** Opens with this unit's panel */ openUnitId?: string }) {
   const [view, setView] = useState<View>('3d')
 
   const toggleBtn = (v: View, label: string) => (
@@ -27,9 +27,11 @@ export default function UnitsView({ projectId, openUnitId }: { projectId: string
               {toggleBtn('3d', '3D View')}
               {toggleBtn('table', 'Table')}
             </div>
+            {canExport && <>
             <span className="text-sm text-muted">Export inquiries:</span>
             <a href={`/api/projects/${projectId}/inquiries/export?format=xlsx`} className="btn btn-secondary btn-sm">XLSX</a>
             <a href={`/api/projects/${projectId}/inquiries/export?format=csv`} className="btn btn-secondary btn-sm">CSV</a>
+            </>}
           </>
         }
       />

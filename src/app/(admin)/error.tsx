@@ -23,7 +23,7 @@ export default function AdminError({ error, unstable_retry }: { error: Error & {
             </>
           }
         >
-          {SERVER_ERROR_TEXT}. If it keeps happening, tell your administrator the reference below.
+          {SERVER_ERROR_TEXT}. If it keeps happening, give the reference below to the person who looks after the server.
         </ErrorState>
       </div>
     </>

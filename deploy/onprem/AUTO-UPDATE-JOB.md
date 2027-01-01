@@ -190,7 +190,7 @@ Get-Content "C:\NeevCMS\update-check.log" -Tail 15
 
 ### Step 7: End-to-end test with an approved version
 
-1. Sign in to Neev CMS as the `UPDATE_APPROVER_EMAIL` Super Admin.
+1. Sign in to Neev CMS as the `UPDATE_APPROVER_EMAIL` App Developer.
 2. Go to **Settings → Server Update**.
 3. Enter a valid newer release tag (for example `v0.0.79`) and click **Approve Update**.
 4. Wait up to 15 minutes (or run `schtasks /run /tn "Neev CMS update check"` to trigger immediately).

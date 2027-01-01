@@ -23,7 +23,7 @@ async function getProjects() {
 
 export default async function ProjectsPage() {
   const projects = await getProjects()
-  const canAddProject = can((await auth())?.user?.role, 'superadmin') // only a Super Admin adds a project
+  const canAddProject = can((await auth())?.user?.role, 'superadmin') // only an App Developer adds a project
 
   return (
     <>
@@ -41,7 +41,7 @@ export default async function ProjectsPage() {
         {projects.length === 0 ? (
           <Card>
             <EmptyState title="No projects yet">
-              <p className="mb-4">{canAddProject ? 'Create your first project to get started' : 'A Super Admin needs to create the first project'}</p>
+              <p className="mb-4">{canAddProject ? 'Create your first project to get started' : 'An App Developer needs to create the first project'}</p>
               {canAddProject && <ButtonLink href="/projects/new" variant="primary">Create Project</ButtonLink>}
             </EmptyState>
           </Card>

@@ -20,6 +20,10 @@ describe('who may open what', () => {
       expect(canAccessPath('VIEWER', path)).toBe(false)
     }
   })
+  it('lets Sales preview a document of a sale, which they may also download, but not a Viewer', () => {
+    for (const role of ['SUPER_ADMIN', 'ADMIN', 'SALES']) expect(canAccessPath(role, '/documents/preview')).toBe(true)
+    expect(canAccessPath('VIEWER', '/documents/preview')).toBe(false)
+  })
   it('keeps the superadmin permission to the Super Admin', () => {
     expect(can('SUPER_ADMIN', 'superadmin')).toBe(true)
     expect(can('ADMIN', 'superadmin')).toBe(false)

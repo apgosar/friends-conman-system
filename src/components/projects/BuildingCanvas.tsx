@@ -68,12 +68,14 @@ interface Props {
   filterStatus: string
   filterType: string
   selectedUnitId: string | null
+  /** May open Building Setup (an App Developer) */
+  canSetUp: boolean
   onSelect: (unit: UnitData) => void
   onClearFilters: () => void
   outerRef: Ref<HTMLDivElement>
 }
 
-export default function BuildingCanvas({ wing, title, filterStatus, filterType, selectedUnitId, onSelect, onClearFilters, outerRef }: Props) {
+export default function BuildingCanvas({ wing, title, filterStatus, filterType, selectedUnitId, canSetUp, onSelect, onClearFilters, outerRef }: Props) {
   const theme = useTheme()
   const layout = useMemo(() => computeLayout(wing, filterStatus, filterType, theme), [wing, filterStatus, filterType, theme])
   const scene = useMemo<IsoScene>(() => ({
@@ -127,7 +129,7 @@ export default function BuildingCanvas({ wing, title, filterStatus, filterType, 
         }
       }}
       empty={unitCount === 0 ? (
-        <div className="bv-empty-title">This wing has no units yet. Add them in Building Setup.</div>
+        <div className="bv-empty-title">This wing has no units yet. {canSetUp ? 'Add them in Building Setup.' : 'Ask an App Developer to add them.'}</div>
       ) : (
         <>
           <div className="bv-empty-title">No units match the current filters</div>

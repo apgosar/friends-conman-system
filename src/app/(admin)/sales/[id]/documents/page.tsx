@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, use } from 'react'
 import TopNav from '@/components/layout/TopNav'
 import { Alert, BackLink, Badge, Button, ButtonLink, Card, CardHeader, EmptyState, Modal, PageHeader, Spinner, StatusBadge, Table, Td, useConfirm, useToast } from '@/components/ui'
 import { useSession } from 'next-auth/react'
-import { can } from '@/lib/authz'
+import { can, canAccessPath } from '@/lib/authz'
 import { useAgreementPayments } from '@/components/sales/AgreementPayments'
 import AgreementPartnerPicker, { type PartnerChoice } from '@/components/sales/AgreementPartnerPicker'
 import { checkAgreementPartners, namesPartners } from '@/lib/companies'
@@ -44,7 +44,8 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
 
   const partners: PartnerChoice[] = sale?.project?.company?.partners ?? []
   const { data: session } = useSession()
-  const payments = useAgreementPayments({ saleId: id, schedules: sale?.paymentSchedules ?? [], active: !!sale && sale.status !== 'CANCELLED' && can(session?.user?.role, 'admin'), onRecorded: fetchDocuments })
+  const canGenerate = can(session?.user?.role, 'admin')
+  const payments = useAgreementPayments({ saleId: id, schedules: sale?.paymentSchedules ?? [], active: !!sale && sale.status !== 'CANCELLED' && canGenerate, onRecorded: fetchDocuments })
 
   const generate = async (type: string, partnerIds?: string[]) => {
     setGenerating(type)
@@ -127,14 +128,14 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
       <TopNav title={`Documents: ${sale.saleNumber}`} subtitle={`Manage documents for ${sale.unit.unitNumber}`} />
       <div className="admin-content">
         <PageHeader
-          subtitle="Generate and download agreements, letters and receipts"
+          subtitle={canGenerate ? 'Generate and download agreements, letters and receipts' : 'View and download agreements, letters and receipts'}
           actions={<BackLink href={`/sales/${id}`}>Back to Sale</BackLink>}
         />
 
         <div className="grid grid-side gap-6">
           <Card>
             <CardHeader title="Generate Documents" actions={<Badge variant={sale.saleType === 'FRESH' ? 'primary' : 'orange'}>{sale.saleType} SALE</Badge>} />
-            {sale.status === 'CANCELLED' ? <Alert variant="info">This sale is closed, so no new documents are made for it. The ones it has stay on record.</Alert> : <>
+            {sale.status === 'CANCELLED' ? <Alert variant="info">This sale is closed, so no new documents are made for it. The ones it has stay on record.</Alert> : !canGenerate ? <Alert variant="info">Only an administrator can generate documents. Ask one to make what you need: it is then listed on this page.</Alert> : <>
             <div className="flex dir-col gap-3">
               {payments.notice}
               {sale.saleType === 'FRESH' && generateButton('SALE_AGREEMENT', 'Generate Sale Agreement (DOCX)', 'primary')}
@@ -163,7 +164,7 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
               <EmptyState>No documents generated yet</EmptyState>
             ) : (
               <Table flush stack>
-                <thead><tr><th>Type</th><th>Status</th><th>Generated</th><th>Link</th><th></th></tr></thead>
+                <thead><tr><th>Type</th><th>Status</th><th>Generated</th><th>Link</th>{canGenerate && <th></th>}</tr></thead>
                 <tbody>
                   {documents.map((doc) => (
                     <tr key={doc.id}>
@@ -178,12 +179,12 @@ export default function SaleDocumentsPage(props: { params: Promise<{ id: string 
                       <Td label="Link">
                         {doc.fileUrl && (
                           <div className="flex gap-2">
-                            <ButtonLink href={`/documents/preview?url=${encodeURIComponent(doc.fileUrl)}`} variant="primary" size="sm" target="_blank">Preview</ButtonLink>
+                            {canAccessPath(session?.user?.role, '/documents/preview') && <ButtonLink href={`/documents/preview?url=${encodeURIComponent(doc.fileUrl)}`} variant="primary" size="sm" target="_blank">Preview</ButtonLink>}
                             <a href={`${doc.fileUrl}?download=1`} download className="btn btn-ghost btn-sm">Download</a>
                           </div>
                         )}
                       </Td>
-                      <Td label=""><Button variant="danger" size="sm" onClick={() => handleDeleteDocument(doc.id)}>Delete</Button></Td>
+                      {canGenerate && <Td label=""><Button variant="danger" size="sm" onClick={() => handleDeleteDocument(doc.id)}>Delete</Button></Td>}
                     </tr>
                   ))}
                 </tbody>

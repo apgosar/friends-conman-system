@@ -27,7 +27,7 @@ param(
   [Parameter(Mandatory)][string]$GhcrUser,
   [string]$CompanyName = '',
   [string]$CompanyAddress = '',
-  # Remote updates (deploy/onprem/README.md, "Remote updates"): the Super Admin sign-in e-mail that may approve an
+  # Remote updates (deploy/onprem/README.md, "Remote updates"): the App Developer sign-in e-mail that may approve an
   # update in Settings, and the mailbox the result goes to. Blank leaves remote updates off.
   [ValidatePattern('^$|^[^@\s]+@[^@\s]+\.[^@\s]+$')][string]$UpdateApproverEmail = '',
   [ValidatePattern('^$|^[^@\s]+@[^@\s]+\.[^@\s]+(\s*,\s*[^@\s]+@[^@\s]+\.[^@\s]+)*$')][string]$UpdateNotificationEmail = '',

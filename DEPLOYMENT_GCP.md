@@ -59,7 +59,7 @@ real number on a sale and switches its communication on. Things to know:
    already released.
 
 4. Run `.\deploy-cloudrun.ps1` again. Now that the service exists it opens the site to the public, creates the first
-   Super Admin (your gcloud e-mail, or `-AdminEmail`), loads the demo data and schedules the daily job. The Super Admin's
+   App Developer (your gcloud e-mail, or `-AdminEmail`), loads the demo data and schedules the daily job. The App Developer's
    password:
 
    ```powershell

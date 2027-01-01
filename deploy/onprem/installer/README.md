@@ -22,7 +22,7 @@ Only the WSL feature, the scheduled tasks, `.wslconfig` and the desktop shortcut
 
 | Mode | When | Asks for |
 |---|---|---|
-| `New` | a new server | the customer kit and its passphrase, the first Super Admin, a new backup passphrase, demo data or an empty start, the Windows password |
+| `New` | a new server | the customer kit and its passphrase, the first App Developer, a new backup passphrase, demo data or an empty start, the Windows password |
 | `Reconnect` | Windows was reinstalled and `D:\NeevCMS` survived | the Windows password |
 | `Restore` | the disk or the computer was lost | the `.neevbak` file and its backup passphrase, the Windows password |
 | `MoveToDrive` | a server installed on C: the old way (Ubuntu from the Store, launchers in `C:\NeevCMS`) | the Windows password |
@@ -72,7 +72,7 @@ Made on the vendor's PC, after Part B of the guide (tunnel, DNS, license, releas
 It asks for the customer's registry token (`read:packages`) and a kit passphrase. Give the passphrase to the installer separately from the file.
 
 - **The release:** the kit holds none. `NeevCMS-Setup-<tag>.exe` installs `<tag>`, the release it was built from, so the app always matches the `docker-compose.yml` and scripts the installer puts in place. `-Release` on either script is only for a local build of the installer.
-- **Remote updates:** `-UpdateApproverEmail` and `-UpdateNotificationEmail` become `UPDATE_APPROVER_EMAIL` and `UPDATE_NOTIFICATION_EMAIL` in `.env` (README.md, "Remote updates"). Give the approver's e-mail as the first Super Admin, or create that Super Admin later. Leave them out to keep remote updates off.
+- **Remote updates:** `-UpdateApproverEmail` and `-UpdateNotificationEmail` become `UPDATE_APPROVER_EMAIL` and `UPDATE_NOTIFICATION_EMAIL` in `.env` (README.md, "Remote updates"). Give the approver's e-mail as the first App Developer, or create that App Developer later. Leave them out to keep remote updates off.
 
 The kit is a zip with these files:
 - `bundle.json`: hostname, tunnel id, registry user and token, company name and address, the update e-mails

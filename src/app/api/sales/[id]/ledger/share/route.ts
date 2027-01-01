@@ -33,7 +33,7 @@ export const POST = route<{ id: string }>('staff', async ({ req, params, user })
 
   // If Gupshup is configured, verify a ledger template ID is available (env override or built-in default)
   if (whatsappConfigured() && !resolveTemplateId(LEDGER_TEMPLATE)) {
-    throw fail('unavailable', 'WhatsApp ledger template is not configured yet. Ask an administrator to set GUPSHUP_TEMPLATE_LEDGER')
+    throw fail('unavailable', 'Sharing the ledger on WhatsApp is not set up yet. Ask the person who looks after the server to set GUPSHUP_TEMPLATE_LEDGER')
   }
 
   const { pdf, filename, ledger } = await renderSaleLedgerPdf(sale)
