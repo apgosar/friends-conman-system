@@ -3,16 +3,16 @@ import { describeDb, resetDb, getPrisma, seedProject, seedUser } from './helpers
 
 const mail = vi.fn<(m: { to: string | string[]; subject: string; html: string }) => Promise<object>>(async () => ({ messageId: 'm' }))
 const whatsapp = vi.fn<(m: { to: string; templateName: string; templateBodyParams?: string[] }) => Promise<object>>(async () => ({ messageId: 'w', status: 'sent' }))
-let emailOn = true
+let emailOn = true, whatsappOn = true
 vi.mock('@/lib/email', () => ({ sendEmail: (p: never) => mail(p), emailConfigured: () => emailOn }))
-vi.mock('@/lib/whatsapp', async (original) => ({ ...(await original<object>()), sendWhatsApp: (p: never) => whatsapp(p), whatsappConfigured: () => true }))
+vi.mock('@/lib/whatsapp', async (original) => ({ ...(await original<object>()), sendWhatsApp: (p: never) => whatsapp(p), whatsappConfigured: () => whatsappOn }))
 
 describeDb('messages about sales waiting for approval', () => {
   const saved = { ...process.env }
   beforeEach(async () => {
     await resetDb()
-    mail.mockClear(); whatsapp.mockClear(); emailOn = true
-    Object.assign(process.env, { APP_URL: 'https://neev.example/', GUPSHUP_TEMPLATE_SALE_APPROVAL_NEEDED: 'tpl-needed', GUPSHUP_TEMPLATE_SALE_APPROVAL_RESULT: 'tpl-result' })
+    mail.mockClear(); whatsapp.mockClear(); emailOn = whatsappOn = true
+    process.env.APP_URL = 'https://neev.example/'
   })
   afterEach(() => { process.env = { ...saved } })
 
@@ -79,8 +79,7 @@ describeDb('messages about sales waiting for approval', () => {
   it('says nothing about one decided meanwhile, skips a channel that is not set up, and survives a failure', async () => {
     const { prisma, neha, request } = await setup()
     const { noticeWaiting } = await import('@/lib/sales/approval-notice')
-    emailOn = false
-    delete process.env.GUPSHUP_TEMPLATE_SALE_APPROVAL_NEEDED
+    emailOn = whatsappOn = false
     await noticeWaiting(request.id, neha.id)
     expect([mail.mock.calls.length, whatsapp.mock.calls.length]).toEqual([0, 0])
 

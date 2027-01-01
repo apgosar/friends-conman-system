@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEMAND_TEMPLATE, QUOTATION_TEMPLATE, STERN_TEMPLATE, sendWhatsApp } from '@/lib/whatsapp'
+import { APPROVAL_NEEDED_TEMPLATE, APPROVAL_RESULT_TEMPLATE, DEMAND_TEMPLATE, QUOTATION_TEMPLATE, STERN_TEMPLATE, sendWhatsApp } from '@/lib/whatsapp'
 
 const env = { GUPSHUP_API_KEY: 'key-123', GUPSHUP_SOURCE: '+91 98765 43210', GUPSHUP_APP_NAME: 'NeevApp', GUPSHUP_TEMPLATE_DEMANDS_AND_RECEIPTS: 'tpl-demand', GUPSHUP_TEMPLATE_QUOTATION: 'tpl-quote' }
 const msg = { to: '919000000001', message: 'x', templateName: DEMAND_TEMPLATE, templateBodyParams: ['Asha', 'Sea View'], documentHeaderUrl: 'https://x.test/a.pdf', documentHeaderFilename: 'A.pdf' }
@@ -40,15 +40,19 @@ describe('sending WhatsApp through Gupshup', () => {
     expect(form.has('message')).toBe(false)
   })
 
-  it('sends the stern reminder with its built-in template id, unless one is set', async () => {
+  it.each([
+    [STERN_TEMPLATE, 'GUPSHUP_TEMPLATE_STERN_REMINDER', 'd0aadc3f-6934-4ef9-8f7c-3fd156538f56'],
+    [APPROVAL_NEEDED_TEMPLATE, 'GUPSHUP_TEMPLATE_SALE_APPROVAL_NEEDED', '7f21e875-1669-4fa0-b8f3-9f8f4d85911f'],
+    [APPROVAL_RESULT_TEMPLATE, 'GUPSHUP_TEMPLATE_SALE_APPROVAL_RESULT', 'c15035e2-5ec6-4005-aca9-70797b2cd79d'],
+  ])('sends %s with its built-in template id, unless one is set', async (templateName, envName, builtIn) => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ status: 'submitted', messageId: 'm-3' }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     const idOfCall = (n: number) => JSON.parse(new URLSearchParams(String((fetchMock.mock.calls[n] as unknown as [string, RequestInit])[1].body)).get('template')!).id
-    delete process.env.GUPSHUP_TEMPLATE_STERN_REMINDER
-    await sendWhatsApp({ ...msg, templateName: STERN_TEMPLATE })
-    expect(idOfCall(0)).toBe('d0aadc3f-6934-4ef9-8f7c-3fd156538f56')
-    process.env.GUPSHUP_TEMPLATE_STERN_REMINDER = 'tpl-other'
-    await sendWhatsApp({ ...msg, templateName: STERN_TEMPLATE })
+    delete process.env[envName]
+    await sendWhatsApp({ ...msg, templateName })
+    expect(idOfCall(0)).toBe(builtIn)
+    process.env[envName] = 'tpl-other'
+    await sendWhatsApp({ ...msg, templateName })
     expect(idOfCall(1)).toBe('tpl-other')
   })
 

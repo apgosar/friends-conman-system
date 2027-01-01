@@ -5,7 +5,7 @@ import { emailButton, escapeHtml } from '@/lib/html-escape'
 import { logger } from '@/lib/logger'
 import { whatsappDigits } from '@/lib/phone'
 import { ROLES } from '@/lib/roles'
-import { APPROVAL_NEEDED_TEMPLATE, APPROVAL_RESULT_TEMPLATE, resolveTemplateId, sendWhatsApp, whatsappConfigured } from '@/lib/whatsapp'
+import { APPROVAL_NEEDED_TEMPLATE, APPROVAL_RESULT_TEMPLATE, sendWhatsApp, whatsappConfigured } from '@/lib/whatsapp'
 
 /**
  * Messages to the staff about new sales that wait for approval: to the administrators when one waits, and to the person who entered
@@ -72,7 +72,7 @@ async function tell(requestId: string, people: Person[], notice: Notice) {
       subject: notice.subject,
       html: `<p>Hello ${escapeHtml(person.name)},</p><p>${escapeHtml(notice.line)}</p><p>${escapeHtml(notice.detail)}</p>${link ? `<p>${emailButton(link, notice.button)}</p>` : ''}`,
     })),
-    person.whatsappNumber && whatsappConfigured() && resolveTemplateId(notice.template) && attempt('WHATSAPP', () => sendWhatsApp({
+    person.whatsappNumber && whatsappConfigured() && attempt('WHATSAPP', () => sendWhatsApp({
       to: whatsappDigits(person.whatsappNumber!), message: notice.line, templateName: notice.template, templateBodyParams: [person.name, ...notice.params, link || NO_LINK], // WhatsApp refuses an empty variable
     })),
   ]))
